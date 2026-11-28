@@ -3,7 +3,7 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
-## __WORK IN PROGRESS__
+## 8.0.0-beta.0 (2026-11-28)
 * (@GermanBluefox) The adapter objects now keep what was installed before: on an upgrade, a downgrade or an installation of the same version from another source (e.g. a GitHub branch instead of npm), `common.previousVersion` and `common.previousInstalledFrom` get the version and source installed until then, taken from the adapter object of this host. An upload, `iobroker setup` or the same version installed again keep them - #3645
 * (@GermanBluefox) The schema of `iobroker.json` allows only 0 or at least 5000 ms for `system.dbLossTimeout` again: the schema is generated on every build, which dropped the rule written into it by hand (missing in 8.0.0-alpha.30). The generator now adds it, and a test compares it with the minimum of the controller
 * (@AlanSRU) Fixed a host restarting an instance that was moved to another host while the host was cut off from the database: the recheck after a reconnect skipped an instance whose restart was pending, e.g. after it exited because it could not confirm its host. Also, a failed read of its own `alive` no longer counts as an expired `alive`, which made an adapter terminate with NO_CONNECTION_TO_OBJ_DB right when the connection came back
