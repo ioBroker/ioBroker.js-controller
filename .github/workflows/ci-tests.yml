@@ -170,7 +170,25 @@ jobs:
         with:
           result-encoding: string
           script: |
-            return require(`${process.env.GITHUB_WORKSPACE}/lerna.json`).version;
+            const version = require(`${process.env.GITHUB_WORKSPACE}/lerna.json`).version;
+
+            // A nightly (`8.0.0-alpha.31-20261129-<sha>`) goes to `dev`, another pre-release to the tag of its
+            // name (`8.0.0-beta.0` to `beta`), so it moves neither `dev` nor `latest`, which the beta repository uses
+            let distTag = 'latest';
+            let releaseKind = 'official release';
+            if (/-\d{8}-[0-9a-f]+$/.test(version)) {
+              distTag = 'dev';
+              releaseKind = 'nightly release';
+            } else if (version.includes('-')) {
+              const preId = version.split('-')[1].split('.')[0];
+              // npm refuses a tag that is a version range, e.g. `0` of `8.0.0-0`
+              distTag = /^[a-z][a-z0-9]*$/i.test(preId) ? preId : 'next';
+              releaseKind = 'pre-release';
+            }
+            core.setOutput('distTag', distTag);
+            core.setOutput('releaseKind', releaseKind);
+
+            return version;
 
       - name: Install dependencies
         if: steps.automerge.outputs.mergeResult == 'merged'
@@ -183,13 +201,8 @@ jobs:
       - name: Publish npm
         if: steps.automerge.outputs.mergeResult == 'merged'
         env:
-          PRERELEASE: ${{ contains(steps.version.outputs.result, '-') }}
-        run: |
-          if [[ "$PRERELEASE" == "true" ]]; then
-            npx lerna publish from-package --yes --dist-tag dev
-          else
-            npx lerna publish from-package --yes
-          fi
+          DIST_TAG: ${{ steps.version.outputs.distTag }}
+        run: npx lerna publish from-package --yes --dist-tag "$DIST_TAG"
 
       - name: Create Github Release
         if: steps.automerge.outputs.mergeResult == 'merged'
@@ -201,7 +214,7 @@ jobs:
           name: Release v${{ steps.version.outputs.result }}
           draft: false
           prerelease: ${{ contains(steps.version.outputs.result, '-') }}
-          body: "${{ contains(steps.version.outputs.result, '-') && 'nightly release' || 'official release' }}"
+          body: ${{ steps.version.outputs.releaseKind }}
 
       - name: Notify Sentry.io about the release
         if: steps.automerge.outputs.mergeResult == 'merged'

@@ -12,6 +12,11 @@ on:
           - patch
           - minor
           - major
+      version:
+        description: 'Exact version instead of the bump, e.g. 8.0.0-beta.0 (empty: use the bump)'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   publish-config:
@@ -34,6 +39,44 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts # install typescript and @types do not `setup first`
 
+      # Before the build and the tests, so that a wrong version fails at once
+      - name: Determine the version bump
+        id: version
+        uses: actions/github-script@v9
+        env:
+          VERSION_BUMP: ${{ inputs.versionBump }}
+          EXPLICIT_VERSION: ${{ inputs.version }}
+        with:
+          result-encoding: string
+          script: |
+            const semver = require('semver');
+
+            const prevVersion = require(`${process.env.GITHUB_WORKSPACE}/lerna.json`).version;
+
+            const explicitVersion = (process.env.EXPLICIT_VERSION || '').trim();
+            if (explicitVersion) {
+              // e.g. a pre-release like `8.0.0-beta.0`, which no bump gives
+              const version = semver.valid(explicitVersion);
+              if (!version) {
+                throw new Error(`"${explicitVersion}" is not a valid version`);
+              }
+              // Compared without the suffix of a nightly: `8.0.0-beta.1-<date>-<sha>` counts as `8.0.0-beta.1`,
+              // so the next pre-release after it is `8.0.0-beta.2`. For semver the nightly is higher than any
+              // `8.0.0-beta.N`, its last identifier is not a number
+              const baseVersion = prevVersion.replace(/-\d{8}-[0-9a-f]+$/, '');
+              if (!semver.gt(version, baseVersion)) {
+                throw new Error(`${version} is not higher than the current version ${baseVersion} (${prevVersion})`);
+              }
+              return version;
+            }
+
+            const parsed = semver.parse(prevVersion);
+
+            // Figure out the next version
+            const version = `${semver.inc(parsed, process.env.VERSION_BUMP)}`;
+
+            return version;
+
       - name: Build TS files
         run: npm run build
 
@@ -45,25 +88,6 @@ jobs:
 
       - name: Test
         run: npm test
-
-      - name: Determine the version bump
-        id: version
-        uses: actions/github-script@v9
-        env:
-          VERSION_BUMP: ${{ inputs.versionBump }}
-        with:
-          result-encoding: string
-          script: |
-            const semver = require('semver');
-
-            const prevVersion = require(`${process.env.GITHUB_WORKSPACE}/lerna.json`).version;
-
-            const parsed = semver.parse(prevVersion);
-
-            // Figure out the next version
-            const version = `${semver.inc(parsed, process.env.VERSION_BUMP)}`;
-
-            return version;
 
       - name: Prepare io-package.json
         env:
