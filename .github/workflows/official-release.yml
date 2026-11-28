@@ -103,19 +103,28 @@ jobs:
             
             const ioPack = require(path);
             
+            // io-package.json carries no pre-release, as for a nightly (testPackageFiles.ts): 8.0.0-beta.0 is
+            // 8.0.0 there, so an adapter that needs js-controller >= 8.0.0 can be tested with it
+            const parsed = semver.parse(process.env.VERSION);
+            const ioVersion = `${parsed.major}.${parsed.minor}.${parsed.patch}`;
+
             let news = ioPack.common.news;
-            
+
             const prevNewsVersion = Object.keys(news)[0];
-            
-            // add new news as first entry
-            news = { [process.env.VERSION]: Object.values(news)[0], ...news };
-            
-            const isPatch = semver.satisfies(process.env.VERSION, `~${prevNewsVersion}`);
-            
-            if (isPatch) {
-              delete news[prevNewsVersion];
+
+            // The first entry may already be this version: from an earlier pre-release, or written ahead of the
+            // release. Then it stays as it is, the patch rule below would delete it
+            if (ioVersion !== prevNewsVersion) {
+              // add new news as first entry
+              news = { [ioVersion]: Object.values(news)[0], ...news };
+
+              const isPatch = semver.satisfies(ioVersion, `~${prevNewsVersion}`);
+
+              if (isPatch) {
+                delete news[prevNewsVersion];
+              }
             }
-            
+
             // if too much news, remove them
             while (Object.keys(news).length > MAX_NEWS) {
               const newsVersions = Object.keys(news);
@@ -123,7 +132,7 @@ jobs:
             }
             
             ioPack.common.news = news;
-            ioPack.common.version = process.env.VERSION;
+            ioPack.common.version = ioVersion;
             
             fs.writeFileSync(path, JSON.stringify(ioPack, null, 2));
 
