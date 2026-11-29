@@ -32,6 +32,7 @@ import {
     performStatesInterview,
     EXIT_CODES,
     tools,
+    controllerSetup,
 } from '@iobroker/js-controller-common';
 import { FORBIDDEN_CHARS, getHostObject } from '@iobroker/js-controller-common-db/tools';
 import { SYSTEM_ADAPTER_PREFIX, SYSTEM_HOST_PREFIX } from '@iobroker/js-controller-common-db/constants';
@@ -1849,6 +1850,18 @@ export async function processCommandSetup(options: ProcessCommandOptions): Promi
                 }
             } catch (err) {
                 console.log(`Could not update ioBroker configuration: ${err.message}`);
+            }
+
+            if (isFirst) {
+                // The controller runs `setup first` on its first start after an installation or an upgrade, as npm
+                // >= 12 does not run the install scripts of dependencies. This tells it that it is done for this version
+                try {
+                    await controllerSetup.writeControllerSetupVersion(
+                        await controllerSetup.getInstalledControllerVersion(),
+                    );
+                } catch (err) {
+                    console.warn(`Cannot record that the setup is done: ${err.message}`);
+                }
             }
 
             return void callback();

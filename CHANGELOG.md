@@ -3,6 +3,9 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@GermanBluefox) **Breaking:** the js-controller has no install scripts any more, it runs `iobroker setup first` on its first start after an installation or an upgrade instead, before it starts its databases. npm 12 and later skips the install scripts of dependencies by default, so a new version started with the objects, views and settings of the old one, and a fresh installation got no `iobroker.json`. The controller runs the setup if there is no `iobroker.json` yet or if `iobroker-data/controller-setup.json`, which `setup first` writes, names another version; a failed setup does not keep it from starting and runs again on the next start. A tool that installs the js-controller and uses its databases without starting it (e.g. `@iobroker/testing`) has to call `iobroker setup first` itself. The `preinstall` check of npm 5.x is gone, see "Setup on the first start" in the README
+
 ## 8.0.0-beta.0 (2026-11-28)
 * (@GermanBluefox) The adapter objects now keep what was installed before: on an upgrade, a downgrade or an installation of the same version from another source (e.g. a GitHub branch instead of npm), `common.previousVersion` and `common.previousInstalledFrom` get the version and source installed until then, taken from the adapter object of this host. An upload, `iobroker setup` or the same version installed again keep them - #3645
 * (@GermanBluefox) The schema of `iobroker.json` allows only 0 or at least 5000 ms for `system.dbLossTimeout` again: the schema is generated on every build, which dropped the rule written into it by hand (missing in 8.0.0-alpha.30). The generator now adds it, and a test compares it with the minimum of the controller

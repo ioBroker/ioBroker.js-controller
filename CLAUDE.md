@@ -9,7 +9,7 @@ ioBroker.js-controller is the core runtime of the ioBroker smart home automation
 ## Common Commands
 
 ```bash
-# Install (--ignore-scripts required because preinstall needs built code)
+# Install (--ignore-scripts required: the root install script runs `setup first`, which needs built code)
 npm ci --ignore-scripts
 
 # Build all packages (Lerna handles build order via project references)

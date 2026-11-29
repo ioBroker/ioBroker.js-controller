@@ -4,6 +4,7 @@ import * as url from 'node:url';
 import { createRequire } from 'node:module';
 import { tools } from '@iobroker/js-controller-common';
 import { Controller } from '@/lib/controller/controller.js';
+import { setupOnStart } from '@/lib/controller/setupOnStart.js';
 
 // eslint-disable-next-line unicorn/prefer-module
 const require = createRequire(import.meta.url || `file://${__filename}`);
@@ -24,6 +25,16 @@ tools.ensureDNSOrder();
  * @param compactGroupId the id of the compact group
  */
 export async function init(compactGroupId?: number): Promise<void> {
+    // On the first start after an installation or an upgrade. A compact group controller is started by the controller,
+    // which did it already
+    if (!compactGroupId) {
+        try {
+            await setupOnStart({ hostLogPrefix: `host.${tools.getHostName()}` });
+        } catch (err) {
+            console.error(`Cannot check if "${tools.appNameLowerCase} setup first" has to run: ${err.message}`);
+        }
+    }
+
     const controller = new Controller({ compactGroupId });
 
     await controller.init();

@@ -87,6 +87,16 @@ or
 
 - run `node node_modules/iobroker.js-controller/controller.js` in the ioBroker directory to start the ioBroker controller in foreground and watch the log on console
 
+### Setup on the first start
+
+**Feature status:** New in 8.0.0
+
+The package of the js-controller has no install scripts any more. npm 12 and later does not run the install scripts of dependencies by default, so `iobroker setup first` can no longer run when the js-controller is installed or upgraded. Instead, the controller runs it itself on its first start after an installation or an upgrade, before it starts its databases. The log then shows `Running "iobroker setup first" before the start, because ...`.
+
+- It runs if there is no `iobroker.json` yet, or if `iobroker-data/controller-setup.json` names another version of the js-controller than the installed one (the version of its `package.json`, so every nightly and beta counts). `iobroker setup first` writes this file when it is done, also when it is called by hand, e.g. by the installer.
+- If it fails (it may take up to 15 minutes), the controller starts anyway, logs the end of its output, and runs it again on the next start. Without `iobroker.json`, the controller cannot start then and says so.
+- A tool that installs the js-controller and then uses its databases without starting it, like the integration tests of `@iobroker/testing`, has to call `iobroker setup first` itself.
+
 ## Configuration
 
 The main configuration is stored in `iobroker-data/iobroker.json`. Normally, there is no need to edit this file because the ioBroker CLI commands can control most of the settings.

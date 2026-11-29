@@ -68,7 +68,7 @@ jobs:
 
     - name: Run scripts
       if: steps.changes.outputs.result == 'ok'
-      run: npm run preinstall && npm run install
+      run: npm run install
 
     - name: Test
       if: steps.changes.outputs.result == 'ok'
