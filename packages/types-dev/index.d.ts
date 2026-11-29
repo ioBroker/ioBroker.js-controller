@@ -575,6 +575,8 @@ declare global {
                 | 'fileToJsonl'
                 | 'numberObjectsLimitExceeded'
                 | 'systemRebootRequired'
+                | 'osUnsupported'
+                | 'osOutdated'
                 | 'dockerUpdate'
                 | 'packageUpdates'
                 | 'securityIssues'

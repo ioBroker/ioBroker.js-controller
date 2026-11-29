@@ -1352,6 +1352,70 @@
           "limit": 1
         },
         {
+          "category": "osUnsupported",
+          "name": {
+            "en": "Operating system without security updates",
+            "de": "Betriebssystem ohne Sicherheitsupdates",
+            "ru": "Операционная система без обновлений безопасности",
+            "pt": "Sistema operativo sem atualizações de segurança",
+            "nl": "Besturingssysteem zonder beveiligingsupdates",
+            "fr": "Système d'exploitation sans mises à jour de sécurité",
+            "it": "Sistema operativo senza aggiornamenti di sicurezza",
+            "es": "Sistema operativo sin actualizaciones de seguridad",
+            "pl": "System operacyjny bez aktualizacji zabezpieczeń",
+            "uk": "Операційна система без оновлень безпеки",
+            "zh-cn": "操作系统已无安全更新"
+          },
+          "severity": "alert",
+          "description": {
+            "en": "The release of the operating system of this host no longer gets security updates. Please upgrade the operating system.",
+            "de": "Die Version des Betriebssystems dieses Hosts bekommt keine Sicherheitsupdates mehr. Bitte das Betriebssystem aktualisieren.",
+            "ru": "Версия операционной системы этого хоста больше не получает обновлений безопасности. Пожалуйста, обновите операционную систему.",
+            "pt": "A versão do sistema operativo deste host já não recebe atualizações de segurança. Atualize o sistema operativo.",
+            "nl": "De versie van het besturingssysteem van deze host krijgt geen beveiligingsupdates meer. Werk het besturingssysteem bij.",
+            "fr": "La version du système d'exploitation de cet hôte ne reçoit plus de mises à jour de sécurité. Veuillez mettre à niveau le système d'exploitation.",
+            "it": "La versione del sistema operativo di questo host non riceve più aggiornamenti di sicurezza. Aggiornare il sistema operativo.",
+            "es": "La versión del sistema operativo de este host ya no recibe actualizaciones de seguridad. Actualice el sistema operativo.",
+            "pl": "Wersja systemu operacyjnego tego hosta nie otrzymuje już aktualizacji zabezpieczeń. Zaktualizuj system operacyjny.",
+            "uk": "Версія операційної системи цього хоста більше не отримує оновлень безпеки. Будь ласка, оновіть операційну систему.",
+            "zh-cn": "此主机的操作系统版本已不再获得安全更新。请升级操作系统。"
+          },
+          "regex": [],
+          "limit": 1
+        },
+        {
+          "category": "osOutdated",
+          "name": {
+            "en": "Operating system upgrade recommended",
+            "de": "Upgrade des Betriebssystems empfohlen",
+            "ru": "Рекомендуется обновить операционную систему",
+            "pt": "Recomenda-se atualizar o sistema operativo",
+            "nl": "Upgrade van het besturingssysteem aanbevolen",
+            "fr": "Mise à niveau du système d'exploitation recommandée",
+            "it": "Aggiornamento del sistema operativo consigliato",
+            "es": "Se recomienda actualizar el sistema operativo",
+            "pl": "Zalecana aktualizacja systemu operacyjnego",
+            "uk": "Рекомендовано оновити операційну систему",
+            "zh-cn": "建议升级操作系统"
+          },
+          "severity": "notify",
+          "description": {
+            "en": "A newer release of the operating system is available, and the support of the installed one ends soon or is limited already. Please plan the upgrade.",
+            "de": "Eine neuere Version des Betriebssystems ist verfügbar, und der Support der installierten endet bald oder ist schon eingeschränkt. Bitte das Upgrade einplanen.",
+            "ru": "Доступна более новая версия операционной системы, а поддержка установленной скоро закончится или уже ограничена. Пожалуйста, запланируйте обновление.",
+            "pt": "Está disponível uma versão mais recente do sistema operativo e o suporte da versão instalada termina em breve ou já é limitado. Planeie a atualização.",
+            "nl": "Er is een nieuwere versie van het besturingssysteem beschikbaar en de ondersteuning van de geïnstalleerde versie eindigt binnenkort of is al beperkt. Plan de upgrade.",
+            "fr": "Une version plus récente du système d'exploitation est disponible et le support de la version installée se termine bientôt ou est déjà limité. Veuillez planifier la mise à niveau.",
+            "it": "È disponibile una versione più recente del sistema operativo e il supporto di quella installata termina presto o è già limitato. Pianificare l'aggiornamento.",
+            "es": "Hay disponible una versión más reciente del sistema operativo y el soporte de la instalada termina pronto o ya es limitado. Planifique la actualización.",
+            "pl": "Dostępna jest nowsza wersja systemu operacyjnego, a wsparcie zainstalowanej wkrótce się kończy lub jest już ograniczone. Zaplanuj aktualizację.",
+            "uk": "Доступна новіша версія операційної системи, а підтримка встановленої скоро закінчиться або вже обмежена. Будь ласка, заплануйте оновлення.",
+            "zh-cn": "已有更新的操作系统版本，当前安装版本的支持即将结束或已受限。请计划升级。"
+          },
+          "regex": [],
+          "limit": 1
+        },
+        {
           "category": "numberObjectsLimitExceeded",
           "name": {
             "en": "The configured limit of objects for this adapter instance has been exceeded.",

@@ -16,6 +16,7 @@ import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { BlocklistManager } from '@/lib/blocklistManager.js';
 import type { AdapterAutoUpgradeManager } from '@/lib/adapterAutoUpgradeManager.js';
 import type { ControllerLogger } from '@/lib/controller/types.js';
+import { DISTRO_INFO_DIR, getOsSupport, parseDistroInfoCsv, parseOsRelease } from '@/lib/controller/host/osSupport.js';
 
 // eslint-disable-next-line unicorn/prefer-module
 const require = createRequire(import.meta.url || `file://${__filename}`);
@@ -440,6 +441,71 @@ export class SystemChecks {
             category: 'systemRebootRequired',
             message,
             instance: `${SYSTEM_HOST_PREFIX}${hostname}`,
+        });
+    }
+
+    /**
+     * Check whether the operating system still gets security updates and notify if not (ioBroker.admin#3535)
+     *
+     * Runs on every start of the controller, so a notification deleted by the user comes back on the next start as
+     * long as the system is not upgraded. Docker is skipped, as the OS comes with the image there.
+     */
+    async checkOsSupport(): Promise<void> {
+        if (process.platform !== 'linux' || tools.isDocker()) {
+            return;
+        }
+        const instance = `${SYSTEM_HOST_PREFIX}${this.#hostname}`;
+
+        const readOptional = async (file: string): Promise<string | null> => {
+            try {
+                return await fs.readFile(file, { encoding: 'utf-8' });
+            } catch {
+                return null;
+            }
+        };
+
+        const osRelease = (await readOptional('/etc/os-release')) ?? (await readOptional('/usr/lib/os-release'));
+        const debianCsv = await readOptional(`${DISTRO_INFO_DIR}/debian.csv`);
+        const ubuntuCsv = await readOptional(`${DISTRO_INFO_DIR}/ubuntu.csv`);
+        if (!osRelease || (!debianCsv && !ubuntuCsv)) {
+            this.#logger.debug(
+                `${this.#hostLogPrefix} Cannot check the support of the operating system: no os-release or distro-info-data`,
+            );
+            return;
+        }
+
+        const support = getOsSupport({
+            osRelease: parseOsRelease(osRelease),
+            debian: debianCsv ? parseDistroInfoCsv(debianCsv) : undefined,
+            ubuntu: ubuntuCsv ? parseDistroInfoCsv(ubuntuCsv) : undefined,
+            today: new Date().toISOString().slice(0, 10),
+        });
+
+        const category =
+            support?.state === 'unsupported' ? 'osUnsupported' : support?.state === 'outdated' ? 'osOutdated' : null;
+
+        // e.g. after an upgrade of the system, the notification of the old release is gone
+        for (const other of ['osUnsupported', 'osOutdated']) {
+            if (other !== category) {
+                await this.#notificationHandler.clearNotifications('system', other, instance);
+            }
+        }
+
+        if (!support || !category) {
+            return;
+        }
+
+        if (category === 'osUnsupported') {
+            this.#logger.warn(`${this.#hostLogPrefix} ${support.message}`);
+        } else {
+            this.#logger.info(`${this.#hostLogPrefix} ${support.message}`);
+        }
+
+        await this.#notificationHandler.addMessage({
+            scope: 'system',
+            category,
+            message: support.message,
+            instance,
         });
     }
 

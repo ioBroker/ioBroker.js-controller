@@ -741,6 +741,12 @@ export class Controller {
                 await this.#instances!.usedResources.load();
                 this.#state.setStarted(true);
                 await this.#instances!.getInstances();
+                // only on the start, not on a reconnect: a deleted notification comes back on the next start
+                this.#systemChecks!.checkOsSupport().catch(e =>
+                    this.#logger.warn(
+                        `${this.#hostLogPrefix} Cannot check the support of the operating system: ${e.message}`,
+                    ),
+                );
             }
         } else {
             this.#state.setConnected(true);
