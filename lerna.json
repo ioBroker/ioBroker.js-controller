@@ -1,5 +1,5 @@
 {
-  "version": "8.0.0-beta.0",
+  "version": "8.0.0-beta.1-20261129-410230535",
   "command": {
     "run": {
       "stream": true
