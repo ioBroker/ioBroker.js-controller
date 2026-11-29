@@ -3,6 +3,9 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@GermanBluefox) Fixed adapters not being able to install or uninstall npm packages under 8.0.0, e.g. the custom npm packages of the javascript adapter: `adapter.installNodeModule()` failed with `(0 , import_nano_spawn.default) is not a function`. Adapters load the CommonJS build of the js-controller, which got the CommonJS build of `@alcalzone/pak` 0.12, and that one cannot run a command: it takes the whole ESM-only `nano-spawn` module for its default export. pak is now always loaded as ESM, also from the CommonJS build (7.2.x is not affected, it uses pak 0.11)
+
 ## 8.0.0-beta.0 (2026-11-28)
 * (@GermanBluefox) The adapter objects now keep what was installed before: on an upgrade, a downgrade or an installation of the same version from another source (e.g. a GitHub branch instead of npm), `common.previousVersion` and `common.previousInstalledFrom` get the version and source installed until then, taken from the adapter object of this host. An upload, `iobroker setup` or the same version installed again keep them - #3645
 * (@GermanBluefox) The schema of `iobroker.json` allows only 0 or at least 5000 ms for `system.dbLossTimeout` again: the schema is generated on every build, which dropped the rule written into it by hand (missing in 8.0.0-alpha.30). The generator now adds it, and a test compares it with the minimum of the controller
