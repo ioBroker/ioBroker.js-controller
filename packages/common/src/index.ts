@@ -21,6 +21,7 @@ export * from '@/lib/common/portInUse.js';
 export * as adapterFiles from '@/lib/common/adapterFiles.js';
 export * as diskDir from '@/lib/common/diskDir.js';
 export * as diskFiles from '@/lib/common/diskFiles.js';
+export * as controllerSetup from '@/lib/common/controllerSetup.js';
 export * from '@/lib/common/tools.js';
 export * from '@iobroker/js-controller-common-db';
 

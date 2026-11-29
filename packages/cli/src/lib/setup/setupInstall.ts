@@ -36,7 +36,7 @@ const require = createRequire(import.meta.url || `file://${__filename}`);
 const hostname = tools.getHostName();
 const osPlatform = process.platform;
 
-/** Note: this is duplicated in preinstallCheck */
+/** npm versions below this one get a warning on an installation */
 const RECOMMENDED_NPM_VERSION = 8;
 
 interface NpmInstallResult {

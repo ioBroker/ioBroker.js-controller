@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@GermanBluefox) **Breaking:** the js-controller has no install scripts any more, it runs `iobroker setup first` on its first start after an installation or an upgrade instead, before it starts its databases. npm 12 and later skips the install scripts of dependencies by default, so a new version started with the objects, views and settings of the old one, and a fresh installation got no `iobroker.json`. The controller runs the setup if there is no `iobroker.json` yet or if `iobroker-data/controller-setup.json`, which `setup first` writes, names another version; a failed setup does not keep it from starting and runs again on the next start. A tool that installs the js-controller and uses its databases without starting it (e.g. `@iobroker/testing`) has to call `iobroker setup first` itself. The `preinstall` check of npm 5.x is gone, see "Setup on the first start" in the README
 * (@GermanBluefox) Fixed adapters not being able to install or uninstall npm packages under 8.0.0, e.g. the custom npm packages of the javascript adapter: `adapter.installNodeModule()` failed with `(0 , import_nano_spawn.default) is not a function`. Adapters load the CommonJS build of the js-controller, which got the CommonJS build of `@alcalzone/pak` 0.12, and that one cannot run a command: it takes the whole ESM-only `nano-spawn` module for its default export. pak is now always loaded as ESM, also from the CommonJS build (7.2.x is not affected, it uses pak 0.11)
 
 ## 8.0.0-beta.0 (2026-11-28)

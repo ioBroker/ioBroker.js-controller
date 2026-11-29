@@ -100,7 +100,7 @@ jobs:
         run: npm run build
 
       - name: Run scripts
-        run: npm run preinstall && npm run install
+        run: npm run install
 
       - name: Execute Type Tests
         run: npm run test-types
