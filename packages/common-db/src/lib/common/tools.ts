@@ -17,13 +17,8 @@ import forge from 'node-forge';
 import fs from 'fs-extra';
 import deepClone from 'deep-clone';
 
-import {
-    detectPackageManager,
-    packageManagers,
-    type CommandResult,
-    type InstallOptions,
-    type PackageManager,
-} from '@alcalzone/pak';
+// Only the types: pak itself is loaded in `detectPackageManagerWithFallback`, see there
+import type { CommandResult, InstallOptions, PackageManager } from '@alcalzone/pak';
 import jwt from 'jsonwebtoken';
 import axios, { type AxiosResponse } from 'axios';
 // @ts-expect-error has no types
@@ -1673,6 +1668,12 @@ export interface InstallNodeModuleOptions {
  * @param cwd Which directory to work in. If none is given, this defaults to ioBroker's root directory.
  */
 export async function detectPackageManagerWithFallback(cwd?: string): Promise<PackageManager> {
+    // Loaded with `import()`, which our CommonJS build keeps, so that it is always the ESM build of pak. Its
+    // CommonJS build (0.12) cannot run a command: it gets the ESM-only `nano-spawn` with `require()` and takes the
+    // whole module for its default export, so every install from a CommonJS process - every adapter, via
+    // `adapter.installNodeModule()` - failed with "(0 , import_nano_spawn.default) is not a function"
+    const { detectPackageManager, packageManagers } = await import('@alcalzone/pak');
+
     try {
         // For the first attempt, use pak's default of requiring a lockfile. This makes sure we find ioBroker's root dir
         return await detectPackageManager(
