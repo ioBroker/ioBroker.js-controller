@@ -36,6 +36,52 @@ export function resolveStartMode(mode: ioBroker.InstanceMode, wakeUp: boolean): 
     return wakeUp && mode !== 'extension' ? 'daemon' : mode;
 }
 
+/**
+ * Delete the `alive` of an instance if the copy which wrote it ran on a host that is dead now.
+ *
+ * Otherwise the start is refused with ADAPTER_ALREADY_RUNNING until that `alive` expires, and the restart delay
+ * comes on top. A frozen copy which resumes later fences itself, because its own `alive` is gone then.
+ * In every case which is not clear, nothing is changed.
+ *
+ * @param options the databases, the config and the logger of this host
+ * @param id id of the instance, like `system.adapter.hm-rpc.0`
+ */
+export async function clearAliveOfDeadHost(
+    options: Pick<
+        InstanceStarterOptions,
+        'objects' | 'states' | 'config' | 'logger' | 'hostLogPrefix' | 'hostObjectPrefix'
+    >,
+    id: ioBroker.ObjectIDs.Instance,
+): Promise<void> {
+    const { objects, states, config, logger, hostLogPrefix, hostObjectPrefix } = options;
+    // no host count needed: the copy must come from another existing host
+    if (config.system?.fence === false) {
+        return;
+    }
+    try {
+        // the controller which started the copy wrote its pid to sigKill
+        const [alive, sigKill] = await states.getStates([`${id}.alive`, `${id}.sigKill`]);
+        const from = sigKill?.from;
+        if (alive?.val !== true || !from?.startsWith(SYSTEM_HOST_PREFIX) || from === hostObjectPrefix) {
+            return;
+        }
+        const host = await objects.getObject(from);
+        if (host?.type !== 'host') {
+            return;
+        }
+        const [hostAlive] = await states.getStates([`${from}.alive`]);
+        if (hostAlive?.val === true) {
+            return;
+        }
+        await states.delState(`${id}.alive`);
+        logger.info(
+            `${hostLogPrefix} alive of ${id} from dead host ${from.substring(SYSTEM_HOST_PREFIX.length)} cleared before start`,
+        );
+    } catch (e) {
+        logger.warn(`${hostLogPrefix} Cannot check whether the alive of ${id} is from a dead host: ${e.message}`);
+    }
+}
+
 /** Everything the instance starter needs to do its work */
 export type InstanceStarterOptions = Pick<
     InstanceManagerOptions,
@@ -500,6 +546,8 @@ export class InstanceStarter {
         }
 
         await instances.usedResources.markStarting(id, instance);
+        // before this start writes sigKill, which still names the host of the previous copy
+        await clearAliveOfDeadHost(this.#options, id);
 
         logger.debug(
             `${hostLogPrefix} startInstance ${name}.${instanceNo} loglevel=${instance.common.loglevel || 'info'}, compact=${
