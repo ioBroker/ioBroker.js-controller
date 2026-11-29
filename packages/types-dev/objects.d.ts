@@ -1317,6 +1317,8 @@ declare global {
                 | 'securityIssues'
                 | 'packageUpdates'
                 | 'systemRebootRequired'
+                | 'osUnsupported'
+                | 'osOutdated'
                 | 'diskSpaceIssues'
                 | (string & {});
             /** The human-readable category name */
