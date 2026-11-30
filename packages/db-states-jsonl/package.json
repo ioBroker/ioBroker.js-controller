@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/db-states-jsonl",
     "type": "module",
-    "version": "8.0.0-beta.1-20261129-410230535",
+    "version": "8.0.0-beta.2-20261130-48fdc9433",
     "engines": {
         "node": ">=22.22.2"
     },
