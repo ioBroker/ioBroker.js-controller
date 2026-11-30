@@ -1320,10 +1320,6 @@ export class Install {
             `^system\\.adapter\\.${adapter}${instance !== undefined ? `\\.${instance}` : ''}\\.`,
         );
 
-        if (instance === undefined) {
-            knownObjIDs.push(`system.host.${hostname}.adapters.${adapter}`);
-        }
-
         try {
             const doc = await this.objects.getObjectListAsync({ include_docs: true });
             if (doc.rows.length) {
@@ -1505,6 +1501,8 @@ export class Install {
 
                 if (!ioPack.common || !ioPack.common.nondeletable) {
                     await this._npmUninstall(adapterNpm, false);
+                    // the adapter is not installed on this host anymore
+                    await this._deleteHostAdapterObject(adapter);
 
                     // after uninstalling, we have to restart the defined adapters
                     if (ioPack.common.restartAdapters) {
@@ -1605,6 +1603,26 @@ export class Install {
         }
 
         return resultCode;
+    }
+
+    /**
+     * Delete the adapter object of this host, `system.host.<hostname>.adapter.<adapter>`, which says that the adapter
+     * is installed here and in which version
+     *
+     * It was never deleted: the list of objects to delete had `system.host.<hostname>.adapters.<adapter>`, which does
+     * not exist. So the object stayed after the adapter was gone, and the audit log of the host could not tell that.
+     *
+     * @param adapter adapter name, e.g. "mqtt"
+     */
+    private async _deleteHostAdapterObject(adapter: string): Promise<void> {
+        const id = `system.host.${hostname}.adapter.${adapter}`;
+        try {
+            await this.objects.delObjectAsync(id);
+        } catch (e) {
+            if (e.message !== tools.ERRORS.ERROR_NOT_FOUND) {
+                console.error(`host.${hostname} Cannot delete "${id}": ${e.message}`);
+            }
+        }
     }
 
     /**
