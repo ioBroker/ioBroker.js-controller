@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import Redis from 'ioredis';
 import type IORedis from 'ioredis';
 
-import { FenceGate, tools } from '@iobroker/db-base';
+import { FenceGate, sentinelLookupWarning, sentinelMasterAddress, tools } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { DbStatus, ConnectionOptions } from '@iobroker/db-base/inMemFileDB';
 import { SET_STATE_SCRIPT } from '@/lib/states/setStateScript.js';
@@ -178,6 +178,7 @@ export class StateRedisClient {
         let connected = false;
         let reconnectCounter = 0;
         let errorLogged = false;
+        let sentinelWarned = false;
         // Sentinel is in use when a list of hosts is configured
         const isSentinel = Array.isArray(this.settings.connection.host);
         // Becomes true after the first successful "ready" so we can tell a
@@ -283,6 +284,13 @@ export class StateRedisClient {
             }
             if (!ready) {
                 initError = true;
+                // ioredis retries a failed Sentinel lookup silently: without this, a host whose Sentinels refuse the
+                // login just doesn't come up
+                const sentinelWarning = isSentinel ? sentinelLookupWarning(error.message, 'States') : null;
+                if (sentinelWarning && !sentinelWarned) {
+                    sentinelWarned = true;
+                    this.log.warn(`${this.namespace} ${sentinelWarning}`);
+                }
                 // Seems we have a socket.io server
                 if (error.message.startsWith('Protocol error, got "H" as reply type byte.')) {
                     this.log.error(
@@ -353,9 +361,9 @@ export class StateRedisClient {
             }
             initError = false;
 
-            if (isSentinel && wasReady) {
+            if (isSentinel) {
                 this.log.info(
-                    `✅ ${this.namespace} States DB reconnected via Redis Sentinel (master group "${this.settings.connection.options.name}")`,
+                    `${wasReady ? '✅ ' : ''}${this.namespace} States DB ${wasReady ? 'reconnected' : 'connected'} via Redis Sentinel to master ${sentinelMasterAddress(this.client.stream)} (master group "${this.settings.connection.options.name}")`,
                 );
             }
             if (wasReady) {

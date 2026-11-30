@@ -834,7 +834,7 @@ export class BackupRestore {
         await objFd.close();
 
         // check that the same controller version is installed as it is contained in backup
-        const exitCode = this._ensureCompatibility(controllerDir, backupHostName, hostObjArr, force);
+        const exitCode = await this._ensureCompatibility(controllerDir, backupHostName, hostObjArr, force);
 
         if (exitCode) {
             // we had an error
@@ -935,7 +935,7 @@ export class BackupRestore {
             }
 
             // check that the same controller version is installed as it is contained in backup
-            const exitCode = this._ensureCompatibility(
+            const exitCode = await this._ensureCompatibility(
                 controllerDir,
                 restore.config?.system?.hostname || hostname,
                 restore.objects,
@@ -1073,19 +1073,23 @@ export class BackupRestore {
     /**
      * Ensure that installed controller version matches version in backup
      *
+     * The host object has the version from the package.json of the controller, with its pre-release. A backup made
+     * before has the one from the io-package.json, without it, so that one is accepted as well.
+     *
      * @param controllerDir - directory of js-controller
      * @param backupHostname - hostname in backup file
      * @param backupObjects - the objects contained in the backup
      * @param force - if force is true, only log
      */
-    private _ensureCompatibility(
+    private async _ensureCompatibility(
         controllerDir: string,
         backupHostname: string,
         backupObjects: BackupObject[],
         force: boolean,
-    ): void | number {
+    ): Promise<void | number> {
         try {
-            const ioPackJson = fs.readJsonSync(path.join(controllerDir, 'io-package.json'));
+            const ioPackJson = await fs.readJson(path.join(controllerDir, 'io-package.json'));
+            const packJson = await fs.readJson(path.join(controllerDir, 'package.json'));
             const hostObj = backupObjects.find(obj => obj.id === `system.host.${backupHostname}`);
 
             if (!hostObj) {
@@ -1093,7 +1097,8 @@ export class BackupRestore {
                 return EXIT_CODES.CANNOT_RESTORE_BACKUP;
             }
 
-            if (hostObj.value.common.installedVersion !== ioPackJson.common.version) {
+            const backupVersion = hostObj.value.common.installedVersion;
+            if (backupVersion !== packJson.version && backupVersion !== ioPackJson.common.version) {
                 if (!force) {
                     console.warn('The current version of js-controller differs from the version in the backup.');
                     console.warn('The js-controller version of the backup can not be restored automatically.');
