@@ -1139,7 +1139,7 @@ Please DO NOT copy files manually into ioBroker storage directories!`,
         const objExists = await this.objects.objectExists(id);
 
         if (!objExists) {
-            await this.objects.setObject(id, getHostObject());
+            await this.objects.setObject(id, await getHostObject());
             console.log(`Created host object "${id}"`);
         }
     }

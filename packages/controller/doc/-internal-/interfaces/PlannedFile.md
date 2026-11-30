@@ -6,7 +6,7 @@
 
 # Interface: PlannedFile
 
-Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:18](https://github.com/ioBroker/ioBroker.js-controller/blob/4102305350b83a0de96f523cb365955dc9d0d679/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L18)
+Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:18](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L18)
 
 A file of the listing, with the place it is written to
 
@@ -16,7 +16,7 @@ A file of the listing, with the place it is written to
 
 > **dest**: `string`
 
-Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:22](https://github.com/ioBroker/ioBroker.js-controller/blob/4102305350b83a0de96f523cb365955dc9d0d679/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L22)
+Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:22](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L22)
 
 Absolute path of the copy
 
@@ -26,7 +26,7 @@ Absolute path of the copy
 
 > **path**: `string`
 
-Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:20](https://github.com/ioBroker/ioBroker.js-controller/blob/4102305350b83a0de96f523cb365955dc9d0d679/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L20)
+Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:20](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L20)
 
 Path relative to the fetched directory, separated by `/`
 
@@ -36,6 +36,6 @@ Path relative to the fetched directory, separated by `/`
 
 > **size**: `number`
 
-Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:24](https://github.com/ioBroker/ioBroker.js-controller/blob/4102305350b83a0de96f523cb365955dc9d0d679/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L24)
+Defined in: [adapter/src/lib/adapter/managers/AdapterFileManager.ts:24](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/managers/AdapterFileManager.ts#L24)
 
 Size according to the listing, `Infinity` if the listing gave none
