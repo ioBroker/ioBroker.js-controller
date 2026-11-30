@@ -41,6 +41,7 @@
 - [AliasDetails](interfaces/AliasDetails.md)
 - [AliasDetailsSource](interfaces/AliasDetailsSource.md)
 - [AliasTargetEntry](interfaces/AliasTargetEntry.md)
+- [AuditLogSettings](interfaces/AuditLogSettings.md)
 - [BackupEncryptionSettings](interfaces/BackupEncryptionSettings.md)
 - [BackupOptions](interfaces/BackupOptions.md)
 - [BackupSettings](interfaces/BackupSettings.md)
