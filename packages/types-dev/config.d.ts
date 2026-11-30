@@ -222,6 +222,18 @@ export interface IoBJson {
     dnsResolution: 'verbatim' | 'ipv4first';
     /** Settings of the backups created with `iobroker backup` (not the backups of the databases, see `objects.backup`) */
     backup?: BackupSettings;
+    /** Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days */
+    auditLog?: AuditLogSettings;
+}
+
+/** Settings of the audit log, which records the installations, updates and deletions of adapters and instances */
+export interface AuditLogSettings {
+    /** Log anything at all. Absent: true */
+    enabled?: boolean;
+    /** Also log the changed settings of instances (`native` and the settings of `common`), secrets masked. Absent: true */
+    settings?: boolean;
+    /** Delete the entries of days older than this. Absent: 365 */
+    retentionDays?: number;
 }
 
 /** Settings of the backups created with `iobroker backup` */
