@@ -133,6 +133,7 @@ The main configuration is stored in `iobroker-data/iobroker.json`. Normally, the
 - [Vendor Packages Workflow](#vendor-packages-workflow)
 - [Python adapter](doc/PYTHON.md)
 - [Resources monitor](doc/used-resources.md)
+- [Audit log](doc/audit-log.md)
 
 ### Admin UI
 

@@ -215,6 +215,93 @@ declare global {
         }[T];
         // #endregion
 
+        // #region audit log
+        /**
+         * What happened to an adapter or an instance, see {@link AuditLogEntry}:
+         * - `adapterInstalled`, `adapterUpgraded`, `adapterDowngraded`, `adapterDeleted`: the adapter on this host
+         * - `adapterSourceChanged`: the same version, installed from another source (e.g. GitHub instead of npm)
+         * - `controllerUpgraded`, `controllerDowngraded`: the js-controller of this host, noticed on its start
+         * - `instanceCreated`, `instanceDeleted`, `instanceEnabled`, `instanceDisabled`: an instance of this host
+         * - `instanceMoved`: an instance was assigned to another host, logged by the host it left
+         * - `instanceAdded`: an instance appeared on this host while the controller was not running - it was
+         *   created or moved here, which cannot be told apart afterwards
+         * - `instanceChanged`: settings of an instance (`native` and the settings of `common` a user can change)
+         */
+        type AuditLogEvent =
+            | 'adapterInstalled'
+            | 'adapterUpgraded'
+            | 'adapterDowngraded'
+            | 'adapterSourceChanged'
+            | 'adapterDeleted'
+            | 'controllerUpgraded'
+            | 'controllerDowngraded'
+            | 'instanceCreated'
+            | 'instanceAdded'
+            | 'instanceDeleted'
+            | 'instanceEnabled'
+            | 'instanceDisabled'
+            | 'instanceMoved'
+            | 'instanceChanged';
+
+        /** One changed setting of an instance, see {@link AuditLogEntry.changes} */
+        interface AuditLogChange {
+            /** Where the setting is, e.g. `['native', 'port']` - a list, because a key may contain a dot */
+            path: string[];
+            /** The value before, absent if the setting was added or its value is not logged */
+            old?: unknown;
+            /** The value after, absent if the setting was removed or its value is not logged */
+            new?: unknown;
+            /** The setting is listed in `encryptedNative` or `protectedNative`: only that it changed is logged */
+            secret?: true;
+            /** The values were too large to be logged, only that the setting changed is */
+            tooLarge?: true;
+        }
+
+        /**
+         * One line of the audit log of a host, see `doc/audit-log.md`. The controller of each host logs the changes
+         * of its own adapters and instances into `<host>/<YYYY-MM-DD>.jsonl` (UTC date) of the meta object
+         * `system.auditLog`, one entry per line.
+         */
+        interface AuditLogEntry {
+            /** When it happened (ms), or when the controller noticed it if `offline` is set */
+            ts: number;
+            /** What happened */
+            event: AuditLogEvent;
+            /** The host which logged it */
+            host: string;
+            /** The adapter, e.g. "mqtt" - also for the events of an instance */
+            adapter?: string;
+            /** The instance, e.g. "mqtt.0" */
+            instance?: string;
+            /** Who wrote the change, e.g. `system.host.raspi.cli` or `system.adapter.admin.0` - absent for a deletion */
+            from?: string;
+            /** The user who wrote the change, e.g. `system.user.admin` - absent if unknown */
+            user?: string;
+            /** It happened while the controller was not running and was noticed on its start */
+            offline?: true;
+            /** The version of the adapter or the js-controller after the change */
+            version?: string;
+            /** The version before the change */
+            previousVersion?: string;
+            /** Where the adapter was installed from after the change, see `common.installedFrom` */
+            installedFrom?: string;
+            /** Where the adapter was installed from before the change */
+            previousInstalledFrom?: string;
+            /** `instanceMoved`: the host the instance moved to */
+            toHost?: string;
+            /** `instanceChanged`: what changed */
+            changes?: AuditLogChange[];
+            /**
+             * `instanceDeleted`: the settings the instance had (`native` and the settings of `common` a user can
+             * change), so that they can be looked up or restored. Secrets are not included.
+             */
+            settings?: {
+                common: Record<string, unknown>;
+                native: Record<string, unknown>;
+            };
+        }
+        // #endregion
+
         type StateValue = string | number | boolean | null;
 
         interface State {

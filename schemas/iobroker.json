@@ -200,6 +200,10 @@
         "backup": {
           "$ref": "#/definitions/BackupSettings",
           "description": "Settings of the backups created with `iobroker backup` (not the backups of the databases, see `objects.backup`)"
+        },
+        "auditLog": {
+          "$ref": "#/definitions/AuditLogSettings",
+          "description": "Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days"
         }
       },
       "required": [
@@ -686,6 +690,25 @@
       ],
       "additionalProperties": false,
       "description": "How backups are encrypted"
+    },
+    "AuditLogSettings": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Log anything at all. Absent: true"
+        },
+        "settings": {
+          "type": "boolean",
+          "description": "Also log the changed settings of instances (`native` and the settings of `common`), secrets masked. Absent: true"
+        },
+        "retentionDays": {
+          "type": "number",
+          "description": "Delete the entries of days older than this. Absent: 365"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Settings of the audit log, which records the installations, updates and deletions of adapters and instances"
     }
   }
 }
