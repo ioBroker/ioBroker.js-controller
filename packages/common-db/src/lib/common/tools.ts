@@ -4363,11 +4363,17 @@ export async function isIoBrokerInstalledAsSystemd(): Promise<boolean> {
 /**
  * Get a new host object
  *
+ * `common.installedVersion` is the version from the package.json of the controller, with its pre-release: the
+ * io-package.json only has the release a beta or nightly leads to (e.g. 8.0.0 for 8.0.0-beta.1-20261129-410230535),
+ * which admin then showed as the installed version, and with which it could not tell one beta from the next.
+ *
  * @param oldObj the previous host object
  */
-export function getHostObject(oldObj?: ioBroker.HostObject | null): ioBroker.HostObject {
+export async function getHostObject(oldObj?: ioBroker.HostObject | null): Promise<ioBroker.HostObject> {
     const hostname = getHostName();
-    const ioPackage = fs.readJSONSync(path.join(getControllerDir(), 'io-package.json'));
+    const controllerDir = getControllerDir();
+    const ioPackage = await fs.readJSON(path.join(controllerDir, 'io-package.json'));
+    const packageJson = await fs.readJSON(path.join(controllerDir, 'package.json'));
 
     const newObj: ioBroker.HostObject = {
         _id: `system.host.${hostname}`,
@@ -4375,7 +4381,7 @@ export function getHostObject(oldObj?: ioBroker.HostObject | null): ioBroker.Hos
         common: {
             name: hostname,
             title: oldObj?.common?.title || ioPackage.common.title,
-            installedVersion: ioPackage.common.version,
+            installedVersion: packageJson.version || ioPackage.common.version,
             platform: ioPackage.common.platform,
             cmd: `${process.argv[0]} ${`${process.execArgv.join(' ')} `.replace(/--inspect-brk=\d+ /, '')}${process.argv
                 .slice(1)

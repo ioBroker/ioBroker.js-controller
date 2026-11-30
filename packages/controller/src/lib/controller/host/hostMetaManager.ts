@@ -289,7 +289,7 @@ export class HostMetaManager {
                 native: {},
             };
         } else {
-            newObj = getHostObject(oldObj);
+            newObj = await getHostObject(oldObj);
         }
 
         if (oldObj) {

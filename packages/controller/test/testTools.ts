@@ -10,7 +10,9 @@ import {
     execAsync,
     execFileAsync,
     generateDefaultCertificates,
+    getControllerDir,
     getHostName,
+    getHostObject,
     isForeignProcess,
     isInstanceLogLevel,
     isLogLevel,
@@ -324,6 +326,24 @@ describe('nodeVersionSatisfies', () => {
     it('does not throw on what it cannot read', () => {
         assert.equal(nodeVersionSatisfies('not a range', 'v22.22.2'), false);
         assert.equal(nodeVersionSatisfies('>=22', 'not a version'), false);
+    });
+});
+
+describe('getHostObject', () => {
+    it('names the installed version of the controller with its pre-release', async () => {
+        // the io-package.json only has the release a beta or nightly leads to, which admin showed as installed
+        const packageJson = JSON.parse(await fs.readFile(path.join(getControllerDir(), 'package.json'), 'utf8'));
+
+        const hostObject = await getHostObject();
+
+        assert.equal(hostObject.common.installedVersion, packageJson.version);
+    });
+
+    it('keeps the title the user gave the host', async () => {
+        const previous = await getHostObject();
+        previous.common.title = 'My host';
+
+        assert.equal((await getHostObject(previous)).common.title, 'My host');
     });
 });
 
