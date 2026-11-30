@@ -1368,7 +1368,11 @@ export class ObjectsInRedisClient {
                 return tools.maybeCallbackWithRedisError(callback, e);
             }
         } else {
-            meta ||= { createdAt: Date.now() };
+            // A new file gets new meta data: checking the rights filled the default rights into the meta data of
+            // the missing file, which must neither replace `options.mode` nor count as the rights of the file
+            if (!meta || meta.notExists) {
+                meta = { createdAt: Date.now() };
+            }
             meta.acl ||= {
                 owner: options.user || this.defaultNewAcl?.owner || CONSTS.SYSTEM_ADMIN_USER,
                 ownerGroup: options.group || this.defaultNewAcl?.ownerGroup || CONSTS.SYSTEM_ADMIN_GROUP,
