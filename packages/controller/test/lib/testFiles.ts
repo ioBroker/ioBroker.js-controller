@@ -283,6 +283,24 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         assert.strictEqual(res[0].file, 'data.json');
     });
 
+    it(`${testName}should create a file with the given rights, and keep them when it is written again`, async () => {
+        const objects = context.objects;
+
+        await objects.writeFileAsync(testId, 'mode/private.txt', 'first', { mode: 0x600 });
+        await objects.writeFileAsync(testId, 'mode/private.txt', 'second', { mode: 0x644 });
+        await objects.writeFileAsync(testId, 'mode/default.txt', 'data');
+
+        const res = await objects.readDirAsync(testId, 'mode');
+        const rights = Object.fromEntries(res.map(entry => [entry.file, entry.acl?.permissions]));
+        assert.strictEqual(rights['private.txt'], 0x600);
+        // the default rights of new files (`defaultNewAcl` of `system.config`)
+        assert.notStrictEqual(rights['default.txt'], 0x600);
+        assert.ok(
+            res.every(entry => entry.createdAt),
+            'a new file knows when it was created',
+        );
+    });
+
     it(`${testName}should respond with empty array if calling readDir on a single file`, async () => {
         const objects = context.objects;
         const fileName = 'dir/notADir.txt';

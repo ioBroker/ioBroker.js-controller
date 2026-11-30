@@ -133,6 +133,7 @@ The main configuration is stored in `iobroker-data/iobroker.json`. Normally, the
 - [Vendor Packages Workflow](#vendor-packages-workflow)
 - [Python adapter](doc/PYTHON.md)
 - [Resources monitor](doc/used-resources.md)
+- [Audit log](doc/audit-log.md)
 
 ### Admin UI
 
@@ -1415,7 +1416,33 @@ More details about the Redis sentinel can be found in the official documentation
 
 ioBroker allows using a Redis Sentinel system. For this you use `iobroker custom` like above, but provide a comma-separated list of the sentinel hosts. For the sentinel ports you can either enter a comma-separated list with the same number of entries, or a single one which is then used for all hosts.
 
-With such a setup, ioBroker will connect to one of these sentinel processes to get the current Master Redis and then connect to it. When the connection to the Master is disconnected, all data updates are cached and transmitted as soon as a connection to the new master has been established.
+With such a setup, ioBroker will connect to one of these sentinel processes to get the current Master Redis and then connect to it. Each connection to a master is logged with its address, e.g. `Objects DB connected via Redis Sentinel to master 10.0.0.2:6379 (master group "mymaster")`, so a failover shows up in the log.
+
+When the connection to the master is lost, what happens to the updates in the meantime depends on the fence (see "Multihost"): on a single host they are cached and transmitted as soon as a connection to the new master has been established. With the fence on (more than one host, or `system.fence`), they fail at once instead of being sent later, so that nothing written before the failover arrives after it.
+
+If the Sentinels require a password (`requirepass` in `sentinel.conf`), add it to the `options` of both databases in `iobroker-data/iobroker.json`, and with Redis ACLs the user as well:
+
+```json5
+{
+    objects: {
+        type: 'redis',
+        host: ['10.0.0.1', '10.0.0.2', '10.0.0.3'],
+        port: 26379,
+        sentinelName: 'mymaster',
+        options: {
+            sentinelPassword: '...',
+            sentinelUsername: '...', // only with ACLs
+            // ...
+        },
+        // ...
+    },
+    states: {
+        // the same for the states database
+    },
+}
+```
+
+This password is for the Sentinels only; the password of the Redis servers themselves is the database password (see below). Without the Sentinel password, or with a wrong one, the host does not come up and logs `Cannot get the master of the Objects DB from the Redis Sentinels: ... NOAUTH ...` (or `WRONGPASS`).
 
 ##### Using Password for Redis Databases
 

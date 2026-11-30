@@ -6,6 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import {
     EXIT_CODES,
     NotificationHandler,
+    controllerSetup,
     describePortInUse,
     getObjectsConstructor,
     getPortInUse,
@@ -48,6 +49,7 @@ import { MultihostManager } from '@/lib/controller/host/multihostManager.js';
 import { HostPairing } from '@/lib/controller/host/hostPairing.js';
 import { SystemChecks } from '@/lib/controller/host/systemChecks.js';
 import { PrimaryHostState } from '@/lib/controller/host/primaryHostState.js';
+import { AuditLogManager } from '@/lib/controller/host/auditLogManager.js';
 import type { ControllerLogger, RepoRequester, UploadTask } from '@/lib/controller/types.js';
 
 /** Options to create a controller */
@@ -139,6 +141,8 @@ export class Controller {
     /** Starts and stops the multihost discovery server */
     #multihost?: MultihostManager;
     #pairing?: HostPairing;
+    /** Records what happens to the adapters and instances of this host */
+    #auditLog?: AuditLogManager;
     /** What the routing of an incoming state change is called with */
     #stateChangeDeps?: StateChangeRouterDeps;
     /** Handles the plugins of this host */
@@ -328,6 +332,14 @@ export class Controller {
         };
 
         this.#instances = new InstanceManager(instanceOptions);
+
+        this.#auditLog = new AuditLogManager({
+            objects,
+            config: this.#config,
+            isCompactGroupController: this.#isCompactGroupController,
+            getControllerVersion: () => controllerSetup.getInstalledControllerVersion(),
+            ...identity,
+        });
 
         this.#status = new HostStatusReporter({
             states,
@@ -679,8 +691,15 @@ export class Controller {
                 );
                 // give the main controller a bit longer, so that adapter and compact processes can exit before
             },
-            resubscribed: () => this.#recheckInstances('a reconnect'),
-            change: async (id, obj) => this.#instances?.handleObjectChange(id, obj),
+            resubscribed: () => {
+                this.#recheckInstances('a reconnect');
+                // the changes made while the connection was gone were not delivered
+                this.#auditLog?.recheck();
+            },
+            change: async (id, obj) => {
+                this.#auditLog?.handleObjectChange(id, obj);
+                await this.#instances?.handleObjectChange(id, obj);
+            },
             primaryHostLost: () => {
                 if (!this.#state.isStopping) {
                     this.#isPrimary = false;
@@ -738,6 +757,8 @@ export class Controller {
                 await this.#hostMeta!.setMeta();
                 // after setMeta, because the UUID which is announced is created there
                 await this.#pairing!.start();
+                // before the instances start: what happened while the controller was not running is logged first
+                await this.#auditLog!.start();
                 await this.#instances!.usedResources.load();
                 this.#state.setStarted(true);
                 await this.#instances!.getInstances();
@@ -953,6 +974,8 @@ export class Controller {
 
         await this.#pluginHandler?.destroyAll();
         this.#notificationHandler?.storeNotifications();
+        // the instances are stopped, so nothing changes anymore that would have to be logged
+        await this.#auditLog?.close();
 
         try {
             // if we are the host, we should now let someone else take over
@@ -1130,6 +1153,8 @@ export class Controller {
 
         this.#createObjects(async () => {
             this.#objects!.subscribe(`${SYSTEM_ADAPTER_PREFIX}*`);
+            // the adapters installed on this host, for the audit log
+            this.#objects!.subscribe(`${this.#hostObjectPrefix}.adapter.*`);
 
             // get the current host versions
             try {

@@ -18,7 +18,7 @@ import extend from 'node.extend';
 import type IORedis from 'ioredis';
 import Redis from 'ioredis';
 
-import { FenceGate, tools } from '@iobroker/db-base';
+import { FenceGate, sentinelLookupWarning, sentinelMasterAddress, tools } from '@iobroker/db-base';
 import {
     type ACLObject,
     checkObjectRightsAsync,
@@ -267,6 +267,7 @@ export class ObjectsInRedisClient {
         let connected = false;
         let reconnectCounter = 0;
         let errorLogged = false;
+        let sentinelWarned = false;
         // Sentinel is in use when a list of hosts is configured
         const isSentinel = Array.isArray(this.settings.connection.host);
         // Becomes true after the first successful "ready" so we can tell a
@@ -357,6 +358,13 @@ export class ObjectsInRedisClient {
             }
             if (!ready) {
                 initError = true;
+                // ioredis retries a failed Sentinel lookup silently: without this, a host whose Sentinels refuse the
+                // login just doesn't come up
+                const sentinelWarning = isSentinel ? sentinelLookupWarning(error.message, 'Objects') : null;
+                if (sentinelWarning && !sentinelWarned) {
+                    sentinelWarned = true;
+                    this.log.warn(`${this.namespace} ${sentinelWarning}`);
+                }
                 // It seems we have a socket.io server
                 if (error.message.startsWith('Protocol error, got "H" as reply type byte.')) {
                     this.log.error(
@@ -431,9 +439,9 @@ export class ObjectsInRedisClient {
             }
             initError = false;
 
-            if (isSentinel && wasReady) {
+            if (isSentinel) {
                 this.log.info(
-                    `✅ ${this.namespace} Objects DB reconnected via Redis Sentinel (master group "${this.settings.connection.options.name}")`,
+                    `${wasReady ? '✅ ' : ''}${this.namespace} Objects DB ${wasReady ? 'reconnected' : 'connected'} via Redis Sentinel to master ${sentinelMasterAddress(this.client.stream)} (master group "${this.settings.connection.options.name}")`,
                 );
             }
             if (wasReady) {
@@ -1360,7 +1368,11 @@ export class ObjectsInRedisClient {
                 return tools.maybeCallbackWithRedisError(callback, e);
             }
         } else {
-            meta ||= { createdAt: Date.now() };
+            // A new file gets new meta data: checking the rights filled the default rights into the meta data of
+            // the missing file, which must neither replace `options.mode` nor count as the rights of the file
+            if (!meta || meta.notExists) {
+                meta = { createdAt: Date.now() };
+            }
             meta.acl ||= {
                 owner: options.user || this.defaultNewAcl?.owner || CONSTS.SYSTEM_ADMIN_USER,
                 ownerGroup: options.group || this.defaultNewAcl?.ownerGroup || CONSTS.SYSTEM_ADMIN_GROUP,
