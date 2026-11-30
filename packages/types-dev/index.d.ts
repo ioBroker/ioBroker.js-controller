@@ -279,7 +279,11 @@ declare global {
             user?: string;
             /** It happened while the controller was not running and was noticed on its start */
             offline?: true;
-            /** The version of the adapter or the js-controller after the change */
+            /**
+             * The version of the adapter or the js-controller after the change. For an instance: the version of the
+             * adapter the instance has (`common.version`), the one its settings belong to - for `instanceDeleted` and
+             * `instanceMoved` the version it had last
+             */
             version?: string;
             /** The version before the change */
             previousVersion?: string;

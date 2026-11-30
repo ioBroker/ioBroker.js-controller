@@ -261,11 +261,11 @@ describe('audit log', () => {
             const after = snap(instance({}));
 
             assert.deepEqual(describeInstanceChange(live, undefined, after), [
-                { event: 'instanceCreated', adapter: 'mqtt', instance: 'mqtt.0' },
+                { event: 'instanceCreated', adapter: 'mqtt', instance: 'mqtt.0', version: '1.0.0' },
             ]);
             // it may as well have moved here
             assert.deepEqual(describeInstanceChange({ ...live, offline: true }, undefined, after), [
-                { event: 'instanceAdded', adapter: 'mqtt', instance: 'mqtt.0' },
+                { event: 'instanceAdded', adapter: 'mqtt', instance: 'mqtt.0', version: '1.0.0' },
             ]);
         });
 
@@ -275,7 +275,7 @@ describe('audit log', () => {
 
         it('logs an instance which moved to another host', () => {
             assert.deepEqual(describeInstanceChange({ ...live, otherHost: 'pi' }, snap(instance({})), undefined), [
-                { event: 'instanceMoved', adapter: 'mqtt', instance: 'mqtt.0', toHost: 'pi' },
+                { event: 'instanceMoved', adapter: 'mqtt', instance: 'mqtt.0', version: '1.0.0', toHost: 'pi' },
             ]);
         });
 
@@ -289,6 +289,7 @@ describe('audit log', () => {
                     event: 'instanceDeleted',
                     adapter: 'mqtt',
                     instance: 'mqtt.0',
+                    version: '1.0.0',
                     settings: { common: { loglevel: 'warn' }, native: { port: 1883, pass: SECRET_PLACEHOLDER } },
                 },
             ]);
@@ -302,11 +303,12 @@ describe('audit log', () => {
             );
 
             assert.deepEqual(events, [
-                { event: 'instanceDisabled', adapter: 'mqtt', instance: 'mqtt.0' },
+                { event: 'instanceDisabled', adapter: 'mqtt', instance: 'mqtt.0', version: '1.0.0' },
                 {
                     event: 'instanceChanged',
                     adapter: 'mqtt',
                     instance: 'mqtt.0',
+                    version: '1.0.0',
                     changes: [{ path: ['native', 'port'], old: 1883, new: 1884 }],
                 },
             ]);
@@ -321,6 +323,17 @@ describe('audit log', () => {
                 ),
                 [],
             );
+        });
+
+        it('names the version the settings belong to: the last one of a deleted instance, the new one of a change', () => {
+            const before = snap(instance({ port: 1883 }, { version: '1.0.0' }));
+            const after = snap(instance({ port: 1884 }, { version: '2.0.0' }));
+
+            assert.equal(describeInstanceChange(live, before, after)[0].version, '2.0.0');
+            assert.equal(describeInstanceChange(live, before, undefined)[0].version, '1.0.0');
+            // an instance object without a version leaves it out instead of writing null
+            const [created] = describeInstanceChange(live, undefined, snap(instance({}, { version: undefined })));
+            assert.equal('version' in created, false);
         });
 
         it('takes the adapter from the namespace, also for a name with a dash', () => {

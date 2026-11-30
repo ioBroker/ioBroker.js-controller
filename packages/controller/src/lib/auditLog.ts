@@ -61,6 +61,8 @@ export interface InstanceSnapshot {
     host: string;
     /** Whether the instance is enabled */
     enabled: boolean;
+    /** The version of the adapter the instance has (`common.version`), the one its settings belong to */
+    version?: string;
     /** The {@link TRACKED_COMMON_SETTINGS} the instance has, empty if the settings are not logged */
     common: Record<string, unknown>;
     /** The native settings, secrets replaced by a marker - null if the settings are not logged */
@@ -218,6 +220,9 @@ export function snapshotInstance(
         common: {},
         native: null,
     };
+    if (typeof obj.common.version === 'string') {
+        snapshot.version = obj.common.version;
+    }
 
     if (!withSettings) {
         return snapshot;
@@ -497,15 +502,31 @@ export function describeInstanceChange(
             return [];
         }
         // afterwards it cannot be told apart whether it was created or moved here
-        return [{ event: offline ? 'instanceAdded' : 'instanceCreated', adapter, instance }];
+        return [
+            withoutUndefined({
+                event: offline ? 'instanceAdded' : 'instanceCreated',
+                adapter,
+                instance,
+                version: after!.version,
+            }),
+        ];
     }
 
     if (!after) {
         if (otherHost) {
-            return [{ event: 'instanceMoved', adapter, instance, toHost: otherHost }];
+            return [
+                withoutUndefined({
+                    event: 'instanceMoved',
+                    adapter,
+                    instance,
+                    version: before.version,
+                    toHost: otherHost,
+                }),
+            ];
         }
 
-        const event: AuditEventData = { event: 'instanceDeleted', adapter, instance };
+        // the version the settings belong to
+        const event = withoutUndefined({ event: 'instanceDeleted', adapter, instance, version: before.version });
         if (before.native) {
             const settings = {
                 common: withoutSecrets(before.common) as Record<string, unknown>,
@@ -518,14 +539,22 @@ export function describeInstanceChange(
         return [event];
     }
 
+    const version = after.version;
     const events: AuditEventData[] = [];
     if (before.enabled !== after.enabled) {
-        events.push({ event: after.enabled ? 'instanceEnabled' : 'instanceDisabled', adapter, instance });
+        events.push(
+            withoutUndefined({
+                event: after.enabled ? 'instanceEnabled' : 'instanceDisabled',
+                adapter,
+                instance,
+                version,
+            }),
+        );
     }
 
     const changes = diffInstanceSettings(before, after);
     if (changes.length) {
-        events.push({ event: 'instanceChanged', adapter, instance, changes });
+        events.push(withoutUndefined({ event: 'instanceChanged', adapter, instance, version, changes }));
     }
     return events;
 }

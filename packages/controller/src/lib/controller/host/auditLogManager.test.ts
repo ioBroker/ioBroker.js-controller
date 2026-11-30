@@ -314,6 +314,7 @@ describe('AuditLogManager', () => {
                 host: 'testhost',
                 adapter: 'mqtt',
                 instance: 'mqtt.0',
+                version: '1.0.0',
                 toHost: 'otherhost',
             },
         ]);
@@ -362,6 +363,7 @@ describe('AuditLogManager', () => {
                 host: 'testhost',
                 adapter: 'mqtt',
                 instance: 'mqtt.0',
+                version: '1.0.0',
                 changes: [{ path: ['native', 'pass'], secret: true }],
             },
         ]);

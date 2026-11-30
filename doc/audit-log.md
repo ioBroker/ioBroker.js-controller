@@ -56,22 +56,22 @@ one write.
 
 Each line is an `ioBroker.AuditLogEntry` (see `@iobroker/types`):
 
-| Attribute               | Meaning                                                                                                                                 |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `ts`                    | When it happened, ms since 1970. For an offline entry the `ts` of the object if it is plausible, otherwise when it was found            |
-| `event`                 | What happened, see below                                                                                                                |
-| `host`                  | The host that logged it                                                                                                                 |
-| `adapter`               | The adapter, `js-controller` for the controller                                                                                         |
-| `instance`              | The instance, e.g. `mqtt.0`                                                                                                             |
-| `from`, `user`          | Who wrote the object (`from` and `user` of the object), e.g. `system.adapter.admin.0` and `system.user.admin`. Not known for a deletion |
-| `offline`               | `true` if the change was made while the controller did not run or was not connected                                                     |
-| `version`               | The version installed now                                                                                                               |
-| `previousVersion`       | The version installed before                                                                                                            |
-| `installedFrom`         | Where it was installed from now, e.g. `iobroker.mqtt@6.1.2` or a GitHub URL                                                             |
-| `previousInstalledFrom` | Where it was installed from before                                                                                                      |
-| `toHost`                | The host an instance moved to                                                                                                           |
-| `changes`               | The changed settings, see below                                                                                                         |
-| `settings`              | The settings of a deleted instance: `{ common, native }`, secrets replaced by `***`                                                     |
+| Attribute               | Meaning                                                                                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ts`                    | When it happened, ms since 1970. For an offline entry the `ts` of the object if it is plausible, otherwise when it was found                                                              |
+| `event`                 | What happened, see below                                                                                                                                                                  |
+| `host`                  | The host that logged it                                                                                                                                                                   |
+| `adapter`               | The adapter, `js-controller` for the controller                                                                                                                                           |
+| `instance`              | The instance, e.g. `mqtt.0`                                                                                                                                                               |
+| `from`, `user`          | Who wrote the object (`from` and `user` of the object), e.g. `system.adapter.admin.0` and `system.user.admin`. Not known for a deletion                                                   |
+| `offline`               | `true` if the change was made while the controller did not run or was not connected                                                                                                       |
+| `version`               | The version installed now. For an instance: the version of the adapter it has (`common.version`), the one its settings belong to - for `instanceDeleted` and `instanceMoved` the last one |
+| `previousVersion`       | The version installed before                                                                                                                                                              |
+| `installedFrom`         | Where it was installed from now, e.g. `iobroker.mqtt@6.1.2` or a GitHub URL                                                                                                               |
+| `previousInstalledFrom` | Where it was installed from before                                                                                                                                                        |
+| `toHost`                | The host an instance moved to                                                                                                                                                             |
+| `changes`               | The changed settings, see below                                                                                                                                                           |
+| `settings`              | The settings of a deleted instance: `{ common, native }`, secrets replaced by `***`                                                                                                       |
 
 ### Events
 
