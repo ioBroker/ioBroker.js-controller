@@ -24,8 +24,10 @@ export function sentinelLookupWarning(message: string, db: 'Objects' | 'States')
         return null;
     }
     const auth = /\b(NOAUTH|WRONGPASS)\b/.test(message);
-    // the messages of Redis end with a full stop
-    return `Cannot get the master of the ${db} DB from the Redis Sentinels: ${message.replace(/\.+\s*$/, '')}${
+    // the messages of Redis end with a full stop (no regex: the message comes from the library)
+    const text = message.trimEnd();
+    const sentence = text.endsWith('.') ? text.slice(0, -1) : text;
+    return `Cannot get the master of the ${db} DB from the Redis Sentinels: ${sentence}${
         auth
             ? `. If the Sentinels require a password, set "sentinelPassword" (and "sentinelUsername") in "${db.toLowerCase()}.options" of iobroker.json`
             : ''
