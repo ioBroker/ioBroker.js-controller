@@ -8,7 +8,7 @@
 
 > **AllPropsUnknown**\<`T`\> = `{ [K in keyof T]: unknown }`
 
-Defined in: [adapter/src/lib/\_Types.ts:421](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/_Types.ts#L421)
+Defined in: [adapter/src/lib/\_Types.ts:421](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/adapter/src/lib/_Types.ts#L421)
 
 ## Type Parameters
 

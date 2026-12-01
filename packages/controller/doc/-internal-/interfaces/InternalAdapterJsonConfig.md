@@ -6,7 +6,7 @@
 
 # Interface: InternalAdapterJsonConfig
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:878](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/adapter.ts#L878)
+Defined in: [adapter/src/lib/adapter/adapter.ts:878](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/adapter/src/lib/adapter/adapter.ts#L878)
 
 Contents of iobroker.json plus some internal variables
 
@@ -20,7 +20,7 @@ Contents of iobroker.json plus some internal variables
 
 > **// dataDir**: `string`
 
-Defined in: [types-dev/config.d.ts:211](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L211)
+Defined in: [types-dev/config.d.ts:211](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L211)
 
 Comment/hint shown next to the dataDir setting in the JSON config
 
@@ -34,7 +34,7 @@ Comment/hint shown next to the dataDir setting in the JSON config
 
 > **// dnsResolution**: `string`
 
-Defined in: [types-dev/config.d.ts:220](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L220)
+Defined in: [types-dev/config.d.ts:220](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L220)
 
 Comment/hint shown next to the dnsResolution setting in the JSON config
 
@@ -44,11 +44,25 @@ Comment/hint shown next to the dnsResolution setting in the JSON config
 
 ***
 
+### auditLog?
+
+> `optional` **auditLog?**: [`AuditLogSettings`](AuditLogSettings.md)
+
+Defined in: [types-dev/config.d.ts:226](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L226)
+
+Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days
+
+#### Inherited from
+
+`ioBroker.IoBrokerJson.auditLog`
+
+***
+
 ### backup?
 
 > `optional` **backup?**: [`BackupSettings`](BackupSettings.md)
 
-Defined in: [types-dev/config.d.ts:224](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L224)
+Defined in: [types-dev/config.d.ts:224](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L224)
 
 Settings of the backups created with `iobroker backup` (not the backups of the databases, see `objects.backup`)
 
@@ -62,7 +76,7 @@ Settings of the backups created with `iobroker backup` (not the backups of the d
 
 > `optional` **consoleOutput?**: `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:882](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/adapter.ts#L882)
+Defined in: [adapter/src/lib/adapter/adapter.ts:882](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/adapter/src/lib/adapter/adapter.ts#L882)
 
 If logs must be printed to stdout
 
@@ -72,7 +86,7 @@ If logs must be printed to stdout
 
 > **dataDir**: `string`
 
-Defined in: [types-dev/config.d.ts:209](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L209)
+Defined in: [types-dev/config.d.ts:209](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L209)
 
 Always relative to iobroker.js-controller/
 
@@ -86,7 +100,7 @@ Always relative to iobroker.js-controller/
 
 > **dnsResolution**: `"verbatim"` \| `"ipv4first"`
 
-Defined in: [types-dev/config.d.ts:222](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L222)
+Defined in: [types-dev/config.d.ts:222](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L222)
 
 Use 'verbatim' for ipv6 first, else use 'ipv4first'
 
@@ -100,7 +114,7 @@ Use 'verbatim' for ipv6 first, else use 'ipv4first'
 
 > `optional` **forceIfDisabled?**: `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:884](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/adapter.ts#L884)
+Defined in: [adapter/src/lib/adapter/adapter.ts:884](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/adapter/src/lib/adapter/adapter.ts#L884)
 
 Start instance even if it disabled in config
 
@@ -110,7 +124,7 @@ Start instance even if it disabled in config
 
 > `optional` **instance?**: `number`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:886](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/adapter.ts#L886)
+Defined in: [adapter/src/lib/adapter/adapter.ts:886](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/adapter/src/lib/adapter/adapter.ts#L886)
 
 Instance number
 
@@ -120,7 +134,7 @@ Instance number
 
 > `optional` **isInstall?**: `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:880](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/adapter/src/lib/adapter/adapter.ts#L880)
+Defined in: [adapter/src/lib/adapter/adapter.ts:880](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/adapter/src/lib/adapter/adapter.ts#L880)
 
 Is instance started with the `--install` flag
 
@@ -130,7 +144,7 @@ Is instance started with the `--install` flag
 
 > **log**: `object`
 
-Defined in: [types-dev/config.d.ts:202](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L202)
+Defined in: [types-dev/config.d.ts:202](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L202)
 
 Logging configuration
 
@@ -160,7 +174,7 @@ Logging configuration
 
 > **multihostService**: `object`
 
-Defined in: [types-dev/config.d.ts:184](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L184)
+Defined in: [types-dev/config.d.ts:184](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L184)
 
 Configuration of the multihost service used to connect several ioBroker hosts
 
@@ -199,7 +213,7 @@ join, and without effect once the host uses a remote database.
 
 > **objects**: [`ObjectsDatabaseOptions`](ObjectsDatabaseOptions.md)
 
-Defined in: [types-dev/config.d.ts:198](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L198)
+Defined in: [types-dev/config.d.ts:198](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L198)
 
 Configuration of the objects database
 
@@ -213,7 +227,7 @@ Configuration of the objects database
 
 > **plugins**: `object`
 
-Defined in: [types-dev/config.d.ts:213](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L213)
+Defined in: [types-dev/config.d.ts:213](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L213)
 
 Controller plugins configuration keyed by plugin name
 
@@ -231,7 +245,7 @@ Controller plugins configuration keyed by plugin name
 
 > **states**: [`StatesDatabaseOptions`](StatesDatabaseOptions.md)
 
-Defined in: [types-dev/config.d.ts:200](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L200)
+Defined in: [types-dev/config.d.ts:200](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L200)
 
 Configuration of the states database
 
@@ -245,7 +259,7 @@ Configuration of the states database
 
 > **system**: `object`
 
-Defined in: [types-dev/config.d.ts:153](https://github.com/ioBroker/ioBroker.js-controller/blob/48fdc9433018c36f579151b3da01a516ad07e01c/packages/types-dev/config.d.ts#L153)
+Defined in: [types-dev/config.d.ts:153](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/config.d.ts#L153)
 
 System-wide controller settings
 
