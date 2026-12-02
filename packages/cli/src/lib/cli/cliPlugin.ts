@@ -1,6 +1,5 @@
 import * as CLI from './messages.js';
 import { type CLICommandOptions, CLICommand } from './cliCommand.js';
-import { getObjectFrom } from './cliTools.js';
 import { tools } from '@iobroker/js-controller-common';
 import fs from 'fs-extra';
 import path from 'node:path';
@@ -148,7 +147,7 @@ export class CLIPlugin extends CLICommand<CLIPluginOptions> {
                 // Update the state
                 await states.setStateAsync(pluginEnabledId, {
                     val: enabled,
-                    from: getObjectFrom(),
+                    ...tools.getCliObjectAuthor(),
                 });
 
                 // Notify the user that we are done

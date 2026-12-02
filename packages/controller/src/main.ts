@@ -19,6 +19,11 @@ if (os.platform() === 'win32') {
 
 tools.ensureDNSOrder();
 
+// A controller started by a CLI the host ran for `cmdExec` (e.g. `iobroker restart`) inherits who sent that command.
+// It must not pass it on: the setup on start and the CLI calls of this controller write as the CLI itself.
+delete process.env[tools.CLI_FROM_ENV];
+delete process.env[tools.CLI_USER_ENV];
+
 /**
  * Initialize the controller
  *

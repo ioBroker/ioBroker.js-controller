@@ -556,6 +556,22 @@ export function describeInstanceChange(
     if (changes.length) {
         events.push(withoutUndefined({ event: 'instanceChanged', adapter, instance, version, changes }));
     }
+
+    if (
+        !events.length &&
+        !offline &&
+        before.enabled &&
+        after.enabled &&
+        before.version === after.version &&
+        // without the settings, a changed setting cannot be told apart from a restart
+        before.native !== null &&
+        after.native !== null
+    ) {
+        // The object of an enabled instance was written again without a change of its settings: that is how admin,
+        // the CLI or a script restart it, and the controller restarts an instance on every change of its object.
+        // A new version is left out, the upgrade of the adapter is logged already.
+        events.push(withoutUndefined({ event: 'instanceRestarted', adapter, instance, version }));
+    }
     return events;
 }
 

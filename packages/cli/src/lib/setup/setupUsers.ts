@@ -61,7 +61,7 @@ export class Users {
                         enabled: true,
                         password: '',
                     },
-                    from: `system.host.${tools.getHostName()}.cli`,
+                    ...tools.getCliObjectAuthor(),
                     ts: Date.now(),
                     native: {},
                 },
@@ -113,7 +113,7 @@ export class Users {
                     return tools.maybeCallbackWithError(callback, err);
                 }
                 obj.common.password = res ?? '';
-                obj.from = `system.host.${tools.getHostName()}.cli`;
+                tools.setCliObjectAuthor(obj);
                 obj.ts = Date.now();
                 this.objects.setObject(`system.user.${_user}`, obj, err => {
                     return tools.maybeCallbackWithError(callback, err);
@@ -186,7 +186,7 @@ export class Users {
                                     const pos = groups.rows[i].value.common.members.indexOf(`system.user.${_user}`);
                                     groups.rows[i].value.common.members.splice(pos, 1);
                                     count++;
-                                    groups.rows[i].value.from = `system.host.${tools.getHostName()}.cli`;
+                                    tools.setCliObjectAuthor(groups.rows[i].value);
                                     groups.rows[i].value.ts = Date.now();
                                     this.objects.setObject(groups.rows[i].value._id, groups.rows[i].value, err => {
                                         if (!--count) {
@@ -236,7 +236,7 @@ export class Users {
 
                 if (obj.common.members.indexOf(_user) === -1) {
                     obj.common.members.push(_user);
-                    obj.from = `system.host.${tools.getHostName()}.cli`;
+                    tools.setCliObjectAuthor(obj);
                     obj.ts = Date.now();
                     this.objects.setObject(groupName, obj, err => {
                         return tools.maybeCallbackWithError(callback, err);
@@ -420,7 +420,7 @@ export class Users {
                 return tools.maybeCallbackWithError(callback, `User "${username}" not found`);
             }
             obj.common.enabled = enable;
-            obj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = Date.now();
             this.objects.setObject(obj._id, obj, err => {
                 return tools.maybeCallbackWithError(callback, err);
@@ -570,7 +570,7 @@ export class Users {
                 return tools.maybeCallbackWithError(callback, `Group "${group}" not found`);
             }
             obj.common.enabled = enable;
-            obj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = Date.now();
             this.objects.setObject(obj._id, obj, err => {
                 return tools.maybeCallbackWithError(callback, err);
@@ -633,7 +633,7 @@ export class Users {
                         },
                     },
                 },
-                from: `system.host.${tools.getHostName()}.cli`,
+                ...tools.getCliObjectAuthor(),
                 ts: Date.now(),
                 native: {},
             } as ioBroker.GroupObject);
@@ -680,7 +680,7 @@ export class Users {
                 return tools.maybeCallbackWithError(callback, 'User not in group');
             }
             obj.common.members.splice(pos, 1);
-            obj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = Date.now();
             this.objects.setObject(obj._id, obj, err => {
                 return tools.maybeCallbackWithError(callback, err);

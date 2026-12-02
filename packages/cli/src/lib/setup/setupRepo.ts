@@ -223,7 +223,7 @@ export class Repo {
             changed = true;
         }
         if (changed) {
-            oldRepos.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(oldRepos);
             oldRepos.ts = Date.now();
             await this.objects.setObject(SYSTEM_REPOSITORIES_ID, oldRepos);
         }
@@ -257,7 +257,7 @@ export class Repo {
             console.log(`Used ${repoUrl.length > 1 ? 'repositories' : 'repository'}: ${repoUrl.join(', ')}`);
 
             if (tools.clearInactiveRepositoryCaches(systemRepos, systemConfig.common.activeRepo, repoUrl)) {
-                systemRepos.from = `system.host.${tools.getHostName()}.cli`;
+                tools.setCliObjectAuthor(systemRepos);
                 systemRepos.ts = Date.now();
                 await this.objects.setObject(SYSTEM_REPOSITORIES_ID, systemRepos);
             }
@@ -471,7 +471,7 @@ export class Repo {
                 link: repoUrl,
                 json: null,
             };
-            obj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = Date.now();
             await this.objects.setObject(SYSTEM_REPOSITORIES_ID, obj);
         }
@@ -498,7 +498,7 @@ export class Repo {
                     throw new Error(`Repository "${repoName}" not found.`);
                 } else {
                     delete repoObj.native.repositories[repoName];
-                    repoObj.from = `system.host.${tools.getHostName()}.cli`;
+                    tools.setCliObjectAuthor(repoObj);
                     repoObj.ts = Date.now();
                     await this.objects.setObject(SYSTEM_REPOSITORIES_ID, repoObj);
                 }
@@ -575,7 +575,7 @@ export class Repo {
             console.info('More than one repository is active. Please be sure, that this is a desired constellation!');
         }
 
-        confObj.from = `system.host.${tools.getHostName()}.cli`;
+        tools.setCliObjectAuthor(confObj);
         confObj.ts = Date.now();
         await this.objects.setObject(SYSTEM_CONFIG_ID, confObj);
     }
@@ -594,7 +594,7 @@ export class Repo {
         const pos = confObj.common.activeRepo.indexOf(repoName);
         if (pos !== -1) {
             confObj.common.activeRepo.splice(pos, 1);
-            confObj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(confObj);
             confObj.ts = Date.now();
             await this.objects.setObject(SYSTEM_CONFIG_ID, confObj);
         }

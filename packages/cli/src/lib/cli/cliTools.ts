@@ -13,11 +13,6 @@ export function formatValue(val: any, pretty = false): string {
     return output;
 }
 
-/** Returns the "from" property for objects changed by the CLI */
-export function getObjectFrom(): `system.host.${string}.cli` {
-    return `system.host.${tools.getHostName()}.cli`;
-}
-
 /**
  * Removes <tools.appName> from the start of the adapter name if it is there
  * E.g. iobroker.admin -> admin

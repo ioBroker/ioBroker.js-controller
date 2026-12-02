@@ -302,7 +302,7 @@ Please DO NOT copy files manually into ioBroker storage directories!`,
                 // ignore
             }
             if (!existingObj || existingObj._id.startsWith('_design/')) {
-                obj.from = `system.host.${tools.getHostName()}.cli`;
+                tools.setCliObjectAuthor(obj);
                 obj.ts = Date.now();
                 await this.objects.setObjectAsync(obj._id, obj);
                 console.log(`object "${obj._id}" ${!existingObj ? 'created' : 'updated'}`);
@@ -347,7 +347,7 @@ Please DO NOT copy files manually into ioBroker storage directories!`,
 
         if (configObj.type !== 'config') {
             configObj.type = 'config';
-            configObj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(configObj);
             configObj.ts = Date.now();
             configFixed = true;
         }
@@ -356,7 +356,7 @@ Please DO NOT copy files manually into ioBroker storage directories!`,
             const buf = crypto.randomBytes(24);
             configObj.native ||= {};
             configObj.native.secret = buf.toString('hex');
-            configObj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(configObj);
             configObj.ts = Date.now();
             await this.objects!.setObject('system.config', configObj);
         }

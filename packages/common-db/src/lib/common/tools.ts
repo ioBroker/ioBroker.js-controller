@@ -1627,6 +1627,92 @@ export function getHostName(): string {
 }
 
 /**
+ * Environment variable with which the host tells a CLI started by `cmdExec` who sent the command, e.g.
+ * `system.adapter.admin.0` or `system.adapter.web.0.mcp`. The CLI writes it as `from` of its objects.
+ */
+export const CLI_FROM_ENV = 'IOB_CLI_FROM';
+
+/** Environment variable with which the host tells a CLI started by `cmdExec` the user who sent the command */
+export const CLI_USER_ENV = 'IOB_CLI_USER';
+
+/** What may be given in {@link CLI_FROM_ENV}: an instance, optionally with a part of it, e.g. `system.adapter.web.0.mcp` */
+const CLI_FROM_PATTERN = /^system\.adapter\.[^.\s]+\.\d+(\.[^\s]+)?$/;
+
+/** What may be given in {@link CLI_USER_ENV} */
+const CLI_USER_PATTERN = /^system\.user\.[^\s]+$/;
+
+/**
+ * `from` of the objects the CLI writes: who sent the command to the host with `cmdExec`, see {@link CLI_FROM_ENV},
+ * otherwise `system.host.<host>.cli`
+ */
+export function getCliObjectFrom(): string {
+    const from = process.env[CLI_FROM_ENV];
+    if (from && CLI_FROM_PATTERN.test(from)) {
+        return from;
+    }
+    return `system.host.${getHostName()}.cli`;
+}
+
+/** `user` of the objects the CLI writes, if the host passed it with `cmdExec`, see {@link CLI_USER_ENV} */
+export function getCliObjectUser(): `system.user.${string}` | undefined {
+    const user = process.env[CLI_USER_ENV];
+    if (user && CLI_USER_PATTERN.test(user)) {
+        return user as `system.user.${string}`;
+    }
+    return undefined;
+}
+
+/**
+ * Who writes an object in the CLI: `from` and, if known, `user` - to be spread into a new object
+ */
+export function getCliObjectAuthor(): { from: string; user?: `system.user.${string}` } {
+    const user = getCliObjectUser();
+    return user ? { from: getCliObjectFrom(), user } : { from: getCliObjectFrom() };
+}
+
+/**
+ * Set `from` and, if known, `user` of an object the CLI writes
+ *
+ * @param obj the object to be written
+ * @returns the same object
+ */
+export function setCliObjectAuthor<T extends { from?: string; user?: string }>(obj: T): T {
+    Object.assign(obj, getCliObjectAuthor());
+    return obj;
+}
+
+/**
+ * The environment for a CLI the host starts for `cmdExec`, which tells it who sent the command: the sending
+ * instance, or a part of it it names in the message (`system.adapter.web.0` may send `system.adapter.web.0.mcp`,
+ * not another instance), and the user it names. Without an instance as sender the CLI writes as itself.
+ *
+ * @param sender `from` of the message, e.g. `system.adapter.admin.0`
+ * @param message the message, may name `from` and `user`
+ * @param message.from a part of the sending instance, e.g. `system.adapter.web.0.mcp`
+ * @param message.user the user who asked for the command, e.g. `system.user.admin`
+ * @returns the variables to add to the environment of the CLI
+ */
+export function getCliAuthorEnv(
+    sender: string | undefined,
+    message: { from?: unknown; user?: unknown } | undefined,
+): Record<string, string> {
+    if (!sender || !CLI_FROM_PATTERN.test(sender)) {
+        return {};
+    }
+    const from =
+        typeof message?.from === 'string' &&
+        (message.from === sender || message.from.startsWith(`${sender}.`)) &&
+        CLI_FROM_PATTERN.test(message.from)
+            ? message.from
+            : sender;
+    const env: Record<string, string> = { [CLI_FROM_ENV]: from };
+    if (typeof message?.user === 'string' && CLI_USER_PATTERN.test(message.user)) {
+        env[CLI_USER_ENV] = message.user;
+    }
+    return env;
+}
+
+/**
  * Read version of system NPM
  *
  * @returns NPM version

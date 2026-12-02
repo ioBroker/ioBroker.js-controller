@@ -336,6 +336,54 @@ describe('audit log', () => {
             assert.equal('version' in created, false);
         });
 
+        it('logs a restart: the object of an enabled instance written again without a change of its settings', () => {
+            const restarted = [{ event: 'instanceRestarted', adapter: 'mqtt', instance: 'mqtt.0', version: '1.0.0' }];
+
+            assert.deepEqual(
+                describeInstanceChange(live, snap(instance({ port: 1883 })), snap(instance({ port: 1883 }))),
+                restarted,
+            );
+            // what comes from io-package.json restarts it as well, as long as the version stays
+            assert.deepEqual(
+                describeInstanceChange(
+                    live,
+                    snap(instance({}, { icon: 'mqtt.png' })),
+                    snap(instance({}, { icon: 'mqtt-broker.png' })),
+                ),
+                restarted,
+            );
+        });
+
+        it('logs no restart of a disabled instance, offline, without the settings or with a new version', () => {
+            const same = (over: Partial<ioBroker.InstanceCommon> = {}): [InstanceSnapshot, InstanceSnapshot] => [
+                snap(instance({ port: 1883 }, over)),
+                snap(instance({ port: 1883 }, over)),
+            ];
+
+            assert.deepEqual(describeInstanceChange(live, ...same({ enabled: false })), []);
+            // a change found on the start is the net change, there was no restart to see
+            assert.deepEqual(describeInstanceChange({ ...live, offline: true }, ...same()), []);
+            // without the settings a changed setting would look like a restart
+            const withoutSettings = snapshotInstance(instance({ port: 1883 }), false, visibleHasher);
+            assert.deepEqual(describeInstanceChange(live, withoutSettings, withoutSettings), []);
+            // an upgrade of the adapter, which is logged on its own
+            assert.deepEqual(
+                describeInstanceChange(
+                    live,
+                    snap(instance({}, { version: '1.0.0' })),
+                    snap(instance({}, { version: '1.1.0' })),
+                ),
+                [],
+            );
+            // a change of the settings is the change, not a restart
+            assert.deepEqual(
+                describeInstanceChange(live, snap(instance({ port: 1883 })), snap(instance({ port: 1884 }))).map(
+                    event => event.event,
+                ),
+                ['instanceChanged'],
+            );
+        });
+
         it('takes the adapter from the namespace, also for a name with a dash', () => {
             const [event] = describeInstanceChange(
                 { instance: 'mqtt-client.12', offline: false },
