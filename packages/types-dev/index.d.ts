@@ -226,6 +226,8 @@ declare global {
          * - `instanceAdded`: an instance appeared on this host while the controller was not running - it was
          *   created or moved here, which cannot be told apart afterwards
          * - `instanceChanged`: settings of an instance (`native` and the settings of `common` a user can change)
+         * - `instanceRestarted`: the object of an enabled instance was written again without a change of its settings,
+         *   which restarts it (admin, the CLI, a script) - only while the settings are logged
          */
         type AuditLogEvent =
             | 'adapterInstalled'
@@ -241,7 +243,8 @@ declare global {
             | 'instanceEnabled'
             | 'instanceDisabled'
             | 'instanceMoved'
-            | 'instanceChanged';
+            | 'instanceChanged'
+            | 'instanceRestarted';
 
         /** One changed setting of an instance, see {@link AuditLogEntry.changes} */
         interface AuditLogChange {

@@ -49,7 +49,7 @@ export async function getRepository(options: GetRepositoryOptions): Promise<ioBr
                 const data = await tools.getRepositoryFileAsync(systemRepos.native.repositories[repoUrl].link);
                 systemRepos.native.repositories[repoUrl].json = data.json;
                 systemRepos.native.repositories[repoUrl].hash = data.hash;
-                systemRepos.from = `system.host.${tools.getHostName()}.cli`;
+                tools.setCliObjectAuthor(systemRepos);
                 systemRepos.ts = new Date().getTime();
                 changed = true;
             }

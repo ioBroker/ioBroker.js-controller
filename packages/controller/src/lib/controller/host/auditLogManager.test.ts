@@ -257,6 +257,46 @@ describe('AuditLogManager', () => {
         assert.equal(entries[3].from, undefined, 'a deletion does not say who made it');
     });
 
+    it('logs a restart with who made it, and leaves the stale user out of a change of the controller', async () => {
+        objects.add(instance('mqtt.0', { port: 1883 }));
+        manager = createManager(objects);
+        await manager.start();
+
+        // the restart button of admin, restart_instance of MCP: the object written again unchanged
+        manager.handleObjectChange(
+            'system.adapter.mqtt.0',
+            instance('mqtt.0', { port: 1883 }, { from: 'system.adapter.web.0.mcp', user: 'system.user.claude' }),
+        );
+        // the restart signal of the controller after a rebuild keeps the user of the last change
+        manager.handleObjectChange(
+            'system.adapter.mqtt.0',
+            instance('mqtt.0', { port: 1883 }, { from: 'system.host.testhost', user: 'system.user.claude' }),
+        );
+        await manager.flush();
+
+        assert.deepEqual(objects.entries(), [
+            {
+                ts: NOW,
+                event: 'instanceRestarted',
+                host: 'testhost',
+                adapter: 'mqtt',
+                instance: 'mqtt.0',
+                version: '1.0.0',
+                from: 'system.adapter.web.0.mcp',
+                user: 'system.user.claude',
+            },
+            {
+                ts: NOW,
+                event: 'instanceRestarted',
+                host: 'testhost',
+                adapter: 'mqtt',
+                instance: 'mqtt.0',
+                version: '1.0.0',
+                from: 'system.host.testhost',
+            },
+        ]);
+    });
+
     it('adds the entries to the file of the day', async () => {
         objects.files.set(`${AUDIT_LOG_ID}/testhost/${TODAY}.jsonl`, { data: '{"ts":1,"event":"instanceCreated"}\n' });
         manager = createManager(objects);
@@ -357,6 +397,15 @@ describe('AuditLogManager', () => {
         await manager.flush();
 
         assert.deepEqual(objects.entries(), [
+            // saved again unchanged, which restarts it
+            {
+                ts: NOW,
+                event: 'instanceRestarted',
+                host: 'testhost',
+                adapter: 'mqtt',
+                instance: 'mqtt.0',
+                version: '1.0.0',
+            },
             {
                 ts: NOW,
                 event: 'instanceChanged',

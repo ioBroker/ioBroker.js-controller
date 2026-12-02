@@ -214,7 +214,7 @@ export class CLICompact extends CLICommand {
                     obj.common.runAsCompactMode = newRunAsCompactMode;
                 }
 
-                obj.from = `system.host.${tools.getHostName()}.cli`;
+                tools.setCliObjectAuthor(obj);
                 obj.ts = new Date().getTime();
                 objects.setObject(`system.adapter.${instance}`, obj, err => {
                     if (err) {

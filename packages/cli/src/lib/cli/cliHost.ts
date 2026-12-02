@@ -1,6 +1,6 @@
 import * as CLI from './messages.js';
 import { CLICommand, type CLICommandOptions } from './cliCommand.js';
-import { enumHosts, enumObjects, getObjectFrom, enumInstances } from './cliTools.js';
+import { enumHosts, enumObjects, enumInstances } from './cliTools.js';
 import { tools, EXIT_CODES } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import os from 'node:os';
@@ -226,7 +226,7 @@ export class CLIHost extends CLICommand {
                     // Now update the object
                     Object.assign(host, {
                         _id: `system.host.${newHostname}`,
-                        from: getObjectFrom(),
+                        ...tools.getCliObjectAuthor(),
                         ts: Date.now(),
                     });
                     Object.assign(host.common, {
@@ -259,7 +259,7 @@ export class CLIHost extends CLICommand {
                         // Now update the object
                         Object.assign(object, {
                             _id: object._id.replace(`system.host.${prevHostname}`, `system.host.${newHostname}`),
-                            from: getObjectFrom(),
+                            ...tools.getCliObjectAuthor(),
                             ts: Date.now(),
                         });
 
@@ -308,7 +308,7 @@ async function changeInstanceHost(
     newHostname: string,
 ): Promise<void> {
     const oldInstanceHost = instance.common.host;
-    instance.from = getObjectFrom();
+    tools.setCliObjectAuthor(instance);
     instance.ts = Date.now();
     instance.common.host = newHostname;
     // and save it

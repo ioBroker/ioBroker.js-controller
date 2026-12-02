@@ -14,7 +14,7 @@ import {
 } from '@iobroker/js-controller-common';
 import * as CLI from '@/lib/cli/messages.js';
 import { CLICommand } from '@/lib/cli/cliCommand.js';
-import { getObjectFrom, getInstanceName, normalizeAdapterName, enumInstances } from '@/lib/cli/cliTools.js';
+import { getInstanceName, normalizeAdapterName, enumInstances } from '@/lib/cli/cliTools.js';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { CLICommandOptions } from '@/lib/cli/cliCommand.js';
@@ -452,7 +452,7 @@ async function setInstanceEnabled(
     }
 
     instanceObj.common.enabled = enabled;
-    instanceObj.from = getObjectFrom();
+    tools.setCliObjectAuthor(instanceObj);
     instanceObj.ts = Date.now();
     await objects.setObject(instanceObj._id, instanceObj);
     const instanceName = getInstanceName(instanceObj._id);

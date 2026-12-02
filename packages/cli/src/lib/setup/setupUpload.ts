@@ -213,7 +213,7 @@ export class Upload {
                                 if (obj?.common?.enabled) {
                                     obj.common.enabled = false; // disable instance
 
-                                    obj.from = `system.host.${tools.getHostName()}.cli`;
+                                    tools.setCliObjectAuthor(obj);
                                     obj.ts = Date.now();
 
                                     await this.objects.setObjectAsync(obj._id, obj);
@@ -704,7 +704,7 @@ export class Upload {
                         read: true,
                         write: false,
                     },
-                    from: `system.host.${tools.getHostName()}.cli`,
+                    ...tools.getCliObjectAuthor(),
                     ts: Date.now(),
                     native: {},
                 });
@@ -729,7 +729,7 @@ export class Upload {
                     name: id.split('.').pop()!,
                     type: isAdmin ? 'admin' : 'www',
                 },
-                from: `system.host.${tools.getHostName()}.cli`,
+                ...tools.getCliObjectAuthor(),
                 ts: Date.now(),
                 native: {},
             });
@@ -919,7 +919,7 @@ export class Upload {
                     if (!isDeepStrictEqual(newObject, _obj)) {
                         logger.log(`Update "${newObject._id}"`);
 
-                        newObject.from = `system.host.${tools.getHostName()}.cli`;
+                        tools.setCliObjectAuthor(newObject);
                         newObject.ts = Date.now();
 
                         await this.objects.setObjectAsync(newObject._id, newObject);
@@ -935,7 +935,7 @@ export class Upload {
                     continue;
                 }
 
-                obj.from = `system.host.${hostname}.cli`;
+                tools.setCliObjectAuthor(obj);
                 obj.ts = Date.now();
 
                 try {
@@ -1035,7 +1035,7 @@ export class Upload {
                 delete obj.common.news; // remove this information as it could be big, but it will be taken from repo
             }
 
-            obj.from = `system.host.${hostname}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = Date.now();
 
             try {

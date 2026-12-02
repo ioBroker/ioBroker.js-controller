@@ -1495,7 +1495,7 @@ async function processCommandSet(options: ProcessCommandOptions): Promise<void> 
             }
         }
         if (changed) {
-            obj.from = `system.host.${tools.getHostName()}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = new Date().getTime();
             objects.setObject(`system.adapter.${instance}`, obj, () => {
                 console.log(`Instance settings for "${instance}" are changed.`);
@@ -1956,7 +1956,7 @@ async function unsetup(params: Record<string, string | number | boolean>, callba
                     }
                 }
 
-                obj.from = `system.host.${tools.getHostName()}.cli`;
+                tools.setCliObjectAuthor(obj);
                 obj.ts = new Date().getTime();
 
                 objects.setObject(SYSTEM_CONFIG_ID, obj, err => {

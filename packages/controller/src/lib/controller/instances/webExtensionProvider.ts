@@ -384,7 +384,7 @@ export class WebExtensionProvider {
      * @param needed The adapter which has been installed
      */
     async #onInstalled(needed: NeededExtensionCode): Promise<void> {
-        const { logger, hostLogPrefix, objects, instances } = this.#options;
+        const { logger, hostLogPrefix, objects, instances, hostname } = this.#options;
 
         this.#installing.delete(needed.name);
 
@@ -406,8 +406,9 @@ export class WebExtensionProvider {
                 continue;
             }
             logger.info(`${hostLogPrefix} restart ${id} to load the web extension "${versionKey(needed)}"`);
-            // a restart signal via object change also reaches an instance in a compact group process
-            await objects.extendObject(id, {});
+            // a restart signal via object change also reaches an instance in a compact group process. With from and
+            // ts of this host, so that the audit log does not take it for the last writer's.
+            await objects.extendObject(id, { from: `system.host.${hostname}`, ts: Date.now() });
         }
 
         // instance objects which changed during the installation

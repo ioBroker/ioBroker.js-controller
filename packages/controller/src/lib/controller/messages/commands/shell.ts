@@ -63,6 +63,10 @@ const cmdExec: HostCommand<ShellCommandsDeps> = (deps, msg) => {
         id: string;
         data: string;
         files?: { file: string | Buffer; name: string; doNotDelete?: boolean }[];
+        /** Who asked for the command, a part of the sending instance, e.g. `system.adapter.web.0.mcp` */
+        from?: string;
+        /** The user who asked for the command, e.g. `system.user.admin` */
+        user?: string;
     } = msg.message;
     // Each cmdExec call gets an own temporary folder for the sent files to avoid collisions between parallel calls
     let tmpFolder: string | undefined;
@@ -165,10 +169,15 @@ const cmdExec: HostCommand<ShellCommandsDeps> = (deps, msg) => {
     // The sender refers to the sent files just by name, so replace the names with the full paths in the temporary folder
     const extraArgs = message.data.split(' ').map(arg => fileNames.get(arg) || arg);
     args.push(...extraArgs);
-    logger.info(`${hostLogPrefix} ${tools.appName.toLowerCase()} ${extraArgs.join(' ')}`);
+    // the CLI writes the sender and its user as the author of the objects it changes, e.g. for the audit log
+    const authorEnv = tools.getCliAuthorEnv(msg.from, message);
+    const author = authorEnv[tools.CLI_FROM_ENV]
+        ? ` (${[authorEnv[tools.CLI_FROM_ENV], authorEnv[tools.CLI_USER_ENV]].filter(Boolean).join(', ')})`
+        : '';
+    logger.info(`${hostLogPrefix} ${tools.appName.toLowerCase()} ${extraArgs.join(' ')}${author}`);
 
     try {
-        const child = spawn(process.execPath, args, { windowsHide: true });
+        const child = spawn(process.execPath, args, { windowsHide: true, env: { ...process.env, ...authorEnv } });
         child.stdout?.on('data', data => {
             data = data.toString().replace(/\n/g, '');
             logger.info(`${hostLogPrefix} ${tools.appName} ${data}`);

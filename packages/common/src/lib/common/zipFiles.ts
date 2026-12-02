@@ -391,7 +391,7 @@ async function _writeOneObject(
     }
     if (data && data.id && data.data) {
         options.ts = new Date().getTime();
-        options.from = `system.host.${tools.getHostName()}.cli`;
+        options.from = tools.getCliObjectFrom();
         await objects.setObject(data.id, data.data, options);
         return;
     }

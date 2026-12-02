@@ -232,10 +232,11 @@ describe('WebExtensionProvider.evaluate', () => {
         await waitFor(() => (options.objects.extendObject as sinon.SinonStub).called);
         provider.stop();
 
-        assert.deepEqual((options.objects.extendObject as sinon.SinonStub).firstCall.args, [
-            'system.adapter.web.0',
-            {},
-        ]);
+        const [id, change] = (options.objects.extendObject as sinon.SinonStub).firstCall.args;
+        assert.equal(id, 'system.adapter.web.0');
+        // the restart signal names this host, so that the audit log does not take it for the last writer's
+        assert.equal(change.from, `system.host.${options.hostname}`);
+        assert.equal(typeof change.ts, 'number');
     });
 
     it('does not try a version again which could not be installed', async () => {

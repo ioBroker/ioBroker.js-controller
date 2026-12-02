@@ -117,6 +117,8 @@ export class AuditLogManager {
     /** The day the old files were last looked for, so that it happens once a day */
     #retentionCheckedOn: string | null = null;
     #started = false;
+    /** Whether the start compared the objects with the snapshot: a change before is taken afterwards */
+    #ready = false;
     #closed = false;
 
     /**
@@ -168,10 +170,12 @@ export class AuditLogManager {
             await this.#reconcile(await this.#readSnapshot());
             await this.#writeOut();
         });
+        this.#ready = true;
 
-        // what arrived while starting, in the order it arrived
+        // what arrived while starting, in the order it arrived. The comparison may have seen these objects already,
+        // then a change looks like the object written again unchanged - which is no restart
         for (const [id, obj] of this.#pending.splice(0)) {
-            this.#enqueueChange(id, obj);
+            this.#enqueueChange(id, obj, true);
         }
     }
 
@@ -204,7 +208,7 @@ export class AuditLogManager {
             return;
         }
 
-        if (!this.#started || this.#pending.length) {
+        if (!this.#ready || this.#pending.length) {
             // the start has not compared the objects with the snapshot yet, the change would be compared with an
             // empty one
             this.#pending.push([id, obj ?? null]);
@@ -259,10 +263,11 @@ export class AuditLogManager {
      *
      * @param id the id of the changed object
      * @param obj the object, or null if it was deleted
+     * @param replayed whether it arrived while the log started, see {@link #processInstanceChange}
      */
-    #enqueueChange(id: string, obj: ioBroker.AnyObject | null): void {
+    #enqueueChange(id: string, obj: ioBroker.AnyObject | null, replayed = false): void {
         void this.#run(() => {
-            this.#processChange(id, obj);
+            this.#processChange(id, obj, replayed);
             this.#scheduleFlush();
         });
     }
@@ -457,8 +462,9 @@ export class AuditLogManager {
      *
      * @param id the id of the changed object
      * @param obj the object, or null if it was deleted
+     * @param replayed whether it arrived while the log started, see {@link #processInstanceChange}
      */
-    #processChange(id: string, obj: ioBroker.AnyObject | null): void {
+    #processChange(id: string, obj: ioBroker.AnyObject | null, replayed: boolean): void {
         const adapterName = this.#hostAdapterPattern.exec(id)?.[1];
         if (adapterName) {
             this.#processAdapterChange(adapterName, obj as ioBroker.AdapterObject | null);
@@ -466,6 +472,7 @@ export class AuditLogManager {
             this.#processInstanceChange(
                 id.substring(SYSTEM_ADAPTER_PREFIX.length),
                 obj as ioBroker.InstanceObject | null,
+                replayed,
             );
         }
     }
@@ -498,8 +505,10 @@ export class AuditLogManager {
      *
      * @param namespace the namespace of the instance, e.g. "mqtt.0"
      * @param obj the instance object, or null if it was deleted
+     * @param replayed whether it arrived while the log started: the comparison on the start may have taken it already,
+     *   so an unchanged object is no restart
      */
-    #processInstanceChange(namespace: string, obj: ioBroker.InstanceObject | null): void {
+    #processInstanceChange(namespace: string, obj: ioBroker.InstanceObject | null, replayed: boolean): void {
         const { hostname } = this.#options;
         const previousHost = this.#instanceHosts.get(namespace);
         const currentHost = typeof obj?.common?.host === 'string' ? obj.common.host : undefined;
@@ -528,6 +537,9 @@ export class AuditLogManager {
             after,
         );
         for (const event of events) {
+            if (replayed && event.event === 'instanceRestarted') {
+                continue;
+            }
             this.#add(event, obj, false);
         }
 
@@ -557,7 +569,9 @@ export class AuditLogManager {
         if (obj && typeof obj.from === 'string' && obj.from) {
             entry.from = obj.from;
         }
-        if (obj && typeof obj.user === 'string' && obj.user) {
+        // a controller writes no user: one in an object it changed is left from an earlier change
+        const byController = !!entry.from?.startsWith('system.host.') && !entry.from.endsWith('.cli');
+        if (obj && typeof obj.user === 'string' && obj.user && !byController) {
             entry.user = obj.user;
         }
         if (offline) {

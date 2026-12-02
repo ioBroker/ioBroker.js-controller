@@ -221,9 +221,10 @@ export class InstallQueue {
                     })
                     .catch(e => logger.error(`${hostLogPrefix} Cannot set ${task.id}.alive: ${e.message}`));
             } else if (task.rebuild) {
-                // on rebuild, we send a restart signal via object change to also reach compact group processes
+                // on rebuild, we send a restart signal via object change to also reach compact group processes.
+                // With from and ts of this host, so that the audit log does not take it for the last writer's.
                 this.#options.objects
-                    .extendObject(task.id, {})
+                    .extendObject(task.id, { from: hostObjectPrefix, ts: Date.now() })
                     .catch(e => logger.error(`${hostLogPrefix} Cannot rebuild ${task.id}: ${e.message}`));
             } else {
                 instances

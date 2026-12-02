@@ -152,7 +152,7 @@ export class Install {
                     common: {
                         enabled,
                     },
-                    from: `system.host.${hostname}.cli`,
+                    ...tools.getCliObjectAuthor(),
                     ts,
                 };
                 console.log(`host.${hostname} Adapter "${instance._id}" is ${enabled ? 'started' : 'stopped.'}`);
@@ -626,7 +626,7 @@ export class Install {
         if (objs?.length) {
             for (let i = 0; i < objs.length; i++) {
                 const obj = objs[i];
-                obj.from = `system.host.${hostname}.cli`;
+                tools.setCliObjectAuthor(obj);
                 obj.ts = Date.now();
 
                 try {
@@ -985,7 +985,7 @@ export class Install {
                 continue;
             }
 
-            obj.from = `system.host.${hostname}.cli`;
+            tools.setCliObjectAuthor(obj);
             obj.ts = Date.now();
             try {
                 await this.objects.setObjectAsync(obj._id, obj);
@@ -998,7 +998,7 @@ export class Install {
         // sets the default states if any given
         for (const [id, defState] of defStates) {
             defState.ack = true;
-            defState.from = `system.host.${hostname}.cli`;
+            defState.from = tools.getCliObjectFrom();
             try {
                 await this.states.setStateAsync(id, defState);
                 console.log(`host.${hostname} Set default value of ${id}: ${defState.val}`);
@@ -1007,7 +1007,7 @@ export class Install {
             }
         }
 
-        instanceObj.from = `system.host.${hostname}.cli`;
+        tools.setCliObjectAuthor(instanceObj);
         instanceObj.ts = Date.now();
 
         try {
@@ -1143,7 +1143,7 @@ export class Install {
                         `host.${hostname} Adapter ${adapter} cannot be deleted completely, because it is marked non-deletable.`,
                     );
                     obj.common.installedVersion = '';
-                    obj.from = `system.host.${hostname}.cli`;
+                    tools.setCliObjectAuthor(obj);
                     obj.ts = Date.now();
                     await this.objects.setObjectAsync(obj._id, obj);
 
@@ -1522,14 +1522,14 @@ export class Install {
                                     if (obj?.common?.enabled) {
                                         try {
                                             obj.common.enabled = false; // disable instance
-                                            obj.from = `system.host.${hostname}.cli`;
+                                            tools.setCliObjectAuthor(obj);
                                             obj.ts = Date.now();
 
                                             await this.objects.setObjectAsync(obj._id, obj);
 
                                             obj.common.enabled = true; // enable instance
 
-                                            obj.from = `system.host.${hostname}.cli`;
+                                            tools.setCliObjectAuthor(obj);
                                             obj.ts = Date.now();
 
                                             await this.objects.setObjectAsync(obj._id, obj);
