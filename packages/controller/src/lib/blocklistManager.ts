@@ -120,13 +120,18 @@ export class BlocklistManager {
             }
 
             const repo = systemRepoObj.native.repositories[activeRepoName];
-            const adapterEntry = repo.json?.[adapterName];
+            // The entry keeps the blocked versions, so every start of an instance does not read the whole repository.
+            // An object of js-controller 7 that was not migrated yet has them only in its content
+            const legacyEntry = repo.json?.[adapterName];
+            const blockedVersions =
+                repo.blockedVersions?.[adapterName] ??
+                (legacyEntry && 'blockedVersions' in legacyEntry ? legacyEntry.blockedVersions : undefined);
 
-            if (!adapterEntry || !('blockedVersions' in adapterEntry)) {
+            if (!blockedVersions) {
                 return false;
             }
 
-            for (const blockedVersion of adapterEntry.blockedVersions) {
+            for (const blockedVersion of blockedVersions) {
                 if (semver.satisfies(version, blockedVersion, { includePrerelease: true })) {
                     return true;
                 }

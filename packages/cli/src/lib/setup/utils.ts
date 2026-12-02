@@ -2,6 +2,12 @@ import semver from 'semver';
 
 import { tools, EXIT_CODES } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
+import { SYSTEM_REPOSITORIES_ID } from '@iobroker/js-controller-common-db/constants';
+import {
+    migrateRepositoryContents,
+    readRepositoryContent,
+    writeRepositoryContent,
+} from '@iobroker/js-controller-common-db/repositories';
 import { IoBrokerError } from '@/lib/setup/customError.js';
 
 interface GetRepositoryOptions {
@@ -27,42 +33,56 @@ export async function getRepository(options: GetRepositoryOptions): Promise<ioBr
 
     const repoArr = !Array.isArray(repoNameOrArray) ? [repoNameOrArray!] : repoNameOrArray;
 
-    const systemRepos = (await objects.getObject('system.repositories'))!;
+    const systemRepos = (await objects.getObject(SYSTEM_REPOSITORIES_ID))!;
 
     const allSources: ioBroker.RepositoryJson = {} as ioBroker.RepositoryJson;
-    let changed = false;
+    // An object of js-controller 7, e.g. from a restored backup, has the content in the object itself
+    let changed = await migrateRepositoryContents(objects, systemRepos);
     let anyFound = false;
-    for (const repoUrl of repoArr) {
-        const repo = systemRepos.native.repositories[repoUrl];
+    for (const repoName of repoArr) {
+        const repo = systemRepos.native.repositories[repoName];
         if (repo) {
             if (typeof repo === 'string') {
-                systemRepos.native.repositories[repo] = {
+                systemRepos.native.repositories[repoName] = {
                     link: repo,
                     json: null,
                 };
                 changed = true;
             }
+            const entry = systemRepos.native.repositories[repoName];
 
-            // If repo is not yet loaded
-            if (!systemRepos.native.repositories[repoUrl].json) {
-                console.log(`Update repository "${repoUrl}" under "${systemRepos.native.repositories[repoUrl].link}"`);
-                const data = await tools.getRepositoryFileAsync(systemRepos.native.repositories[repoUrl].link);
-                systemRepos.native.repositories[repoUrl].json = data.json;
-                systemRepos.native.repositories[repoUrl].hash = data.hash;
-                tools.setCliObjectAuthor(systemRepos);
-                systemRepos.ts = new Date().getTime();
-                changed = true;
+            let content: ioBroker.RepositoryJson | null = null;
+            try {
+                content = await readRepositoryContent(objects, entry);
+            } catch (e) {
+                // e.g. a damaged file: it is downloaded again
+                console.warn(`Cannot read the content of repository "${repoName}": ${e.message}`);
             }
 
-            if (systemRepos.native.repositories[repoUrl].json) {
-                Object.assign(allSources, systemRepos.native.repositories[repoUrl].json);
+            // If repo is not yet loaded
+            if (!content) {
+                console.log(`Update repository "${repoName}" under "${entry.link}"`);
+                const data = await tools.getRepositoryFileAsync(entry.link, undefined, true);
+                if (data.json) {
+                    content = data.json;
+                    await writeRepositoryContent(objects, repoName, entry, content);
+                    entry.hash = data.hash;
+                    entry.time = new Date().toISOString();
+                    changed = true;
+                }
+            }
+
+            if (content) {
+                Object.assign(allSources, content);
                 anyFound = true;
             }
         }
+    }
 
-        if (changed) {
-            await objects.setObject('system.repositories', systemRepos);
-        }
+    if (changed) {
+        tools.setCliObjectAuthor(systemRepos);
+        systemRepos.ts = Date.now();
+        await objects.setObject(SYSTEM_REPOSITORIES_ID, systemRepos);
     }
 
     if (!anyFound) {

@@ -1,7 +1,3 @@
-import axios from 'axios';
-import fs from 'fs-extra';
-import path from 'node:path';
-
 import { tools, EXIT_CODES } from '@iobroker/js-controller-common';
 import type { Client as ObjectsRedisClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesRedisClient } from '@iobroker/db-states-redis';
@@ -10,6 +6,13 @@ import {
     SYSTEM_CONFIG_ID,
     SYSTEM_REPOSITORIES_ID,
 } from '@iobroker/js-controller-common-db/constants';
+import {
+    migrateRepositoryContents,
+    readRepositoryContent,
+    removeInactiveRepositoryContents,
+    removeRepositoryContent,
+    writeRepositoryContent,
+} from '@iobroker/js-controller-common-db/repositories';
 import { BETA_REPO_URL, isIntegerLikeInput, isVersionIgnored, STABLE_REPO_URL } from '@/lib/setup/utils.js';
 import type { ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
 import { dbConnect, dbConnectAsync } from '@/lib/setup/dbConnection.js';
@@ -68,10 +71,9 @@ export class Repo {
     private readonly defaultSystemRepo: ioBroker.RepositoryObject;
     private readonly objects: ObjectsRedisClient;
     private readonly states: StatesRedisClient;
-    private readonly controllerVersion: string;
 
     /**
-     * @param options The objects/states clients and the controller version
+     * @param options The objects/states clients
      */
     constructor(options: CLIRepoOptions) {
         if (!options?.objects) {
@@ -80,9 +82,6 @@ export class Repo {
         if (!options?.states) {
             throw new Error('Invalid arguments: states is missing');
         }
-
-        const ioPackage = fs.readJSONSync(path.join(tools.getControllerDir(), 'io-package.json'));
-        this.controllerVersion = ioPackage.common.version;
 
         this.objects = options.objects;
         this.states = options.states;
@@ -154,81 +153,49 @@ export class Repo {
             return null;
         }
 
-        const urlOrPath = oldRepos.native.repositories[repoName].link;
-        const hashUrl = urlOrPath.replace(/\.json$/, '-hash.json');
-        let hash;
+        // An object of js-controller 7, e.g. from a restored backup, has the content in the object itself
+        let changed = await migrateRepositoryContents(this.objects, oldRepos);
+        const entry = oldRepos.native.repositories[repoName];
 
-        if (
-            !force &&
-            oldRepos.native.repositories[repoName].hash &&
-            oldRepos.native.repositories[repoName].json &&
-            (urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://'))
-        ) {
-            try {
-                hash = await axios({ url: hashUrl, timeout: 10_000 });
-            } catch (e) {
-                console.error(`Cannot download repository hash file from "${hashUrl}": ${e.message}`);
-            }
-            if (hash?.data && oldRepos.native.repositories[repoName].hash === hash.data.hash) {
-                return oldRepos.native.repositories[repoName].json;
-            }
+        let content: ioBroker.RepositoryJson | null = null;
+        try {
+            content = await readRepositoryContent(this.objects, entry);
+        } catch (e) {
+            // e.g. a damaged file: it is downloaded again
+            console.warn(`Cannot read the content of repository "${repoName}": ${e.message}`);
         }
 
-        let data;
-
-        if (urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')) {
-            if (!hash) {
-                try {
-                    hash = await axios({ url: hashUrl, timeout: 10000 });
-                } catch (e) {
-                    console.error(`Cannot download repository hash file from "${hashUrl}": ${e.message}`);
-                }
+        try {
+            // downloads the content only if its hash changed, unless forced or there is no content
+            const result = await tools.getRepositoryFileAsync(
+                entry.link,
+                content ? entry.hash : undefined,
+                force || !content,
+            );
+            if (result.json) {
+                content = result.json;
+                await writeRepositoryContent(this.objects, repoName, entry, content);
+                entry.time = new Date().toISOString();
+                changed = true;
             }
-
-            const agent = `${tools.appName}, RND: CLI, Node:${process.version}, V:${this.controllerVersion}`;
-            try {
-                data = await axios({
-                    url: urlOrPath,
-                    timeout: 10_000,
-                    headers: { 'User-Agent': agent },
-                });
-                if (data.data) {
-                    data = data.data;
-                } else {
-                    data = null;
-                }
-            } catch (e) {
-                console.error(`Cannot download repository file from "${urlOrPath}": ${e.message}`);
-                data = null;
+            if (result.hash && result.hash !== entry.hash) {
+                entry.hash = result.hash;
+                changed = true;
             }
-        } else {
-            if (fs.existsSync(urlOrPath)) {
-                try {
-                    data = JSON.parse(fs.readFileSync(urlOrPath).toString('utf8'));
-                } catch (err) {
-                    console.error(`Error: Cannot read or parse file "${urlOrPath}": ${err.message}`);
-                }
-            } else {
-                console.error(`Error: Cannot find file "${urlOrPath}"`);
+            if (changed && entry.repoInfo) {
+                entry.repoInfo.repoReadTime = new Date().toISOString();
             }
+        } catch (e) {
+            console.error(e.message);
         }
 
-        let changed;
-        if (data) {
-            oldRepos.native.repositories[repoName].json = data;
-            changed = true;
-        }
-        if (hash?.data) {
-            oldRepos.native.repositories[repoName].hash = hash.data.hash;
-            changed = true;
-        }
         if (changed) {
             tools.setCliObjectAuthor(oldRepos);
             oldRepos.ts = Date.now();
             await this.objects.setObject(SYSTEM_REPOSITORIES_ID, oldRepos);
         }
 
-        return oldRepos.native.repositories[repoName].json;
+        return content;
     }
 
     /**
@@ -256,7 +223,14 @@ export class Repo {
 
             console.log(`Used ${repoUrl.length > 1 ? 'repositories' : 'repository'}: ${repoUrl.join(', ')}`);
 
-            if (tools.clearInactiveRepositoryCaches(systemRepos, systemConfig.common.activeRepo, repoUrl)) {
+            if (
+                await removeInactiveRepositoryContents(
+                    this.objects,
+                    systemRepos,
+                    systemConfig.common.activeRepo,
+                    repoUrl,
+                )
+            ) {
                 tools.setCliObjectAuthor(systemRepos);
                 systemRepos.ts = Date.now();
                 await this.objects.setObject(SYSTEM_REPOSITORIES_ID, systemRepos);
@@ -497,6 +471,7 @@ export class Repo {
                 if (!repoObj.native.repositories[repoName]) {
                     throw new Error(`Repository "${repoName}" not found.`);
                 } else {
+                    await removeRepositoryContent(this.objects, repoObj.native.repositories[repoName]);
                     delete repoObj.native.repositories[repoName];
                     tools.setCliObjectAuthor(repoObj);
                     repoObj.ts = Date.now();
@@ -630,7 +605,25 @@ export class Repo {
             repoObj.native.repositories[oldName].link === repoUrl &&
             !repoObj.native.repositories[newName]
         ) {
-            repoObj.native.repositories[newName] = repoObj.native.repositories[oldName];
+            const entry = repoObj.native.repositories[oldName];
+            // The file is named after the repository: the content moves into the file of the new name
+            if (typeof entry === 'object' && entry.file) {
+                let content: ioBroker.RepositoryJson | null = null;
+                try {
+                    content = await readRepositoryContent(this.objects, entry);
+                } catch {
+                    // it is downloaded again when it is needed
+                }
+                if (content) {
+                    // keeps the time when the repository was read
+                    const { repoInfo } = entry;
+                    await writeRepositoryContent(this.objects, newName, entry, content);
+                    entry.repoInfo = repoInfo;
+                } else {
+                    await removeRepositoryContent(this.objects, entry);
+                }
+            }
+            repoObj.native.repositories[newName] = entry;
             delete repoObj.native.repositories[oldName];
 
             try {
