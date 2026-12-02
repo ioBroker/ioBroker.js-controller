@@ -282,26 +282,17 @@ export class BackupRestore {
      *
      * @param name - backup name
      */
-    private _packBackup(name: string): Promise<string> {
-        return new Promise((resolve, reject) => {
-            const f = fs.createWriteStream(name);
-            f.on('finish', () => {
-                this.removeTempBackupDir();
-                resolve(path.normalize(name));
-            });
+    private async _packBackup(name: string): Promise<string> {
+        try {
+            // With `file`, tar writes the archive itself and resolves once it is complete
+            await tar.create({ file: name, gzip: true, cwd: `${this.tmpDir}/` }, ['backup']);
+        } catch (e) {
+            console.error(`host.${this.hostname} Cannot pack directory ${this.tmpDir}/backup: ${e.message}`);
+            throw new IoBrokerError({ message: e.message, code: EXIT_CODES.CANNOT_GZIP_DIRECTORY });
+        }
 
-            f.on('error', e => {
-                console.error(`host.${this.hostname} Cannot pack directory ${this.tmpDir}/backup: ${e.message}`);
-                reject(new IoBrokerError({ message: e.message, code: EXIT_CODES.CANNOT_GZIP_DIRECTORY }));
-            });
-
-            try {
-                tar.create({ gzip: true, cwd: `${this.tmpDir}/` }, ['backup']).pipe(f);
-            } catch (e) {
-                console.error(`host.${this.hostname} Cannot pack directory ${this.tmpDir}/backup: ${e.message}`);
-                reject(new IoBrokerError({ message: e.message, code: EXIT_CODES.CANNOT_GZIP_DIRECTORY }));
-            }
-        });
+        this.removeTempBackupDir();
+        return path.normalize(name);
     }
 
     /**
