@@ -19,6 +19,7 @@ import {
     writeRepositoryContent,
 } from '@iobroker/js-controller-common-db/repositories';
 import { Repo, type CLIRepoOptions } from '@iobroker/js-controller-cli';
+import { getSupportedFeatures } from '@iobroker/js-controller-common';
 import { BlocklistManager } from '../src/lib/blocklistManager.js';
 import { fakeObjectsDb, type FakeObjectsDb } from '../src/lib/controller/fakeObjectsDb.test-utils.js';
 
@@ -358,5 +359,11 @@ describe('files of the repositories that no entry names', () => {
             `${SYSTEM_REPOSITORY_FILES_ID}/after.json.gz`,
             `${SYSTEM_REPOSITORY_FILES_ID}/stable.json.gz`,
         ]);
+    });
+});
+
+describe('the CONTROLLER_REPOSITORY_FILES feature flag', () => {
+    it('is announced, so an adapter can ask which format system.repositories has', () => {
+        assert.ok(getSupportedFeatures().includes('CONTROLLER_REPOSITORY_FILES'));
     });
 });

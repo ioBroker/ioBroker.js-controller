@@ -1490,6 +1490,8 @@ const { file } = await adapter.readFileAsync('system.repositories.files', entry.
 const repository = JSON.parse(zlib.gunzipSync(file).toString('utf8'));
 ```
 
+The js-controller announces it as the feature `CONTROLLER_REPOSITORY_FILES` (`adapter.supportsFeature()`, or the host command `checkFeatureSupported` for another host). A reader for both versions does better to look at the entry itself, as an object of js-controller 7 that was not migrated yet still has `json`: `file` names the file, `json` has the content.
+
 The files are not part of a backup, they are downloaded again when they are missing. `iobroker setup first` moves the content of an object of js-controller 7, e.g. after restoring an old backup, into the files.
 
 ### Certificate Handling
