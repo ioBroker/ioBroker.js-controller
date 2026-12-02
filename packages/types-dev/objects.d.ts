@@ -915,7 +915,11 @@ declare global {
                 | 'visualization-icons'
                 | 'visualization-widgets'
                 | 'weather';
-            /** If `true`, the `npm` package must be installed with the `--unsafe-perm` flag */
+            /**
+             * If `true`, the `npm` package was installed with the `--unsafe-perm` flag
+             *
+             * @deprecated has no effect since js-controller 8: npm 7 and later do not know the flag, npm 12 refuses it
+             */
             unsafePerm?: true;
             /**
              * If `true`, the adapter declares the exclusive resources it occupies (serial ports, TCP/UDP ports, ...)
@@ -1193,7 +1197,11 @@ declare global {
             version: string;
             /** Array of blocked versions, each entry represents a semver range */
             blockedVersions: string[];
-            /** If true, the unsafe perm flag is needed on installation */
+            /**
+             * If true, the package was installed with the `--unsafe-perm` flag
+             *
+             * @deprecated has no effect since js-controller 8: npm 7 and later do not know the flag, npm 12 refuses it
+             */
             unsafePerm?: boolean;
             /** If given, the packet name differs from the adapter name, e.g. because it is a scoped package */
             packetName?: string;

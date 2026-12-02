@@ -85,8 +85,6 @@ export interface CLIDownloadPacketOptions {
     stopDb?: boolean;
     /** name of the packet */
     packetName?: string;
-    /** if unsafe-perm flag is required */
-    unsafePerm?: boolean;
 }
 
 interface CreateInstanceOptions {
@@ -101,7 +99,6 @@ interface CreateInstanceOptions {
  * CLI command to install and download adapters and create their instances
  */
 export class Install {
-    private readonly isRootOnUnix: boolean;
     private readonly objects: ObjectsRedisClient;
     private readonly states: StatesRedisClient;
     private readonly processExit: ProcessExitCallback;
@@ -114,8 +111,6 @@ export class Install {
      * @param options The states/objects clients, CLI parameters and the process-exit callback
      */
     constructor(options: CLIInstallOptions) {
-        this.isRootOnUnix = typeof process.getuid === 'function' && process.getuid() === 0;
-
         options = options || {};
 
         if (!options.states) {
@@ -222,7 +217,6 @@ export class Install {
         }
 
         options.packetName = packetName;
-        options.unsafePerm = source.unsafePerm;
 
         // Check if flag stopBeforeUpdate is true or on windows we stop because of issue #1436
         if ((source.stopBeforeUpdate || osPlatform === 'win32') && !stoppedList.length) {
@@ -355,19 +349,9 @@ export class Install {
             options = {};
         }
 
-        if (this.isRootOnUnix) {
-            // If ioBroker or the CLI is executed as root on unix platforms,
-            // not providing the --unsafe-perm options means that every pre/postinstall
-            // script fails when it uses npm commands.
-            options.unsafePerm = true;
-        }
-
         console.log(`Installing ${npmUrl}... (System call)`);
 
-        const result = await tools.installNodeModule(npmUrl, {
-            debug: !!debug,
-            unsafePerm: !!options.unsafePerm,
-        });
+        const result = await tools.installNodeModule(npmUrl, { debug: !!debug });
 
         // code 1 is sometimes a real error and sometimes a strange error, where everything is installed but still the error
         const isSuccess =
