@@ -1739,7 +1739,12 @@ async function getSystemNpmVersion(): Promise<string | null> {
 
 /** Options for installing a node module */
 export interface InstallNodeModuleOptions {
-    /** Whether the `--unsafe-perm` flag should be used */
+    /**
+     * Ignored: `--unsafe-perm` is no longer passed to npm. npm 7 and later do not know it any more - they run the
+     * install scripts as the owner of the directory anyway - and npm 12 refuses it as an unknown flag
+     *
+     * @deprecated has no effect
+     */
     unsafePerm?: boolean;
     /** Whether to include `stderr` in the output and increase the loglevel to include more than errors */
     debug?: boolean;
@@ -1817,10 +1822,6 @@ export async function installNodeModule(
         const stdout = new PassThrough();
         pak.stdout = stdout;
         pipeLinewise(stdout, process.stdout);
-    }
-
-    if (options.unsafePerm) {
-        installOpts.additionalArgs.push('--unsafe-perm');
     }
 
     return pak.install([npmUrl], installOpts);

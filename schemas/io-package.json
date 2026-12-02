@@ -1201,7 +1201,7 @@
           "type": "boolean"
         },
         "unsafePerm": {
-          "description": "if the package must be installed with \"npm --unsafe-perm\" parameter",
+          "description": "Deprecated, has no effect since js-controller 8: npm 7 and later do not know the \"--unsafe-perm\" parameter any more, npm 12 refuses it. Before, the package was installed with it",
           "type": "boolean"
         },
         "plugins": {
