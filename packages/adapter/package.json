@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/js-controller-adapter",
     "type": "module",
-    "version": "8.0.0-beta.3-20261130-cc4e843e1",
+    "version": "8.0.0-beta.4-20261202-45d8b35a6",
     "engines": {
         "node": ">=22.22.2"
     },
