@@ -21,6 +21,11 @@ import type { CLICommandOptions } from '@/lib/cli/cliCommand.js';
 
 /** Time to wait after killing pid until process is assumed as stopped */
 const TRY_KILL_WAIT_MS = 5_000;
+/**
+ * How long a stopped controller may take further to exit: 15 s to stop its instances, then its databases. A restart
+ * must not look for a running controller before.
+ */
+const EXIT_WAIT_MS = 30_000;
 
 // The root of this project. Change this when moving code to another directory
 const rootDir = tools.getControllerDir();
@@ -226,6 +231,17 @@ export class CLIProcess extends CLICommand {
             }
         }
 
+        // `npm install` of a new version replaces the directory of the controller, and with it the pids file, while the
+        // controller keeps running. A second controller would write the alive of the same host and start the same
+        // instances.
+        const runningPids = await tools.findRunningControllerPids();
+        if (runningPids.length) {
+            console.log(
+                `Controller is already running with pid ${runningPids.join(', ')}, without ${tools.getPidsFileName()}, e.g. because "npm install" replaced the directory of the controller`,
+            );
+            return true;
+        }
+
         const args = [path.join(rootDir, 'controller.js')];
         if (memoryLimitMB) {
             args.push(`--max-old-space-size=${memoryLimitMB}`);
@@ -254,13 +270,9 @@ export class CLIProcess extends CLICommand {
             console.error(`Could not read pid file: ${e.message}`);
         }
 
-        if (!pid) {
-            return;
-        }
-
         // Stopping the controller is fine, shooting at whoever inherited its pid after a reboot
         // is not - so a pid which provably belongs to a different program is only cleaned up
-        if (tools.isProcessRunning(pid) && (await tools.isForeignProcess(pid))) {
+        if (pid && tools.isProcessRunning(pid) && (await tools.isForeignProcess(pid))) {
             console.log(`Not stopping pid ${pid}, it belongs to a different program`);
 
             try {
@@ -270,10 +282,25 @@ export class CLIProcess extends CLICommand {
                     console.error(`Could not remove ${tools.getPidsFileName()}: ${e.message}`);
                 }
             }
-            return;
+            pid = undefined;
         }
 
-        await tryKill(pid);
+        let pids = pid ? [pid] : [];
+        if (!pids.length) {
+            // `npm install` of a new version removes the pids file of a running controller, see startJSController
+            pids = await tools.findRunningControllerPids();
+            if (!pids.length) {
+                return;
+            }
+            console.log(
+                `Stopping the controller with pid ${pids.join(', ')}, which runs without ${tools.getPidsFileName()}`,
+            );
+        }
+
+        for (const runningPid of pids) {
+            await tryKill(runningPid);
+        }
+        await waitForExit(pids);
 
         // On non-Windows OSes start a KILLALL script
         // to make sure nothing keeps running
@@ -498,4 +525,21 @@ async function tryKill(pid: number): Promise<void> {
     }
 
     await wait(TRY_KILL_WAIT_MS);
+}
+
+/**
+ * Wait until stopped controllers have exited, so that a following start does not find them still running
+ *
+ * @param pids The PIDs of the stopped controllers
+ */
+async function waitForExit(pids: number[]): Promise<void> {
+    const end = Date.now() + EXIT_WAIT_MS;
+    let running = pids.filter(pid => tools.isProcessRunning(pid));
+    while (running.length && Date.now() < end) {
+        await wait(500);
+        running = running.filter(pid => tools.isProcessRunning(pid));
+    }
+    if (running.length) {
+        console.warn(`The controller with pid ${running.join(', ')} did not exit within ${EXIT_WAIT_MS / 1_000} s`);
+    }
 }

@@ -9,6 +9,7 @@ import {
     FORBIDDEN_CHARS,
     execAsync,
     execFileAsync,
+    findRunningControllerPids,
     generateDefaultCertificates,
     getControllerDir,
     getHostName,
@@ -147,6 +148,60 @@ describe('test tools.js helpers', () => {
     })
         // the WMI probe and six inspections, each of which may need its own PowerShell start on Windows
         .timeout(330_000);
+
+    it('findRunningControllerPids', async function () {
+        if (os.platform() === 'win32' && !(await wmiAnswers())) {
+            console.warn('WMI does not answer on this machine, findRunningControllerPids cannot be verified');
+            this.skip();
+        }
+
+        const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'iob-running-'));
+        // two installations on one machine, the name of one is the start of the name of the other
+        const installation = path.join(tmpDir, 'iobroker');
+        const otherInstallation = path.join(tmpDir, 'iobroker2');
+        for (const root of [installation, otherInstallation]) {
+            const controllerDir = path.join(root, 'node_modules', 'iobroker.js-controller');
+            await fs.mkdir(controllerDir, { recursive: true });
+            for (const script of ['controller.js', 'iobroker.js']) {
+                await fs.writeFile(path.join(controllerDir, script), 'setInterval(() => {}, 1_000);');
+            }
+        }
+
+        /**
+         * Start a script of an installation in the directory of its controller, as the CLI starts the controller
+         *
+         * @param root the installation
+         * @param args the script and its arguments
+         */
+        const start = (root: string, ...args: string[]): ReturnType<typeof spawn> => {
+            const controllerDir = path.join(root, 'node_modules', 'iobroker.js-controller');
+            return spawn(process.execPath, [path.join(controllerDir, args[0]), ...args.slice(1)], {
+                cwd: controllerDir,
+            });
+        };
+
+        const controller = start(installation, 'controller.js');
+        const cli = start(installation, 'iobroker.js', 'start');
+        const otherController = start(otherInstallation, 'controller.js');
+
+        try {
+            // without the CLI, which only names the directory of the controller
+            assert.deepStrictEqual(await findRunningControllerPids(installation), [controller.pid]);
+            assert.deepStrictEqual(await findRunningControllerPids(otherInstallation), [otherController.pid]);
+            assert.deepStrictEqual(await findRunningControllerPids(path.join(tmpDir, 'none')), []);
+        } finally {
+            // Windows keeps the working directory of a process locked until it exited
+            await Promise.all(
+                [controller, cli, otherController].map(child => {
+                    const exited = new Promise(resolve => child.once('exit', resolve));
+                    return child.kill() ? exited : Promise.resolve();
+                }),
+            );
+            await fs.rm(tmpDir, { recursive: true, force: true });
+        }
+    })
+        // the WMI probe and three lookups, each of which needs its own PowerShell start on Windows
+        .timeout(210_000);
 });
 
 /** ASN.1 tag of a UTF8String */
