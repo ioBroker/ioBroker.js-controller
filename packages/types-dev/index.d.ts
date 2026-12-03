@@ -223,7 +223,8 @@ declare global {
          * - `adapterSourceChanged`: the same version, installed from another source (e.g. GitHub instead of npm)
          * - `controllerUpgraded`, `controllerDowngraded`: the js-controller of this host, noticed on its start
          * - `instanceCreated`, `instanceDeleted`, `instanceEnabled`, `instanceDisabled`: an instance of this host
-         * - `instanceMoved`: an instance was assigned to another host, logged by the host it left
+         * - `instanceMoved`: an instance was assigned to another host, logged by the host it left - and by the host it
+         *   moved to, if it was moved with `moveInstance` (`iobroker move`)
          * - `instanceAdded`: an instance appeared on this host while the controller was not running - it was
          *   created or moved here, which cannot be told apart afterwards
          * - `instanceChanged`: settings of an instance (`native` and the settings of `common` a user can change)
@@ -297,6 +298,10 @@ declare global {
             previousInstalledFrom?: string;
             /** `instanceMoved`: the host the instance moved to */
             toHost?: string;
+            /** `instanceMoved` logged by the host it moved to (`moveInstance`): the host it left */
+            fromHost?: string;
+            /** `instanceMoved` logged by the host it moved to: the checks the move was forced past */
+            overridden?: string[];
             /** `instanceChanged`: what changed */
             changes?: AuditLogChange[];
             /**

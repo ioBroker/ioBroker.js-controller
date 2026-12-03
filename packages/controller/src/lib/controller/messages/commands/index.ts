@@ -2,6 +2,7 @@ import { createDiskCommands, type DiskCommandsDeps } from '@/lib/controller/mess
 import { createFileCommands, type FileCommandsDeps } from '@/lib/controller/messages/commands/files.js';
 import { createInfoCommands, type InfoCommandsDeps } from '@/lib/controller/messages/commands/info.js';
 import { createLogCommands, type LogCommandsDeps } from '@/lib/controller/messages/commands/logs.js';
+import { createMoveCommands, type MoveCommandsDeps } from '@/lib/controller/messages/commands/move.js';
 import { createMultihostCommands, type MultihostCommandsDeps } from '@/lib/controller/messages/commands/multihost.js';
 import {
     createNotificationCommands,
@@ -32,6 +33,8 @@ export interface HostCommandGroupDeps {
     info: InfoCommandsDeps;
     /** What the commands for the log files need */
     logs: LogCommandsDeps;
+    /** What the command that moves an instance to this host needs */
+    move: MoveCommandsDeps;
     /** What the commands for finding and attaching other hosts need */
     multihost: MultihostCommandsDeps;
     /** What the commands for the notifications need */
@@ -68,6 +71,7 @@ export function createHostCommands(deps: HostCommandGroupDeps): Record<string, H
         ...createNotificationCommands(deps.notifications),
         ...createRepositoryCommands(deps.repository),
         ...createResourceCommands(deps.resources),
+        ...createMoveCommands(deps.move),
         ...createUpgradeCommands(deps.upgrade),
     };
 }

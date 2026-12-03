@@ -20,8 +20,12 @@ import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
 import { dbConnect } from '@/lib/setup/dbConnection.js';
 import { ProgressBar } from '@/lib/progressBar.js';
+import { sendToHostFromCli } from '@/lib/cli/cliTools.js';
 
 const hostname = tools.getHostName();
+
+/** How long a host may take to upload the files of an adapter */
+const UPLOAD_ANSWER_TIMEOUT_MS = 60_000;
 
 /** Options for the upload command */
 export interface CLIUploadOptions {
@@ -107,9 +111,6 @@ export class Upload {
     private readonly states: StatesRedisClient;
     private readonly objects: ObjectsRedisClient;
     private readonly regApp = new RegExp(`/${tools.appName.replace(/\./g, '\\.')}\\.`, 'i');
-    private callbackId = 1;
-    private readonly sendToHostFromCliAsync: (...args: any[]) => Promise<any>;
-    private callbacks: Record<string, any> = {};
     private lastProgressUpdate = Date.now();
 
     /**
@@ -127,7 +128,6 @@ export class Upload {
 
         this.states = options.states;
         this.objects = options.objects;
-        this.sendToHostFromCliAsync = tools.promisifyNoError(this.sendToHostFromCli);
     }
 
     /**
@@ -237,74 +237,6 @@ export class Upload {
     }
 
     /**
-     * Send a message to a host from the CLI
-     *
-     * @param host The target host id
-     * @param command The command to send
-     * @param message The message payload
-     * @param callback Called with the host's response
-     */
-    sendToHostFromCli(
-        host: string,
-        command: string,
-        message: ioBroker.MessagePayload,
-        callback: ioBroker.MessageCallback | null,
-    ): void {
-        const time = Date.now();
-        const from = `system.host.${hostname}_cli_${time}`;
-
-        const timeout = setTimeout(() => {
-            if (callback) {
-                callback();
-            }
-            callback = null;
-            this.states.unsubscribeMessage(from).catch(e => console.error(`Cannot unsubscribe: ${e.message}`));
-            // @ts-expect-error todo: I don't think this works
-            this.states.onChange = null;
-        }, 60_000);
-
-        // @ts-expect-error todo: I don't think this works
-        this.states.onChange = (id, msg) => {
-            if (id.endsWith(from)) {
-                if (msg.command === 'log' || msg.command === 'error' || msg.command === 'warn') {
-                    // @ts-expect-error
-                    console[msg.command](`${host} -> ${msg.text}`);
-                } else if (callback) {
-                    callback(msg && msg.message);
-                    callback = null;
-                    clearTimeout(timeout);
-                    this.states.unsubscribeMessage(from).catch(e => console.error(`Cannot unsubscribe: ${e.message}`));
-                    // @ts-expect-error
-                    this.states.onChange = null;
-                }
-            }
-        };
-
-        this.states.subscribeMessage(from, () => {
-            const obj = {
-                command,
-                message: message,
-                from: `system.host.${hostname}_cli_${time}`,
-                callback: {
-                    message,
-                    id: this.callbackId++,
-                    ack: false,
-                    time,
-                },
-            } as const;
-
-            if (this.callbackId > 0xffffffff) {
-                this.callbackId = 1;
-            }
-
-            this.callbacks[`_${obj.callback.id}`] = { cb: callback };
-
-            // we cannot receive answers from hosts in CLI, so this command is "fire and forget"
-            this.states.pushMessage(host, obj).catch(e => console.error(`Cannot push message: ${e.message}`));
-        });
-    }
-
-    /**
      * Upload the files of all given adapters from every host
      *
      * @param adapters The adapters to upload
@@ -328,7 +260,13 @@ export class Upload {
                 if (instance && !tools.isInstanceAssignedToHost(instance, hostname)) {
                     console.log(`Send upload command to host "${instance.common.host}"... `);
                     // send upload message to the host
-                    const response = await this.sendToHostFromCliAsync(instance.common.host, 'upload', adapter);
+                    const response = await sendToHostFromCli(
+                        this.states,
+                        instance.common.host,
+                        'upload',
+                        adapter,
+                        UPLOAD_ANSWER_TIMEOUT_MS,
+                    );
                     if (response) {
                         console.log(`Upload result: ${response.result}`);
                     } else {
