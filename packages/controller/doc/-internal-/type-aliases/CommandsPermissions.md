@@ -8,4 +8,4 @@
 
 > **CommandsPermissions** = [`CommandsPermissionsObject`](CommandsPermissionsObject.md) \| [`CommandsPermissionsEntry`](CommandsPermissionsEntry.md)[]
 
-Defined in: [adapter/src/lib/\_Types.ts:409](https://github.com/ioBroker/ioBroker.js-controller/blob/45d8b35a61ad57a9b9b3a053e54647eeb3fadbd8/packages/adapter/src/lib/_Types.ts#L409)
+Defined in: [adapter/src/lib/\_Types.ts:409](https://github.com/ioBroker/ioBroker.js-controller/blob/a3f6cec7d4354ce3ceaa301751a9641ba9c3b33a/packages/adapter/src/lib/_Types.ts#L409)
