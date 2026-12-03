@@ -122,6 +122,39 @@ describe('handleStateChange host messagebox', () => {
         assert.equal(process.called, false);
     });
 
+    it('does not process an answer to a request it does not know', async () => {
+        // e.g. the second answer of a second controller with the same host name: answered again, it went back and forth
+        const process = sinon.stub().resolves();
+        const handleResponse = sinon.stub().returns(false);
+        const ctx = connectedContext({ messages: { handleResponse } as any, messageHandler: { process } as any });
+        const answer = {
+            command: 'getVersion',
+            message: { version: '8.0.0' },
+            from: 'system.host.otherhost',
+            callback: { message: null, id: 42, ack: true, time: Date.now() },
+        } as ioBroker.Message;
+
+        await handleStateChange(ctx, messageId, answer);
+
+        assert.equal(handleResponse.calledOnce, true);
+        assert.equal(process.called, false);
+    });
+
+    it('processes a request with a callback', async () => {
+        const process = sinon.stub().resolves();
+        const handleResponse = sinon.stub().returns(false);
+        const ctx = connectedContext({ messages: { handleResponse } as any, messageHandler: { process } as any });
+        const request = {
+            ...message,
+            callback: { message: null, id: 7, ack: false, time: Date.now() },
+        } as ioBroker.Message;
+
+        await handleStateChange(ctx, messageId, request);
+
+        assert.equal(process.calledOnce, true);
+        assert.equal(process.firstCall.args[0], request);
+    });
+
     it('leaves the host messages to the main controller when running as compact group', async () => {
         const process = sinon.stub().resolves();
         const handleResponse = sinon.stub().returns(false);
