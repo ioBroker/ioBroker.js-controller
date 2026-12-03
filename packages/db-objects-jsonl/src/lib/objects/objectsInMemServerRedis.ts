@@ -189,6 +189,7 @@ export class ObjectsInMemoryServer extends ObjectsInMemoryJsonlDB<RedisHandlerIn
      * @param type Type of subscribed key
      * @param id Subscribed ID
      * @param obj Object to publish
+     * @param serialize returns `obj` as JSON, serialized once for all clients of this publish
      * @returns Publish counter 0 or 1 depending on if send out or not
      */
     publishToClients(
@@ -196,6 +197,7 @@ export class ObjectsInMemoryServer extends ObjectsInMemoryJsonlDB<RedisHandlerIn
         type: string,
         id: string,
         obj: ioBroker.AnyObject | ioBroker.DesignObject,
+        serialize: () => string,
     ): number {
         if (!client._subscribe?.[type]) {
             return 0;
@@ -211,13 +213,13 @@ export class ObjectsInMemoryServer extends ObjectsInMemoryJsonlDB<RedisHandlerIn
                 const sendId = this.namespaceMeta + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, obj]);
             } else if (type === 'files') {
-                const objString = JSON.stringify(obj);
+                const objString = serialize();
                 this.log.silly(`${this.namespace} Redis Publish File ${id}=${objString}`);
                 const sendPattern = this.namespaceFile + found.pattern;
                 const sendId = this.namespaceFile + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, objString]);
             } else {
-                const objString = JSON.stringify(obj);
+                const objString = serialize();
                 this.log.silly(`${this.namespace} Redis Publish Object ${id}=${objString}`);
                 const sendPattern = (type === 'objects' ? '' : this.namespaceObjects) + found.pattern;
                 const sendId = (type === 'objects' ? this.namespaceObj : this.namespaceObjects) + id;
