@@ -979,6 +979,44 @@ With `dbLossTimeout` (in ms) in `iobroker.json`, the controller reads from the o
 
 This setting and the checks of the controller cannot guarantee that an isolated or frozen host stops before another host takes over: an instance can run on for the time it takes to notice. To close that gap completely, the host must be stopped from outside before another one takes over, e.g. by VM high availability, STONITH (fencing via a power switch or the hypervisor), or a hardware watchdog.
 
+#### Move an instance to another host
+
+```
+iobroker move <adapter>.<instance> <host> [--force]
+```
+
+moves an instance to another host, e.g. `iobroker move mqtt.0 raspi`. It works from any host: the CLI only asks the
+target host, which checks whether the instance can run there and then sets `common.host` of the instance. The target
+host has to be running; the host the instance leaves does not, so an instance of a failed host can be moved this way.
+The host the instance leaves stops it, and the target host starts it, after installing the adapter if it is missing.
+
+The target host refuses the move if
+
+- the adapter cannot run there: `common.os`, the Node.js version of `engines` in its `package.json` (only known if the
+  adapter is installed there) and `common.dependencies` / `common.globalDependencies`, checked like the installation
+  and the start of an instance do. `--force` does not override this, the start would fail.
+- the adapter is installed there in another version than the instance has (`common.version`). The start would upload
+  the installed version, which changes the instance on every host. Run `iobroker upgrade <adapter>@<version>` on the
+  target host first. If it is not installed, it is installed in the version of the instance on the start.
+- an instance of the target host holds a [used resource](doc/used-resources.md) the instance uses: its configured
+  `native.port`, or what it registered on the host it leaves. The answer lists them in `conflicts`.
+
+`--force` moves despite another version or a used resource, logs what it overrode and writes it to the
+[audit log](doc/audit-log.md). Files the instance keeps in `iobroker-data/<adapter>.<instance>` on the disk of the host
+it leaves are not moved; the move warns if there are any, or if that host is not running and cannot be asked. The
+compact group of the instance is kept: the target host starts the group if it does not run there yet, or starts the
+instance in its own process if compact mode is off on that host.
+
+Admin or another adapter can do the same with the host command `moveInstance`, sent to the target host:
+
+```js
+const answer = await adapter.sendToHostAsync('raspi', 'moveInstance', { instance: 'mqtt.0', force: false });
+// { result: 'ok', fromHost: 'pi4', overridden?: string[], warnings?: string[] }
+// or { error: string, conflicts?: ioBroker.RegisteredResource[], installedVersion?: string }
+```
+
+It is written as the sending instance (and the `user` given in the message), as `cmdExec` does.
+
 #### Files on the disk of another host
 
 The databases are shared, the disks are not. Whatever lies only on the disk of a host - the package of an adapter

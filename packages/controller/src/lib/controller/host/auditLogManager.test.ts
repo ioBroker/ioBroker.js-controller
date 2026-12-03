@@ -360,6 +360,44 @@ describe('AuditLogManager', () => {
         ]);
     });
 
+    it('logs a move recorded by the host it moved to once, with who made it and what it overrode', async () => {
+        objects.add(instance('web.0', {}, { common: { host: 'otherhost' } }));
+        manager = createManager(objects);
+        await manager.start();
+
+        const moved = instance('web.0', {}, { from: 'system.host.otherhost.cli', user: 'system.user.admin' });
+        manager.record(
+            {
+                event: 'instanceMoved',
+                adapter: 'web',
+                instance: 'web.0',
+                version: '1.0.0',
+                fromHost: 'otherhost',
+                toHost: 'testhost',
+                overridden: ['another version'],
+            },
+            moved,
+        );
+        manager.handleObjectChange('system.adapter.web.0', moved);
+        await manager.flush();
+
+        assert.deepEqual(objects.entries(), [
+            {
+                ts: NOW,
+                event: 'instanceMoved',
+                host: 'testhost',
+                adapter: 'web',
+                instance: 'web.0',
+                version: '1.0.0',
+                fromHost: 'otherhost',
+                toHost: 'testhost',
+                overridden: ['another version'],
+                from: 'system.host.otherhost.cli',
+                user: 'system.user.admin',
+            },
+        ]);
+    });
+
     it('takes the changes which arrive while it starts after comparing with the snapshot', async () => {
         objects.setSnapshot({ format: 1, controllerVersion: '8.0.0-beta.2', adapters: {}, instances: {} });
         objects.add(instance('mqtt.0'));

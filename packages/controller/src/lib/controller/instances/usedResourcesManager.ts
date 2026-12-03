@@ -253,7 +253,7 @@ export class UsedResourcesManager {
      * @param instance the instance object
      * @returns the resource payload for `native.port` (plus `native.bind` if set), or null if no port is configured
      */
-    #getConfiguredTcpPort(instance: ioBroker.InstanceObject): ioBroker.TcpPortResourceData | null {
+    getConfiguredTcpPort(instance: ioBroker.InstanceObject): ioBroker.TcpPortResourceData | null {
         const port = instance.native?.port;
         const portNumber =
             typeof port === 'number'
@@ -292,7 +292,7 @@ export class UsedResourcesManager {
         const namespace = instance._id.substring(SYSTEM_ADAPTER_PREFIX.length);
         const changed = new Set<ioBroker.UsedResourceType>(this.registry.removeInstance(namespace));
 
-        const data = this.#getConfiguredTcpPort(instance);
+        const data = this.getConfiguredTcpPort(instance);
         if (data) {
             for (const type of this.registry.register('tcpPort', data, namespace)) {
                 changed.add(type);

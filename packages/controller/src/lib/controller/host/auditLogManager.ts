@@ -218,6 +218,22 @@ export class AuditLogManager {
     }
 
     /**
+     * Log something the objects do not show, e.g. what a move was forced past
+     *
+     * @param event what happened
+     * @param obj the object after the change, it tells who made it
+     */
+    record(event: AuditEventData, obj: ioBroker.AnyObject): void {
+        if (!this.isActive || this.#closed) {
+            return;
+        }
+        void this.#run(() => {
+            this.#add(event, obj, false);
+            this.#scheduleFlush();
+        });
+    }
+
+    /**
      * Write what is not written yet and stop following changes, e.g. when the controller stops
      */
     async close(): Promise<void> {

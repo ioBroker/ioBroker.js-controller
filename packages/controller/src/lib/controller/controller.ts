@@ -415,6 +415,18 @@ export class Controller {
                 hostLogPrefix,
                 hostname,
             },
+            move: {
+                objects,
+                states,
+                messages,
+                usedResources: instances.usedResources,
+                auditLog: this.#auditLog,
+                controllerVersion: this.#version,
+                logger,
+                hostLogPrefix,
+                hostObjectPrefix,
+                hostname,
+            },
             settings: {
                 messages,
                 multihost: this.#multihost,

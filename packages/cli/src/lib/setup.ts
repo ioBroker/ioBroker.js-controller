@@ -18,6 +18,7 @@ import { CLICompact } from '@/lib/cli/cliCompact.js';
 import { CLILogs } from '@/lib/cli/cliLogs.js';
 import { CLIProcess } from '@/lib/cli/cliProcess.js';
 import { CLIMessage } from '@/lib/cli/cliMessage.js';
+import { CLIMove } from '@/lib/cli/cliMove.js';
 import { CLIPlugin } from '@/lib/cli/cliPlugin.js';
 import { error as CLIError } from '@/lib/cli/messages.js';
 import type { CLICommandContext, CLICommandOptions, ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
@@ -176,6 +177,13 @@ function initYargs(): ReturnType<typeof yargs> {
             custom: {
                 describe: 'Remove instance custom attribute from all objects',
                 type: 'boolean',
+            },
+        })
+        .command('move <adapter>.<instance> <host>', 'Move an instance to another host, which must be running', {
+            force: {
+                describe: 'Move despite another installed version of the adapter or a used resource held there',
+                type: 'boolean',
+                alias: 'f',
             },
         })
         .command('update [<repositoryUrl>]', 'Update repository and list adapters', {
@@ -689,6 +697,12 @@ async function processCommand(
         case 'message': {
             const messageCommand = new CLIMessage(commandOptions);
             messageCommand.execute(args);
+            break;
+        }
+
+        case 'move': {
+            const moveCommand = new CLIMove(commandOptions);
+            moveCommand.execute(args);
             break;
         }
 
