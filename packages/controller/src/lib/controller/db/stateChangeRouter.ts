@@ -74,9 +74,17 @@ export async function handleStateChange(
     } else if (!isCompactGroupController && id === `messagebox.${hostObjectPrefix}`) {
         // If this is messagebox, only the main controller is handling the host messages
         const obj = stateOrMessage as ioBroker.Message;
-        if (obj) {
-            // If callback stored for this request
-            if (!deps.messages.handleResponse(obj)) {
+        // If callback stored for this request
+        if (obj && !deps.messages.handleResponse(obj)) {
+            if (obj.callback?.ack) {
+                // An answer to a request this host does not know (any more): a second answer, e.g. of a second
+                // controller with the same host name, or one that arrives after a restart. Processed as a request,
+                // it was answered again, and two hosts played ping-pong with ever more messages until one ran out of
+                // memory.
+                logger.debug(
+                    `${hostLogPrefix} Ignoring the answer "${obj.command}" of ${obj.from} to an unknown request`,
+                );
+            } else {
                 deps.messageHandler
                     .process(obj)
                     .catch(e => logger.error(`${hostLogPrefix} Cannot process message: ${e.message}`));
