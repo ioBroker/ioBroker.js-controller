@@ -1,6 +1,5 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
-import type { Client as StatesClient } from '@iobroker/db-states-redis';
+import { sendToHostFromCli } from './cliTools.js';
 import { CLICommand, type CLICommandOptions } from './cliCommand.js';
 import * as CLI from './messages.js';
 
@@ -14,48 +13,6 @@ interface MoveAnswer {
     overridden?: string[];
     warnings?: string[];
     error?: string;
-}
-
-/**
- * Send a command to a host and wait for its answer, null if it does not answer in time
- *
- * @param states the states DB
- * @param host the host, e.g. "system.host.raspi"
- * @param command the command
- * @param message the message
- */
-async function sendToHost(
-    states: StatesClient,
-    host: string,
-    command: string,
-    message: Record<string, unknown>,
-): Promise<MoveAnswer | null> {
-    // the host answers into a message box of this CLI run
-    const from = `system.host.${tools.getHostName()}_cli_${Date.now()}`;
-
-    const answer = new Promise<MoveAnswer>(resolve => {
-        // @ts-expect-error the CLI installs its own handler, see dbConnect
-        states.onChange = (id: string, msg: ioBroker.Message) => {
-            if (id.endsWith(from) && msg?.command === command) {
-                resolve(msg.message);
-            }
-        };
-    });
-
-    try {
-        await states.subscribeMessage(from);
-        await states.pushMessage(host, {
-            command,
-            message,
-            from,
-            callback: { message, id: 1, ack: false, time: Date.now() },
-        });
-        return await Promise.race([answer, wait(ANSWER_TIMEOUT_MS, null, { ref: false })]);
-    } finally {
-        // @ts-expect-error the CLI installs its own handler, see dbConnect
-        states.onChange = null;
-        await states.unsubscribeMessage(from).catch(() => {});
-    }
 }
 
 /** Command iobroker move <adapter>.<instance> <host> */
@@ -99,11 +56,13 @@ export class CLIMove extends CLICommand {
                     return void callback(EXIT_CODES.CONTROLLER_NOT_RUNNING);
                 }
 
-                const answer = await sendToHost(states, `system.host.${host}`, 'moveInstance', {
-                    instance,
-                    force,
-                    ...tools.getCliObjectAuthor(),
-                });
+                const answer = await sendToHostFromCli<MoveAnswer>(
+                    states,
+                    `system.host.${host}`,
+                    'moveInstance',
+                    { instance, force, ...tools.getCliObjectAuthor() },
+                    ANSWER_TIMEOUT_MS,
+                );
 
                 if (!answer) {
                     console.error(`The host "${host}" did not answer, see its log whether "${instance}" was moved.`);

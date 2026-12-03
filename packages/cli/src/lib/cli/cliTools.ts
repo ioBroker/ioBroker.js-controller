@@ -1,5 +1,58 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { tools } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
+import type { Client as StatesClient } from '@iobroker/db-states-redis';
+
+/**
+ * Send a command to a host from the CLI and wait for its answer. What the host reports meanwhile as `log`, `warn`
+ * or `error` (e.g. the progress of an upload) is printed to the console.
+ *
+ * @param states the states DB
+ * @param host the host, e.g. "system.host.raspi"
+ * @param command the command
+ * @param message the message
+ * @param timeoutMs how long the host may take to answer
+ * @returns the answer of the host, null if it does not answer in time
+ */
+export async function sendToHostFromCli<T = any>(
+    states: StatesClient,
+    host: string,
+    command: string,
+    message: ioBroker.MessagePayload,
+    timeoutMs: number,
+): Promise<T | null> {
+    // the host answers into a message box of this CLI run
+    const from = `system.host.${tools.getHostName()}_cli_${Date.now()}`;
+
+    const answer = new Promise<T>(resolve => {
+        // @ts-expect-error the CLI installs its own handler, see dbConnect
+        states.onChange = (id: string, msg: any) => {
+            if (!id.endsWith(from) || !msg) {
+                return;
+            }
+            if (msg.command === 'log' || msg.command === 'warn' || msg.command === 'error') {
+                console[msg.command as 'log' | 'warn' | 'error'](`${host} -> ${msg.text}`);
+            } else if (msg.command === command) {
+                resolve(msg.message);
+            }
+        };
+    });
+
+    try {
+        await states.subscribeMessage(from);
+        await states.pushMessage(host, {
+            command,
+            message,
+            from,
+            callback: { message, id: 1, ack: false, time: Date.now() },
+        });
+        return await Promise.race([answer, wait(timeoutMs, null, { ref: false })]);
+    } finally {
+        // @ts-expect-error the CLI installs its own handler, see dbConnect
+        states.onChange = null;
+        await states.unsubscribeMessage(from).catch(e => console.error(`Cannot unsubscribe: ${e.message}`));
+    }
+}
 
 /**
  *
