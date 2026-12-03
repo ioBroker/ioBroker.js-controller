@@ -4675,6 +4675,130 @@ export async function isForeignProcess(pid: number): Promise<boolean> {
     }
 }
 
+/**
+ * Get the working directory of a process
+ *
+ * @param pid process id
+ * @returns the directory, undefined if it cannot be read, e.g. for a process of another user
+ */
+async function getProcessCwd(pid: number): Promise<string | undefined> {
+    try {
+        if (os.platform() === 'linux') {
+            return await fs.readlink(`/proc/${pid}/cwd`);
+        }
+        // macOS and the BSDs have no /proc: lsof prints the directory in the line starting with "n"
+        const { stdout } = await execFileAsync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], {
+            timeout: 10_000,
+        });
+        const line = (stdout || '').split('\n').find(line => line.startsWith('n'));
+        return line?.slice(1);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Find the running main controllers of an installation by their processes.
+ *
+ * The pids file does not always tell: `npm install` of a new version replaces the directory of the controller, and
+ * with it the pids file, while the controller keeps running. Then `start` would start a second controller next to it,
+ * and both write the alive of the same host and start the same instances.
+ *
+ * A process counts if its command line identifies it as a controller and it belongs to the installation: on Windows
+ * its command line names the installation, elsewhere the title of the controller replaces its command line, so its
+ * working directory has to lie in the installation. A controller of another installation on the same machine does
+ * not count, nor does a compact group controller, which belongs to its main controller. Neither does a process that
+ * cannot be inspected: this only adds to what the pids file says.
+ *
+ * @param rootDir the root directory of the installation, by default the one of this controller
+ * @returns the process IDs, empty if none was found or the processes cannot be listed
+ */
+export async function findRunningControllerPids(rootDir = getRootDir()): Promise<number[]> {
+    let root = path.resolve(rootDir);
+    if (os.platform() !== 'win32') {
+        // The working directory of a process is the real path, e.g. /private/var/... for /var/... on macOS. Not on
+        // Windows, where the command line names the installation as it was started, maybe as 8.3 short name.
+        root = await fs.realpath(root).catch(() => root);
+    }
+    const pids: number[] = [];
+
+    /**
+     * Check if a directory is the root directory or lies in it
+     *
+     * @param dir the directory to check
+     */
+    const isInRoot = (dir: string): boolean => {
+        const relative = path.relative(root, path.resolve(dir));
+        return !relative.startsWith('..') && !path.isAbsolute(relative);
+    };
+
+    /**
+     * Check if a command line belongs to a main controller
+     *
+     * @param pid process id
+     * @param commandLine the command line of the process
+     */
+    const isMainController = (pid: number, commandLine: string): boolean =>
+        pid !== process.pid &&
+        isControllerCommandLine(commandLine) &&
+        !commandLine.toLowerCase().includes('.compactgroup');
+
+    try {
+        if (os.platform() === 'win32') {
+            const { stdout } = await execFileAsync(
+                'powershell.exe',
+                [
+                    '-NoProfile',
+                    '-NonInteractive',
+                    '-Command',
+                    `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter "Name like 'node%'" | Select-Object ProcessId, CommandLine)`,
+                ],
+                // the cold start of PowerShell and a slow WMI, see isForeignProcess
+                { timeout: 30_000 },
+            );
+            const processes = JSON.parse((stdout || '').trim() || '[]') as {
+                ProcessId?: number;
+                CommandLine?: string | null;
+            }[];
+            // the command line may name the installation with forward slashes or another case
+            const rootInCommandLine = `${root.toLowerCase()}\\`;
+            for (const { ProcessId: pid, CommandLine: commandLine } of processes) {
+                if (
+                    pid &&
+                    commandLine &&
+                    isMainController(pid, commandLine) &&
+                    commandLine.toLowerCase().replace(/\//g, '\\').includes(rootInCommandLine)
+                ) {
+                    pids.push(pid);
+                }
+            }
+            return pids;
+        }
+
+        const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,args='], { timeout: 10_000 });
+        for (const line of (stdout || '').split('\n')) {
+            const match = line.match(/^\s*(\d+)\s+(.+)$/);
+            if (!match) {
+                continue;
+            }
+            const pid = Number(match[1]);
+            if (!isMainController(pid, match[2])) {
+                continue;
+            }
+            // A controller started by the CLI runs in the directory of the controller. After `npm install` replaced
+            // it, Linux names it ".../iobroker.js-controller (deleted)", which still lies in the installation.
+            const cwd = await getProcessCwd(pid);
+            if (cwd && isInRoot(cwd)) {
+                pids.push(pid);
+            }
+        }
+    } catch (e) {
+        console.warn(`Cannot look for running controllers: ${e.message}`);
+    }
+
+    return pids;
+}
+
 /** A resource type ends up as the last segment of `system.host.<name>.usedResources.<type>`, so it has to be a plain identifier */
 const RESOURCE_TYPE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
