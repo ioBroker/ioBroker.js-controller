@@ -278,6 +278,16 @@ export class BackupRestore {
     }
 
     /**
+     * Serialize a value as a line of a JSONL file. `JSON.stringify` keeps U+2028 and U+2029, but `readLines` splits
+     * lines at them, so they are escaped (still valid JSON, `JSON.parse` turns them back into the characters)
+     *
+     * @param value - the value to serialize
+     */
+    private _toJsonlLine(value: unknown): string {
+        return `${JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}\n`;
+    }
+
+    /**
      * Pack and compress the backup
      *
      * @param name - backup name
@@ -458,7 +468,7 @@ export class BackupRestore {
                     hostname,
                     thisHostNameStartsWith,
                 });
-                await objectsFd.write(`${JSON.stringify(preprocessedValue)}\n`);
+                await objectsFd.write(this._toJsonlLine(preprocessedValue));
             }
 
             console.log(`host.${hostname} ${res.rows.length || 'no'} objects saved`);
@@ -495,25 +505,35 @@ export class BackupRestore {
                         }
                     }
 
-                    await statesFd.write(`${JSON.stringify({ id: keys[i], state: obj })}\n`);
+                    await statesFd.write(this._toJsonlLine({ id: keys[i], state: obj }));
                 }
 
-                await statesFd.close();
                 console.log(`host.${hostname} ${keys.length} states saved`);
             }
         } catch (e) {
             console.error(`host.${hostname} Cannot get states: ${e.message}`);
+        } finally {
+            await statesFd.close();
         }
 
         console.log(`host.${hostname} Validating backup ...`);
+        let isValid = false;
         try {
             await this._validateTempDirectory(noConfig);
+            isValid = true;
             console.log(`host.${hostname} The backup is valid!`);
 
             return encryption ? await this._packEncryptedBackup(name, encryption) : await this._packBackup(name);
         } catch (e) {
             console.error(`host.${hostname} Backup not created: ${e.message}`);
-            this.removeTempBackupDir();
+            if (isValid) {
+                this.removeTempBackupDir();
+            } else {
+                // keep the files, so the user can find what is wrong with them (they are cleared on the next backup)
+                console.error(
+                    `host.${hostname} The temporary backup files were kept for analysis in "${backupBasePath}"`,
+                );
+            }
 
             if (e instanceof IoBrokerError) {
                 throw e;
@@ -1177,31 +1197,44 @@ export class BackupRestore {
     private async _validateDatabaseFiles(): Promise<void> {
         const backupBaseDir = path.join(this.tmpDir, 'backup');
 
-        const objectsFd = await open(path.join(backupBaseDir, 'objects.jsonl'));
-        const rlObjects = objectsFd.readLines();
+        await this._validateJsonlFile(path.join(backupBaseDir, 'objects.jsonl'), 'object');
+        await this._validateJsonlFile(path.join(backupBaseDir, 'states.jsonl'), 'state');
+    }
 
-        for await (const line of rlObjects) {
-            try {
-                JSON.parse(line);
-            } catch (e) {
-                throw new Error(`The "objects.jsonl" file is corrupted: ${e.message}`);
+    /**
+     * Validate that every line of a JSONL file is parseable, the error names the line and the ID of the object or state
+     *
+     * @param filePath - full path of the file
+     * @param type - if the file contains objects (with `_id`) or states (with `id`)
+     */
+    private async _validateJsonlFile(filePath: string, type: 'object' | 'state'): Promise<void> {
+        const idKey = type === 'object' ? '_id' : 'id';
+        const idRegex = type === 'object' ? /"_id":"((?:[^"\\]|\\.)*)"/ : /"id":"((?:[^"\\]|\\.)*)"/;
+
+        const fd = await open(filePath);
+
+        try {
+            let lineNo = 0;
+            let lastId: string | undefined;
+
+            for await (const line of fd.readLines()) {
+                lineNo++;
+                try {
+                    lastId = JSON.parse(line)?.[idKey];
+                } catch (e) {
+                    const id = line.match(idRegex)?.[1];
+                    let info = '';
+                    if (id) {
+                        info = ` (${type} "${id}")`;
+                    } else if (lastId) {
+                        info = ` (after ${type} "${lastId}")`;
+                    }
+                    throw new Error(`The "${filePath}" file is corrupted at line ${lineNo}${info}: ${e.message}`);
+                }
             }
+        } finally {
+            await fd.close();
         }
-
-        await objectsFd.close();
-
-        const statesFd = await open(path.join(backupBaseDir, 'states.jsonl'));
-        const rlStates = statesFd.readLines();
-
-        for await (const line of rlStates) {
-            try {
-                JSON.parse(line);
-            } catch (e) {
-                throw new Error(`The "states.jsonl" file is corrupted: ${e.message}`);
-            }
-        }
-
-        await statesFd.close();
     }
 
     /**

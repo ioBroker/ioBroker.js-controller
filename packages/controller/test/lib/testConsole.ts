@@ -1,4 +1,7 @@
 import path from 'node:path';
+import os from 'node:os';
+import { open } from 'node:fs/promises';
+import * as tar from 'tar';
 import { exec as execAsync, execFile as execFileAsync } from 'promisify-child-process';
 import { decryptArray } from '@iobroker/js-controller-common-db/tools';
 import { BackupRestore, Install } from '@iobroker/js-controller-cli';
@@ -587,6 +590,74 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         const res = await execAsync(`"${process.execPath}" "${iobExecutable}" validate 0`);
         assert.ok(!res.stderr);
         assert.ok(res.stdout?.includes('Backup OK'));
+    }).timeout(20_000);
+
+    // JSON.stringify keeps U+2028/U+2029, but readLines splits lines at them (#3484)
+    it(`${testName}backup with U+2028 and U+2029 in values`, async () => {
+        const stateId = 'system.adapter.lineseparator.0.testing';
+        const objId = 'system.adapter.lineseparator.0';
+        const stateVal = `{"bla":"tes ting"}`;
+        const nativeVal = 'na ti ve';
+
+        await context.objects.setObject(objId, {
+            common: {
+                name: 'lineseparator',
+                version: '1.0.0',
+                host: 'system.host.test',
+                enabled: false,
+                mode: 'daemon',
+                platform: 'Javascript/Node.js',
+                materialize: false,
+                installedVersion: '1.0.0',
+            },
+            native: { text: nativeVal },
+            type: 'instance',
+            instanceObjects: [],
+            objects: [],
+        });
+        await context.states.setState(stateId, { val: stateVal, ack: true });
+
+        const extractDir = await fs.mkdtemp(path.join(os.tmpdir(), 'iob-backup-'));
+        try {
+            const name = `lineseparator${Math.round(Math.random() * 10_000)}`;
+            const res = await execAsync(`"${process.execPath}" "${iobExecutable}" backup ${name}`);
+            assert.ok(!res.stderr);
+            assert.ok(res.stdout?.includes('The backup is valid!'));
+
+            const file = `${BackupRestore.getBackupDir() + name}_backupiobroker.tar.gz`;
+            assert.strictEqual(fs.existsSync(file), true);
+
+            // read the files the same way as the restore does
+            await tar.extract({ file, cwd: extractDir });
+
+            let obj: ioBroker.Object | undefined;
+            const objectsFd = await open(path.join(extractDir, 'backup', 'objects.jsonl'));
+            for await (const line of objectsFd.readLines()) {
+                const parsed = JSON.parse(line);
+                if (parsed._id === objId) {
+                    obj = parsed;
+                }
+            }
+            await objectsFd.close();
+            assert.strictEqual(obj?.native.text, nativeVal);
+
+            let state: ioBroker.State | undefined;
+            const statesFd = await open(path.join(extractDir, 'backup', 'states.jsonl'));
+            for await (const line of statesFd.readLines()) {
+                const parsed = JSON.parse(line);
+                if (parsed.id === stateId) {
+                    state = parsed.state;
+                }
+            }
+            await statesFd.close();
+            assert.strictEqual(state?.val, stateVal);
+
+            fs.unlinkSync(file);
+        } finally {
+            await fs.remove(extractDir);
+            await context.objects.delObjectAsync(objId);
+            await context.states.delState(stateId);
+        }
     }).timeout(20_000);
 
     // uuid
