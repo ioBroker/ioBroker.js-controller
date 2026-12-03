@@ -8,4 +8,4 @@
 
 > **Meta** = `` `${string}.${number}` `` \| \`$\{string\}.$\{"meta" \| "admin"\}\` \| `` `${string}.meta.${string}` `` \| `` `${string}.${number}.meta.${string}` ``
 
-Defined in: [types-dev/objects.d.ts:62](https://github.com/ioBroker/ioBroker.js-controller/blob/45d8b35a61ad57a9b9b3a053e54647eeb3fadbd8/packages/types-dev/objects.d.ts#L62)
+Defined in: [types-dev/objects.d.ts:62](https://github.com/ioBroker/ioBroker.js-controller/blob/a3f6cec7d4354ce3ceaa301751a9641ba9c3b33a/packages/types-dev/objects.d.ts#L62)
