@@ -420,12 +420,14 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
      * @param _type The change type (e.g. objects or states)
      * @param _id The ID of the changed object or state
      * @param _obj The new value of the object or state
+     * @param _serialize returns `obj` as JSON, serialized once for all clients of this publish
      */
     publishToClients(
         _client: SubscriptionClient,
         _type: string,
         _id: string,
         _obj: TObject | string | null | FileSize | MetaObject,
+        _serialize: () => string,
     ): number {
         throw new Error('no communication handling implemented');
     }
@@ -647,9 +649,14 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
         const clients = this.getClients();
         let publishCount = 0;
 
+        // Serialized once for all clients, and only if one of them subscribed to it: an object like
+        // `system.repositories` is tens of MB as JSON, so each client serializing it again cost that much more
+        let serialized: string | undefined;
+        const serialize = (): string => (serialized ??= JSON.stringify(obj));
+
         if (clients && typeof clients === 'object') {
             for (const i of Object.keys(clients)) {
-                publishCount += this.publishToClients(clients[i], type, id, obj);
+                publishCount += this.publishToClients(clients[i], type, id, obj, serialize);
             }
         }
 
