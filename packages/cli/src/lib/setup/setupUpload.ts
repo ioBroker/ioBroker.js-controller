@@ -243,6 +243,7 @@ export class Upload {
      */
     async uploadAdapterFullAsync(adapters: string[]): Promise<void> {
         if (adapters?.length) {
+            // IDs of the hosts, e.g. system.host.raspi
             const liveHosts = await this.getHosts(true);
             for (const adapter of adapters) {
                 // Find the host which has this adapter
@@ -252,17 +253,20 @@ export class Upload {
 
                 // try to find enabled instance on live host
                 instance =
-                    instance || instances.find(obj => obj?.common?.enabled && liveHosts.includes(obj.common.host));
+                    instance ||
+                    instances.find(obj => obj?.common?.enabled && liveHosts.includes(`system.host.${obj.common.host}`));
 
                 // try to find any instance
-                instance = instance || instances.find(obj => obj?.common && liveHosts.includes(obj.common.host));
+                instance =
+                    instance ||
+                    instances.find(obj => obj?.common && liveHosts.includes(`system.host.${obj.common.host}`));
 
                 if (instance && !tools.isInstanceAssignedToHost(instance, hostname)) {
                     console.log(`Send upload command to host "${instance.common.host}"... `);
                     // send upload message to the host
                     const response = await sendToHostFromCli(
                         this.states,
-                        instance.common.host,
+                        `system.host.${instance.common.host}`,
                         'upload',
                         adapter,
                         UPLOAD_ANSWER_TIMEOUT_MS,
