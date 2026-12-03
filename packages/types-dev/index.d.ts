@@ -88,7 +88,8 @@ declare global {
             | 'CONTROLLER_CHECK_DOCKER'
             | 'CONTROLLER_ADAPTER_FILES'
             | 'CONTROLLER_READ_DISK_DIR'
-            | 'CONTROLLER_DISK_FILES';
+            | 'CONTROLLER_DISK_FILES'
+            | 'CONTROLLER_REPOSITORY_FILES';
 
         // #region Used resources
         // ---------------------------------------------------------------------------------------------------

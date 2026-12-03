@@ -1418,42 +1418,9 @@ export async function getRepositoryFile(): Promise<ioBroker.RepositoryJson> {
     throw error;
 }
 
-/**
- * Release downloaded catalogues that are neither active nor requested by this refresh.
- * Repository definitions remain available for later reactivation.
- *
- * @param repositories Repository configuration object
- * @param active Active repository names, or undefined when the configuration is unavailable
- * @param requested Additional repositories requested explicitly
- * @returns Whether any cached data was removed
- */
-export function clearInactiveRepositoryCaches(
-    repositories: ioBroker.RepositoryObject,
-    active: string | string[] | undefined,
-    requested: string[] = [],
-): boolean {
-    if (active === undefined) {
-        return false;
-    }
-
-    const retained = new Set([...(Array.isArray(active) ? active : [active]), ...requested]);
-    let changed = false;
-    for (const [name, repository] of Object.entries(repositories.native.repositories)) {
-        if (!retained.has(name) && typeof repository !== 'string') {
-            if (repository.json || repository.hash || repository.time) {
-                repository.json = null;
-                repository.hash = '';
-                delete repository.time;
-                changed = true;
-            }
-        }
-    }
-    return changed;
-}
-
 /** Result of getRepositoryFileAsync */
 export interface RepositoryFile {
-    /** The repository JSON content */
+    /** The repository JSON content, `null` if it was not downloaded because the hash is the given one */
     json: ioBroker.RepositoryJson | null;
     /** Whether the repository has changed compared to the provided hash */
     changed: boolean;
@@ -1462,19 +1429,16 @@ export interface RepositoryFile {
 }
 
 /**
- * Read on repository
+ * Read a repository
+ *
+ * A repository on a server announces the hash of its content in a small file next to it. If that is the
+ * given hash, the content is the one the caller has and is not downloaded again: `json` is `null` then.
  *
  * @param url URL starting with http:// or https:// or local file link
- * @param hash actual hash
- * @param force Force repository update despite on hash
- * @param _actualRepo Actual repository JSON content
+ * @param hash the hash of the content the caller has, if it has the content
+ * @param force download the content even if the hash did not change, e.g. because the caller lost the content
  */
-export async function getRepositoryFileAsync(
-    url: string,
-    hash?: string,
-    force?: boolean,
-    _actualRepo?: ioBroker.RepositoryJson | null,
-): Promise<RepositoryFile> {
+export async function getRepositoryFileAsync(url: string, hash?: string, force?: boolean): Promise<RepositoryFile> {
     let hashResponse: AxiosResponse<{ hash: string }> | undefined;
     let data: ioBroker.RepositoryJson | null = null;
 
@@ -1488,23 +1452,22 @@ export async function getRepositoryFileAsync(
             // ignore missing hash file
         }
 
-        // If we have the actual repo and the hash matches, return it
-        if (_actualRepo && !force && hash && hashResponse?.data?.hash === hash) {
-            data = _actualRepo;
-        } else {
-            const agent = `${appName}, RND: ${randomID}, Node:${process.version}, V:${
-                require('@iobroker/js-controller-common/package.json').version
-            }`;
-            try {
-                const response = await axios<ioBroker.RepositoryJson>({
-                    url,
-                    timeout: 10_000,
-                    headers: { 'User-Agent': agent },
-                });
-                data = response.data;
-            } catch (e) {
-                throw new Error(`Cannot download repository file from "${url}": ${e.message}`);
-            }
+        // The caller has this content already
+        if (!force && hash && hashResponse?.data?.hash === hash) {
+            return { json: null, changed: false, hash };
+        }
+        const agent = `${appName}, RND: ${randomID}, Node:${process.version}, V:${
+            require('@iobroker/js-controller-common/package.json').version
+        }`;
+        try {
+            const response = await axios<ioBroker.RepositoryJson>({
+                url,
+                timeout: 10_000,
+                headers: { 'User-Agent': agent },
+            });
+            data = response.data;
+        } catch (e) {
+            throw new Error(`Cannot download repository file from "${url}": ${e.message}`);
         }
     } else {
         if (fs.existsSync(url)) {
@@ -2200,15 +2163,24 @@ export async function getHostInfo(objects: ObjectsRedisClient): Promise<HostInfo
     const systemConfig: ioBroker.SystemConfigObject = await objects.getObjectAsync('system.config');
     const systemRepos: ioBroker.RepositoryObject = await objects.getObjectAsync('system.repositories');
 
-    // Check if repositories exist
-    const allRepos: ioBroker.RepositoryJson = {} as ioBroker.RepositoryJson;
+    // The number of adapters of the largest active repository: the entry counts them, so the content is not read
+    // for it. With several active repositories an adapter can be in more than one, and the content would tell
+    // how many there are together - for a number that only informs
+    let adapterCount = 0;
     if (systemRepos?.native?.repositories && systemConfig) {
         const repos: string[] = Array.isArray(systemConfig.common.activeRepo)
             ? systemConfig.common.activeRepo
             : [systemConfig.common.activeRepo];
-        repos
-            .filter(repo => systemRepos.native.repositories[repo]?.json)
-            .forEach(repo => Object.assign(allRepos, systemRepos.native.repositories[repo].json));
+        for (const repo of repos) {
+            const entry = systemRepos.native.repositories[repo];
+            if (!entry || typeof entry === 'string') {
+                continue;
+            }
+            // an object of js-controller 7 that was not migrated yet has the content itself
+            const count =
+                entry.adapterCount ?? Object.keys(entry.json || {}).filter(name => name !== '_repoInfo').length;
+            adapterCount = Math.max(adapterCount, count);
+        }
     }
 
     if (!npmVersion) {
@@ -2235,7 +2207,7 @@ export async function getHostInfo(objects: ObjectsRedisClient): Promise<HostInfo
         time: dateObj.getTime(),
         timeOffset: dateObj.getTimezoneOffset(),
         NPM: npmVersion,
-        'adapters count': Object.keys(allRepos).filter(id => id !== '_repoInfo').length,
+        'adapters count': adapterCount,
     };
 
     if (data.Platform === 'win32') {

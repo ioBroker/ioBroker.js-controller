@@ -6,6 +6,12 @@ import url from 'node:url';
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url));
 import type { Client as ObjectsInRedisClient } from '@iobroker/db-objects-redis';
 import { isInstalledFromNpm } from '@iobroker/js-controller-common';
+import {
+    readRepositoryContent,
+    removeInactiveRepositoryContents,
+    removeRepositoryContent,
+    writeRepositoryContent,
+} from '@iobroker/js-controller-common-db/repositories';
 
 let objects: ObjectsInRedisClient;
 
@@ -95,6 +101,38 @@ describe('test internal helpers', () => {
 
         isBlocked = await blocklistManager.isAdapterVersionBlocked({ version: '3.14.0', adapterName: 'alexa2' });
         assert.strictEqual(isBlocked, true);
+    });
+
+    it('keeps the content of a repository as a binary file in the objects database', async () => {
+        // not Latin-1, so a file taken for text would not survive
+        const content = {
+            _repoInfo: { name: { en: 'Test' }, repoTime: '2026-12-02T00:00:00.000Z' },
+            alexa2: { version: '3.26.5', desc: { ru: 'Управление Alexa', 'zh-cn': 'Alexa2（Amazon回声）' } },
+        } as unknown as ioBroker.RepositoryJson;
+        const entry: ioBroker.RepositoryInformation = { link: 'https://example.invalid/sources.json', json: null };
+
+        await writeRepositoryContent(objects, 'test-ä', entry, content);
+
+        assert.strictEqual(entry.file, 'test-%C3%A4.json.gz');
+        const meta = await objects.getObject('system.repositories.files');
+        assert.strictEqual(meta?.type, 'meta');
+        assert.deepStrictEqual(await readRepositoryContent(objects, entry), content);
+        // the second read is answered from the cache of the objects server
+        assert.deepStrictEqual(await readRepositoryContent(objects, entry), content);
+
+        // a file that no entry names any more is deleted
+        const orphan: ioBroker.RepositoryInformation = { link: 'https://example.invalid/orphan.json', json: null };
+        await writeRepositoryContent(objects, 'orphan', orphan, content);
+        await removeInactiveRepositoryContents(
+            objects,
+            { native: { repositories: { 'test-ä': entry } } } as unknown as ioBroker.RepositoryObject,
+            ['test-ä'],
+        );
+        assert.strictEqual(await readRepositoryContent(objects, orphan), null);
+
+        const { file } = entry;
+        await removeRepositoryContent(objects, entry);
+        assert.strictEqual(await readRepositoryContent(objects, { link: entry.link, json: null, file }), null);
     });
 
     it('isInstalledFromNpm', () => {

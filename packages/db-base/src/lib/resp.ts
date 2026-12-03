@@ -133,8 +133,16 @@ export class Resp extends EventEmitter {
         if (!arguments.length) {
             throw new Error('no value to encode');
         }
-        str = String(str);
-        return Buffer.from(`$${Buffer.byteLength(str as string, 'utf8')}${CRLF}${str as string}${CRLF}`);
+        const value = String(str);
+        const length = Buffer.byteLength(value, 'utf8');
+        // Written into one buffer: a template string with the value would first be flattened into a copy of it,
+        // as large as the value (two bytes per character if it has any character beyond Latin-1)
+        const prefix = `$${length}${CRLF}`;
+        const buffer = Buffer.allocUnsafe(prefix.length + length + 2);
+        buffer.write(prefix, 0, 'latin1');
+        buffer.write(value, prefix.length, 'utf8');
+        buffer.write(CRLF, prefix.length + length, 'latin1');
+        return buffer;
     }
 
     /**

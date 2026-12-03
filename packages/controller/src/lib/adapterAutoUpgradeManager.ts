@@ -2,6 +2,8 @@ import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { logger } from '@iobroker/js-controller-common';
 import { Upgrade } from '@iobroker/js-controller-cli';
+import { SYSTEM_REPOSITORIES_ID } from '@iobroker/js-controller-common-db/constants';
+import { readRepositoryContent } from '@iobroker/js-controller-common-db/repositories';
 import semver from 'semver';
 
 interface AdapterAutoUpgradeOptions {
@@ -197,15 +199,14 @@ export class AdapterAutoUpgradeManager {
      * @param name Name of the repository
      */
     private async getRepository(name: string): Promise<Record<string, ioBroker.RepositoryJsonAdapterContent>> {
-        const obj = await this.objects.getObjectAsync('system.repositories');
+        const obj = await this.objects.getObjectAsync(SYSTEM_REPOSITORIES_ID);
 
         const jsonContent:
             | (Omit<ioBroker.RepositoryJson, '_repoInfo'> & {
                   /** Additional internal repository metadata */
                   _repoInfo?: ioBroker.RepoInfo;
               })
-            | null
-            | undefined = obj?.native?.repositories?.[name]?.json;
+            | null = await readRepositoryContent(this.objects, obj?.native?.repositories?.[name]);
 
         if (!jsonContent) {
             throw new Error(`Could not get repository information for "${name}"`);

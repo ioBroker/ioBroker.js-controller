@@ -35,7 +35,12 @@ import {
     controllerSetup,
 } from '@iobroker/js-controller-common';
 import { FORBIDDEN_CHARS, getHostObject } from '@iobroker/js-controller-common-db/tools';
-import { SYSTEM_ADAPTER_PREFIX, SYSTEM_HOST_PREFIX } from '@iobroker/js-controller-common-db/constants';
+import {
+    SYSTEM_ADAPTER_PREFIX,
+    SYSTEM_HOST_PREFIX,
+    SYSTEM_REPOSITORIES_ID,
+} from '@iobroker/js-controller-common-db/constants';
+import { migrateRepositoryContents } from '@iobroker/js-controller-common-db/repositories';
 
 import { resetDbConnect, dbConnectAsync } from '@/lib/setup/dbConnection.js';
 import { BETA_REPO_URL, STABLE_REPO_URL } from '@/lib/setup/utils.js';
@@ -232,6 +237,12 @@ export class Setup {
         }
 
         await this._cleanupInstallation();
+
+        try {
+            await this._migrateRepositoryContents();
+        } catch (e) {
+            console.error(`Cannot move the content of the repositories into files: ${e.message}`);
+        }
 
         // special methods which are only there on objects server
         // TODO this check will lead to objects being never in the following code
@@ -1257,6 +1268,25 @@ Please DO NOT copy files manually into ioBroker storage directories!`,
         } catch (e) {
             console.error(`Could not fix "${filePath}": ${e.message}`);
         }
+    }
+
+    /**
+     * Move the content of the repositories, which js-controller 7 kept in `system.repositories` itself, into the files
+     * of js-controller 8. Needs no download: the object is only made small, as early as possible
+     */
+    private async _migrateRepositoryContents(): Promise<void> {
+        const objects = this.objects;
+        if (!objects) {
+            throw new Error('Objects not set up, call setup first');
+        }
+        const systemRepos = await objects.getObject(SYSTEM_REPOSITORIES_ID);
+        if (!systemRepos?.native?.repositories || !(await migrateRepositoryContents(objects, systemRepos))) {
+            return;
+        }
+        console.log('Moved the content of the repositories into files');
+        tools.setCliObjectAuthor(systemRepos);
+        systemRepos.ts = Date.now();
+        await objects.setObject(SYSTEM_REPOSITORIES_ID, systemRepos);
     }
 
     /**

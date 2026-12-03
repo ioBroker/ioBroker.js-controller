@@ -66,6 +66,11 @@
             "import": "./build/esm/lib/common/constants.js",
             "require": "./build/cjs/lib/common/constants.js",
             "types": "./build/esm/lib/common/constants.d.ts"
+        },
+        "./repositories": {
+            "import": "./build/esm/lib/common/repositories.js",
+            "require": "./build/cjs/lib/common/repositories.js",
+            "types": "./build/esm/lib/common/repositories.d.ts"
         }
     },
     "files": [

@@ -145,6 +145,7 @@ export class StatesInMemoryServer extends StatesInMemoryFileDB<RedisHandlerInter
      * @param type Type of subscribed key
      * @param id Subscribed ID
      * @param obj Object to publish
+     * @param serialize returns `obj` as JSON, serialized once for all clients of this publish
      * @returns Publish counter 0 or 1 depending on if send out or not
      */
     publishToClients(
@@ -152,6 +153,7 @@ export class StatesInMemoryServer extends StatesInMemoryFileDB<RedisHandlerInter
         type: string,
         id: string,
         obj: ioBroker.State | ioBroker.Session,
+        serialize: () => string,
     ): number {
         // `client` is a RedisHandler with a `_subscribe` registry attached dynamically by the base class
         const subscriptions: SubscriptionRegistry | undefined = client._subscribe;
@@ -169,9 +171,9 @@ export class StatesInMemoryServer extends StatesInMemoryFileDB<RedisHandlerInter
                 const sendId = this.metaNamespace + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, obj]);
             } else {
-                let objString;
+                let objString: string;
                 try {
-                    objString = JSON.stringify(obj);
+                    objString = serialize();
                 } catch (e) {
                     // mainly catch circular structures - thus log object with inspect
                     this.log.error(`${this.namespace} Error on publishing state: ${id}=${inspect(obj)}: ${e.message}`);
