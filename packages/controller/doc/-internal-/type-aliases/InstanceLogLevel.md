@@ -8,7 +8,7 @@
 
 > **InstanceLogLevel** = [`LogLevel`](LogLevel.md) \| `"off"`
 
-Defined in: [types-dev/index.d.ts:474](https://github.com/ioBroker/ioBroker.js-controller/blob/cc4e843e1d938adabba619d29a9868a47558dc8d/packages/types-dev/index.d.ts#L474)
+Defined in: [types-dev/index.d.ts:477](https://github.com/ioBroker/ioBroker.js-controller/blob/45d8b35a61ad57a9b9b3a053e54647eeb3fadbd8/packages/types-dev/index.d.ts#L477)
 
 Log level of an adapter instance
 (`common.loglevel` and the state `system.adapter.<name>.<instance>.logLevel`)
