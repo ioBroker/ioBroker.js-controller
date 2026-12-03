@@ -596,8 +596,8 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
     it(`${testName}backup with U+2028 and U+2029 in values`, async () => {
         const stateId = 'system.adapter.lineseparator.0.testing';
         const objId = 'system.adapter.lineseparator.0';
-        const stateVal = `{"bla":"tes ting"}`;
-        const nativeVal = 'na ti ve';
+        const stateVal = `{"bla":"tes\u2028ting"}`;
+        const nativeVal = 'na\u2028ti\u2029ve';
 
         await context.objects.setObject(objId, {
             common: {

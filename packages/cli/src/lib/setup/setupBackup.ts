@@ -284,7 +284,9 @@ export class BackupRestore {
      * @param value - the value to serialize
      */
     private _toJsonlLine(value: unknown): string {
-        return `${JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}\n`;
+        return `${JSON.stringify(value)
+            .replace(/\u2028/g, '\\u2028')
+            .replace(/\u2029/g, '\\u2029')}\n`;
     }
 
     /**
