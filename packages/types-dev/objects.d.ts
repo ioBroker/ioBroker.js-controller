@@ -1250,11 +1250,30 @@ declare global {
         interface RepositoryInformation {
             /** Url to the repository */
             link: string;
+            /**
+             * The content of the repository up to js-controller 7.
+             *
+             * @deprecated since js-controller 8 the content is a file, see `file`, and this is `null`. Read the file,
+             * or ask the host with `getRepository`. Only an object that was not migrated yet still has it
+             */
             json: RepositoryJson | null;
+            /** Hash of the content as the repository server announced it */
             hash?: string;
+            /** When the content was downloaded the last time, as ISO string */
             time?: string;
             /** If this repository stable */
             stable?: boolean;
+            /**
+             * Name of the file of `system.repositories.files` with the content of the repository, as gzipped JSON
+             * (`RepositoryJson`), e.g. `beta.json.gz`. Missing as long as the repository was not downloaded
+             */
+            file?: string;
+            /** `_repoInfo` of the content, with `repoReadTime` set when the host checked the repository the last time */
+            repoInfo?: RepoInfo;
+            /** Number of adapters in the content */
+            adapterCount?: number;
+            /** `blockedVersions` of the adapters in the content that have any, by adapter name */
+            blockedVersions?: Record<string, string[]>;
         }
 
         interface RepositoryObject extends BaseObject {

@@ -4,6 +4,8 @@ export const SYSTEM_ADAPTER_PREFIX = 'system.adapter.';
 export const SYSTEM_HOST_PREFIX = 'system.host.';
 /** The system repositories id */
 export const SYSTEM_REPOSITORIES_ID = 'system.repositories';
+/** The meta object whose files hold the content of the repositories of {@link SYSTEM_REPOSITORIES_ID} */
+export const SYSTEM_REPOSITORY_FILES_ID = 'system.repositories.files';
 /** The system config id */
 export const SYSTEM_CONFIG_ID = 'system.config';
 /** Unicode symbol to be appended on endkey of getObjectView */

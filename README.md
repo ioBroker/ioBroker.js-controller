@@ -1448,6 +1448,52 @@ This password is for the Sentinels only; the password of the Redis servers thems
 
 **Feature status:** Stable
 
+### Content of the adapter repositories
+
+**Feature status:** New in 8.0.0
+
+`system.repositories` names the configured repositories (`native.repositories`, e.g. `stable` and `beta`) and when they were read. Since js-controller 8 it does not hold their content any more: the catalogue of all adapters of a repository is a gzipped JSON file of the meta object `system.repositories.files`, named in `file` of the entry. `json` of an entry stays `null`, so a reader written for js-controller 7 takes the repository for not read yet and asks the host.
+
+An entry looks like this:
+
+```json
+{
+    "link": "http://download.iobroker.net/sources-dist.json",
+    "json": null,
+    "hash": "5e1d...",
+    "time": "2026-12-02T10:00:00.000Z",
+    "file": "stable.json.gz",
+    "repoInfo": {
+        "stable": true,
+        "name": { "en": "Stable (default)" },
+        "repoTime": "2026-12-02T08:00:00.000Z",
+        "repoReadTime": "2026-12-02T10:00:00.000Z"
+    },
+    "adapterCount": 612,
+    "blockedVersions": { "alexa2": ["~3.14.0", "3.17.0"] }
+}
+```
+
+- `repoInfo` is `_repoInfo` of the content, with `repoReadTime`: when the host checked the repository the last time
+- `adapterCount` and `blockedVersions` let the host check an instance before its start and count the adapters without reading the content
+
+To get the content, an adapter asks the host, which updates the repository if needed and merges the active repositories:
+
+```js
+const repository = await adapter.sendToHostAsync(hostName, 'getRepository', { repo: 'stable', update: false });
+```
+
+`getRepositoryCompact` answers with only the version and the icon of every adapter. An adapter that must not wait for the host can read the file itself; it is a `.json.gz`, so it has to be unzipped:
+
+```js
+const { file } = await adapter.readFileAsync('system.repositories.files', entry.file);
+const repository = JSON.parse(zlib.gunzipSync(file).toString('utf8'));
+```
+
+The js-controller announces it as the feature `CONTROLLER_REPOSITORY_FILES` (`adapter.supportsFeature()`, or the host command `checkFeatureSupported` for another host). A reader for both versions does better to look at the entry itself, as an object of js-controller 7 that was not migrated yet still has `json`: `file` names the file, `json` has the content.
+
+The files are not part of a backup, they are downloaded again when they are missing. `iobroker setup first` moves the content of an object of js-controller 7, e.g. after restoring an old backup, into the files.
+
 ### Certificate Handling
 
 ... CLI
@@ -1468,7 +1514,7 @@ This password is for the Sentinels only; the password of the Redis servers thems
 
 #### getRepository
 
-... TODO
+Answers with the merged content of the active repositories (or of the ones named in `repo`), downloaded if it was not read yet. With `update: true` the host asks the repository servers whether the content changed (at most every 30 seconds) and downloads it only if it did. `getRepositoryCompact` answers with only `version` and `icon` of every adapter. See [Content of the adapter repositories](#content-of-the-adapter-repositories).
 
 #### getInstalled
 

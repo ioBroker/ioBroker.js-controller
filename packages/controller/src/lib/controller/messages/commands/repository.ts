@@ -1,5 +1,11 @@
 import { tools } from '@iobroker/js-controller-common';
 import { SYSTEM_CONFIG_ID, SYSTEM_REPOSITORIES_ID } from '@iobroker/js-controller-common-db/constants';
+import {
+    migrateRepositoryContents,
+    readRepositoryContent,
+    removeInactiveRepositoryContents,
+    writeRepositoryContent,
+} from '@iobroker/js-controller-common-db/repositories';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { ControllerLogger, RepoRequester } from '@/lib/controller/types.js';
 import type { DiagInfoCollector } from '@/lib/controller/host/diagInfoCollector.js';
@@ -84,6 +90,8 @@ const getRepository: HostCommand<RepositoryCommandsDeps> = async (deps, msg) => 
 
     const systemRepos = await objects.getObjectAsync(SYSTEM_REPOSITORIES_ID);
     let changed = false;
+    // only a new content is a reason for the auto upgrade, not the same one downloaded again
+    let contentChanged = false;
 
     // Check if repositories exist
     if (systemRepos?.native?.repositories) {
@@ -98,49 +106,65 @@ const getRepository: HostCommand<RepositoryCommandsDeps> = async (deps, msg) => 
             active = [active];
         }
 
-        // nothing reads the catalogue of a repository that is not active, it only bloats the object (#3427)
-        const released = tools.clearInactiveRepositoryCaches(systemRepos, systemConfig?.common?.activeRepo, active);
+        // nothing reads the catalogue of a repository that is not active (#3427)
+        const released = await removeInactiveRepositoryContents(
+            objects,
+            systemRepos,
+            systemConfig?.common?.activeRepo,
+            active,
+        );
 
-        for (const repoUrl of active) {
-            const repo = systemRepos.native.repositories[repoUrl];
+        // An object of js-controller 7, e.g. from a restored backup, has the content in the object itself
+        const migrated = await migrateRepositoryContents(objects, systemRepos);
+
+        for (const repoName of active) {
+            const repo = systemRepos.native.repositories[repoName];
             if (!repo) {
-                logger.warn(`${hostLogPrefix} Requested repository "${repoUrl}" does not exist in config.`);
+                logger.warn(`${hostLogPrefix} Requested repository "${repoName}" does not exist in config.`);
                 continue;
             }
 
             if (typeof repo === 'string') {
-                systemRepos.native.repositories[repoUrl] = {
+                systemRepos.native.repositories[repoName] = {
                     link: repo,
                     json: null,
                 };
                 changed = true;
             }
 
-            const currentRepo = systemRepos.native.repositories[repoUrl];
+            const currentRepo = systemRepos.native.repositories[repoName];
+            let content: ioBroker.RepositoryJson | null = null;
+            try {
+                content = await readRepositoryContent(objects, currentRepo);
+            } catch (e) {
+                // e.g. a damaged file: it is downloaded again
+                logger.warn(`${hostLogPrefix} Cannot read the content of repository "${repoName}": ${e.message}`);
+            }
 
             // If repo is not yet loaded
-            if (!currentRepo.json || forcedUpdate) {
-                logger.info(`${hostLogPrefix} Updating repository "${repoUrl}" under "${currentRepo.link}"`);
+            if (!content || forcedUpdate) {
+                logger.info(`${hostLogPrefix} Updating repository "${repoName}" under "${currentRepo.link}"`);
                 try {
                     if (
-                        !currentRepo.json ||
+                        !content ||
                         !currentRepo.time ||
                         !currentRepo.hash ||
                         Date.now() - new Date(currentRepo.time).getTime() >= 30_000
                     ) {
-                        const result = await tools.getRepositoryFileAsync(
-                            currentRepo.link,
-                            currentRepo.hash,
-                            forcedUpdate,
-                            currentRepo.json,
-                        );
+                        // Downloaded only if its hash changed, also when the update was forced
+                        const result = await tools.getRepositoryFileAsync(currentRepo.link, currentRepo.hash, !content);
 
-                        // If repo was really changed
-                        if (result?.json && result.changed) {
+                        if (result.json) {
                             changed = true;
-                            currentRepo.json = result.json;
+                            contentChanged ||= result.changed;
+                            content = result.json;
+                            await writeRepositoryContent(objects, repoName, currentRepo, content);
                             currentRepo.hash = result.hash || '';
                             currentRepo.time = new Date().toISOString();
+                        }
+                        if (currentRepo.repoInfo) {
+                            // the repository was checked now, also if it did not change
+                            currentRepo.repoInfo.repoReadTime = new Date().toISOString();
                         }
                     }
 
@@ -151,18 +175,18 @@ const getRepository: HostCommand<RepositoryCommandsDeps> = async (deps, msg) => 
                     }
                 } catch (e) {
                     logger.error(
-                        `${hostLogPrefix} Error by updating repository "${repoUrl}" under "${systemRepos.native.repositories[repoUrl].link}": ${e.message}`,
+                        `${hostLogPrefix} Error by updating repository "${repoName}" under "${currentRepo.link}": ${e.message}`,
                     );
                 }
             }
 
-            if (currentRepo.json) {
-                Object.assign(globalRepo, currentRepo.json);
+            if (content) {
+                Object.assign(globalRepo, content);
             }
         }
 
-        // `released` only writes the smaller object, the auto upgrade below still waits for a changed catalogue
-        if (changed || released || forcedUpdate) {
+        // A forced update writes the object also without a change: it carries `repoReadTime`, and admin waits for it
+        if (changed || released || migrated || forcedUpdate) {
             try {
                 // update timestamp so adapters like admin know when it was written the last time
                 systemRepos.ts = Date.now();
@@ -224,7 +248,7 @@ const getRepository: HostCommand<RepositoryCommandsDeps> = async (deps, msg) => 
     await systemChecks.checkRebootRequired();
     await systemChecks.disableBlocklistedInstances();
 
-    if (changed) {
+    if (contentChanged) {
         await systemChecks.autoUpgradeAdapters();
     }
 };
