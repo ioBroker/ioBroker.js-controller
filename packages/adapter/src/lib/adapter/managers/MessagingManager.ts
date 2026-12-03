@@ -177,6 +177,10 @@ export class MessagingManager extends AdapterContextBase {
             pendingEntry = { resolve, reject, timer, time: Date.now() };
             this.#pending.set(id, pendingEntry);
         });
+        // The caller gets the promise only after `pushMessage` below. If the timeout (or `clearPendingCallbacks`)
+        // rejects it before that, nobody handles the rejection yet and Node terminates the instance with an
+        // unhandled rejection. The caller still receives the rejection through the returned promise
+        replyPromise.catch(() => {});
 
         const now = Date.now();
         for (const [_id, entry] of this.#pending) {

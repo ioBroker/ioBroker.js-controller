@@ -149,6 +149,53 @@ describe('MessagingManager.sendTo', () => {
         }
     });
 
+    it('does not cause an unhandled rejection when the timeout elapses while pushMessage is still running', async () => {
+        // Only the timers of the reply, so that the real setImmediate below lets Node report unhandled rejections
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown): void => {
+            unhandled.push(reason);
+        };
+        // Replace the listeners of mocha for the duration of the test, it would fail the run on its own
+        const mochaListeners = process.listeners('unhandledRejection');
+        process.removeAllListeners('unhandledRejection');
+        process.on('unhandledRejection', onUnhandled);
+        try {
+            let finishPush!: () => void;
+            const pushMessage = sinon.stub().returns(new Promise<void>(resolve => (finishPush = resolve)));
+            const subscribeMessage = sinon.stub().resolves();
+            const fakeCommon = {
+                supportedMessages: { custom: false, object: false, state: false, deviceManager: false },
+            } as any;
+            const mgr = new MessagingManager(
+                makeContext({ states: { pushMessage, subscribeMessage } as any, common: fakeCommon }),
+            );
+
+            const replyPromise = mgr.sendTo({
+                instanceName: 'inst.0',
+                command: 'cmd',
+                message: {},
+                expectReply: true,
+                options: { timeout: 1000 },
+            });
+
+            // The host is busy: the timeout elapses before pushMessage has finished
+            clock.tick(1001);
+            await new Promise(resolve => setImmediate(resolve));
+            finishPush();
+
+            await assert.rejects(replyPromise, /Timeout exceeded/);
+            await new Promise(resolve => setImmediate(resolve));
+            assert.deepEqual(unhandled, []);
+        } finally {
+            process.removeListener('unhandledRejection', onUnhandled);
+            for (const listener of mochaListeners) {
+                process.on('unhandledRejection', listener);
+            }
+            clock.restore();
+        }
+    });
+
     it('passes legacy MessageCallbackInfo through as ack=true callback header', async () => {
         const pushMessage = sinon.stub().resolves();
         const fakeStates = { pushMessage } as any;
