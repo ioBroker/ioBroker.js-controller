@@ -2,6 +2,7 @@ import { EXIT_CODES } from '@iobroker/js-controller-common';
 import type cp from 'node:child_process';
 import { cleanErrors, getErrorText } from '@/lib/controller/helpers.js';
 import type { InstanceManager, InstanceManagerOptions } from '@/lib/controller/instances/instanceManager.js';
+import type { Process } from '@/lib/controller/types.js';
 
 /** Everything the exit handler needs to do its work */
 export type InstanceExitHandlerOptions = Pick<
@@ -34,9 +35,46 @@ export interface InstanceLaunchContext {
 /** After this time without a crash, the crash counter of an instance is reset */
 const CRASH_RESET_TIME = 1_000 * 600;
 /** How often an instance may crash in a row before the controller stops restarting it */
-const MAX_CRASHES = 3;
+export const MAX_CRASHES = 3;
 /** How often the rebuild of an adapter is tried before it is given up */
 const MAX_REBUILDS = 4;
+
+/**
+ * Count a crash of an instance; the counter is reset after `CRASH_RESET_TIME` without a crash
+ *
+ * @param options logger and log prefix
+ * @param id The id of the instance, like `system.adapter.hm-rpc.0`
+ * @param proc The process entry of the instance
+ * @returns the number of crashes in a row
+ */
+export function countCrash(
+    options: Pick<InstanceManagerOptions, 'logger' | 'hostLogPrefix'>,
+    id: string,
+    proc: Process,
+): number {
+    const { logger, hostLogPrefix } = options;
+
+    proc.crashCount = proc.crashCount ?? 0;
+    proc.crashCount++;
+    logger.debug(`${hostLogPrefix} Crash count of ${id}: ${proc.crashCount}`);
+
+    if (proc.crashResetTimer) {
+        logger.debug(`${hostLogPrefix} Reset crash timer of ${id}, to be initialized anew`);
+        clearTimeout(proc.crashResetTimer);
+    }
+
+    // after 10 minutes without a crash, we reset the counter
+    logger.debug(`${hostLogPrefix} Initialize crash timer of ${id}`);
+    proc.crashResetTimer = setTimeout(() => {
+        logger.debug(`${hostLogPrefix} Cleared crash counter of ${id}, because 10 minutes no crash`);
+        // check that process id still exists - could be moved to another host
+        if (proc) {
+            proc.crashCount = 0;
+        }
+    }, CRASH_RESET_TIME);
+
+    return proc.crashCount;
+}
 
 /**
  * Run the exit handling of an instance once, whether its process ended or never came up
@@ -291,24 +329,7 @@ export function createInstanceExitHandler(
         ) {
             if (code === EXIT_CODES.UNCAUGHT_EXCEPTION) {
                 // if it's an uncaught exception, detect restart loop
-                proc.crashCount = proc.crashCount ?? 0;
-                proc.crashCount++;
-                logger.debug(`${hostLogPrefix} Crash count of ${id}: ${proc.crashCount}`);
-
-                if (proc.crashResetTimer) {
-                    logger.debug(`${hostLogPrefix} Reset crash timer of ${id}, to be initialized anew`);
-                    clearTimeout(proc.crashResetTimer);
-                }
-
-                // after 10 minutes without a crash, we reset the counter
-                logger.debug(`${hostLogPrefix} Initialize crash timer of ${id}`);
-                proc.crashResetTimer = setTimeout(() => {
-                    logger.debug(`${hostLogPrefix} Cleared crash counter of ${id}, because 10 minutes no crash`);
-                    // check that process id still exists - could be moved to another host
-                    if (proc) {
-                        proc.crashCount = 0;
-                    }
-                }, CRASH_RESET_TIME);
+                countCrash(options, id, proc);
             } else {
                 // reset crash count and timer because non-crash exit
                 logger.debug(`${hostLogPrefix} Reset crash count of ${id}, because non-crash exit`);
@@ -328,14 +349,13 @@ export function createInstanceExitHandler(
             }
 
             if (!proc.crashCount || proc.crashCount < MAX_CRASHES) {
-                proc.restartTimer = setTimeout(
-                    _id => instances.startInstance(_id),
+                instances.scheduleStart(
+                    id,
                     code === EXIT_CODES.START_IMMEDIATELY_AFTER_STOP
                         ? 1_000
                         : proc.config.common.restartSchedule || restartTimerExisting
                           ? 1_000
                           : 30_000,
-                    id,
                 );
                 // 156 is special code that adapter wants itself to be restarted immediately
             } else {

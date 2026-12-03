@@ -29,7 +29,7 @@ function instanceObject(): ioBroker.InstanceObject {
  * @param procs The known processes of this host
  */
 function fakeInstances(procs: Record<string, Partial<Process>> = {}): any {
-    return {
+    const instances = {
         procs,
         compactProcs: {},
         stopTimeouts: {} as Record<string, any>,
@@ -38,7 +38,15 @@ function fakeInstances(procs: Record<string, Partial<Process>> = {}): any {
         cleanAutoSubscribes: sinon.stub().resolves(),
         storePids: sinon.stub(),
         startInstance: sinon.stub().resolves(),
+        // as `InstanceManager.scheduleStart`: the start becomes the `restartTimer` of the instance
+        scheduleStart: sinon.spy((id: string, delay: number) => {
+            const proc = instances.procs[id];
+            if (proc) {
+                proc.restartTimer = setTimeout(() => instances.startInstance(id), delay);
+            }
+        }),
     };
+    return instances;
 }
 
 /**
