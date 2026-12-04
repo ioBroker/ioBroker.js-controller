@@ -661,3 +661,94 @@ describe('InstanceManager.recheckInstances', () => {
         assert.equal(setInstances.called, false);
     });
 });
+
+describe('InstanceManager.scheduleStart', () => {
+    const id = 'system.adapter.hm-rpc.0';
+    let clock: sinon.SinonFakeTimers;
+
+    beforeEach(() => {
+        clock = sinon.useFakeTimers();
+    });
+
+    afterEach(() => {
+        clock.restore();
+    });
+
+    /** A manager with one enabled instance whose start fails */
+    function managerWithFailingStart(): {
+        manager: InstanceManager;
+        start: sinon.SinonStub;
+        addMessage: sinon.SinonStub;
+        error: sinon.SinonStub;
+    } {
+        const addMessage = sinon.stub().resolves();
+        const error = sinon.stub();
+        const { manager } = createManager({
+            notificationHandler: { addMessage } as any,
+            ...testIdentity({ logger: silentLogger({ error }) }),
+        });
+        manager.procs[id] = { config: instanceObject() };
+        const start = sinon
+            .stub(manager, 'startInstance')
+            .rejects(new Error('Could not determine controller directory'));
+
+        return { manager, start, addMessage, error };
+    }
+
+    it('logs a failed start and tries it again in 30 s instead of rejecting', async () => {
+        const { manager, start, error } = managerWithFailingStart();
+
+        manager.scheduleStart(id, 1_000);
+        await clock.tickAsync(1_000);
+
+        assert.equal(start.callCount, 1);
+        assert.match(error.firstCall.args[0], /Cannot start instance system\.adapter\.hm-rpc\.0: Could not determine/);
+        assert.ok(manager.procs[id].restartTimer, 'the retry is the restartTimer of the instance');
+
+        await clock.tickAsync(30_000);
+        assert.equal(start.callCount, 2);
+    });
+
+    it('gives up after MAX_CRASHES failed starts with the restart loop notification', async () => {
+        const { manager, start, addMessage } = managerWithFailingStart();
+
+        manager.scheduleStart(id, 1_000);
+        await clock.tickAsync(1_000 + 30_000 * 5);
+
+        assert.equal(start.callCount, 3);
+        assert.equal(addMessage.callCount, 1);
+        assert.equal(addMessage.firstCall.args[0].category, 'restartLoop');
+        assert.equal(manager.procs[id].crashCount, 0);
+    });
+
+    it('does not start an instance that was disabled meanwhile', async () => {
+        const { manager, start } = managerWithFailingStart();
+
+        manager.scheduleStart(id, 1_000);
+        manager.procs[id].config.common.enabled = false;
+        await clock.tickAsync(1_000);
+
+        assert.equal(start.called, false);
+    });
+
+    it('does not start an instance that was deleted meanwhile', async () => {
+        const { manager, start } = managerWithFailingStart();
+
+        manager.scheduleStart(id, 1_000);
+        delete manager.procs[id];
+        await clock.tickAsync(1_000);
+
+        assert.equal(start.called, false);
+    });
+
+    it('replaces a pending start of the same instance', async () => {
+        const { manager, start } = managerWithFailingStart();
+        start.resolves();
+
+        manager.scheduleStart(id, 1_000);
+        manager.scheduleStart(id, 5_000);
+        await clock.tickAsync(5_000);
+
+        assert.equal(start.callCount, 1);
+    });
+});

@@ -5,6 +5,7 @@ import { getInstancesOrderedByStartPrio, tools } from '@iobroker/js-controller-c
 import { HIGHEST_UNICODE_SYMBOL, SYSTEM_ADAPTER_PREFIX } from '@iobroker/js-controller-common-db/constants';
 import { InstallQueue } from '@/lib/controller/instances/installQueue.js';
 import { InstanceStarter } from '@/lib/controller/instances/instanceStarter.js';
+import { countCrash, MAX_CRASHES } from '@/lib/controller/instances/instanceExitHandler.js';
 import { CompactGroupManager } from '@/lib/controller/instances/compactGroupManager.js';
 import { ScheduleRunner } from '@/lib/controller/instances/scheduleRunner.js';
 import { UsedResourcesManager } from '@/lib/controller/instances/usedResourcesManager.js';
@@ -137,6 +138,61 @@ export class InstanceManager {
      */
     async startInstance(id: ioBroker.ObjectIDs.Instance, wakeUp = false): Promise<void> {
         return this.#starter.startInstance(id, wakeUp);
+    }
+
+    /**
+     * Start an instance after a delay, as its `restartTimer`, so that stopping, disabling or deleting it meanwhile
+     * cancels the start. A start that throws must not reach the exception handler of the controller, which would stop
+     * every instance of this host: it counts as a crash and is tried again until that is a restart loop.
+     *
+     * @param id id of the instance, like 'system.adapter.hm-rpc.0'
+     * @param delay ms until the start
+     */
+    scheduleStart(id: ioBroker.ObjectIDs.Instance, delay: number): void {
+        const proc = this.procs[id];
+        if (!proc) {
+            return;
+        }
+
+        if (proc.restartTimer) {
+            clearTimeout(proc.restartTimer);
+        }
+        proc.restartTimer = setTimeout(() => {
+            // disabled meanwhile, or deleted (then `procs` has another or no entry)
+            if (this.procs[id] !== proc || !proc.config.common.enabled) {
+                return;
+            }
+            this.startInstance(id).catch(e => this.#retryFailedStart(id, proc, e));
+        }, delay);
+    }
+
+    /**
+     * Try a start that failed again in 30 s, unless the instance has failed too often in a row
+     *
+     * @param id id of the instance
+     * @param proc the process entry of the instance
+     * @param error why the start failed
+     */
+    #retryFailedStart(id: ioBroker.ObjectIDs.Instance, proc: Process, error: Error): void {
+        const { logger, hostLogPrefix, notificationHandler } = this.#options;
+
+        logger.error(`${hostLogPrefix} Cannot start instance ${id}: ${error.message}`);
+
+        if (countCrash(this.#options, id, proc) < MAX_CRASHES) {
+            logger.info(`${hostLogPrefix} Try to start ${id} again in 30 seconds`);
+            this.scheduleStart(id, 30_000);
+            return;
+        }
+
+        logger.warn(`${hostLogPrefix} Do not restart adapter ${id} because restart loop detected`);
+        notificationHandler
+            .addMessage({ scope: 'system', category: 'restartLoop', message: 'Restart loop detected', instance: id })
+            .catch(e => logger.error(`${hostLogPrefix} Cannot add notification for ${id}: ${e.message}`));
+        proc.crashCount = 0;
+        if (proc.crashResetTimer) {
+            clearTimeout(proc.crashResetTimer);
+            delete proc.crashResetTimer;
+        }
     }
 
     /**
@@ -362,8 +418,7 @@ export class InstanceManager {
                         if (proc.restartTimer) {
                             clearTimeout(proc.restartTimer);
                         }
-                        // @ts-expect-error tell ts it is an instance id
-                        proc.restartTimer = setTimeout(_id => this.startInstance(_id), interval * seconds, id);
+                        this.scheduleStart(id as ioBroker.ObjectIDs.Instance, interval * seconds);
 
                         seconds += 2; // 4-seconds pause between starts
                     }
@@ -392,8 +447,7 @@ export class InstanceManager {
                         if (proc.restartTimer) {
                             clearTimeout(proc.restartTimer);
                         }
-                        // @ts-expect-error tell ts it is an instance id
-                        proc.restartTimer = setTimeout(_id => this.startInstance(_id), interval * seconds, id);
+                        this.scheduleStart(id as ioBroker.ObjectIDs.Instance, interval * seconds);
 
                         if (!proc.config.common.onlyWWW) {
                             seconds += 2; // 4 seconds pause between starts if not only www files
@@ -1122,7 +1176,7 @@ export class InstanceManager {
                                 clearTimeout(proc.restartTimer);
                             }
                             const restartTimeout = 2_500;
-                            proc.restartTimer = setTimeout(_id => this.startInstance(_id), restartTimeout, id);
+                            this.scheduleStart(id, restartTimeout);
                         }
                     } else {
                         // moved: also remove from an instance list of compactGroup
@@ -1178,7 +1232,7 @@ export class InstanceManager {
                 ) {
                     // We should give a slight delay to allow a potentially former existing process on another host to exit
                     const restartTimeout = (proc.config.common.stopTimeout || 500) + 2_500;
-                    proc.restartTimer = setTimeout(_id => this.startInstance(_id), restartTimeout, id);
+                    this.scheduleStart(id, restartTimeout);
                 }
             }
         } catch (err) {

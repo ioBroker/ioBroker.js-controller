@@ -103,7 +103,7 @@ export class CompactGroupManager {
 
                 compactProcs[compactGroup].process!.on(
                     'exit',
-                    this.#createGroupExitHandler(instance.common.compactGroup!, proc),
+                    this.#createGroupExitHandler(instance.common.compactGroup!),
                 );
             }
         }
@@ -164,9 +164,8 @@ export class CompactGroupManager {
      * Create the handler which is called as soon as a compact group controller has exited
      *
      * @param currentCompactGroup The compact group the exited controller was responsible for
-     * @param proc The process information of the instance which has started this group controller
      */
-    #createGroupExitHandler(currentCompactGroup: number, proc: Process): (code: number, signal: string) => void {
+    #createGroupExitHandler(currentCompactGroup: number): (code: number, signal: string) => void {
         const handleGroupExit = async (code: number, signal: string): Promise<void> => {
             const { logger, hostLogPrefix, instances, state } = this.#options;
             const { procs, compactProcs } = instances;
@@ -233,19 +232,14 @@ export class CompactGroupManager {
                 );
 
                 compactProcs[currentCompactGroup].instances.forEach(id => {
-                    if (proc.restartTimer) {
-                        clearTimeout(proc.restartTimer);
-                    }
-
                     // START_IMMEDIATELY_AFTER_STOP is a special code that adapter wants itself to be restarted immediately
-                    proc.restartTimer = setTimeout(
-                        _id => instances.startInstance(_id),
+                    instances.scheduleStart(
+                        id,
                         code === EXIT_CODES.START_IMMEDIATELY_AFTER_STOP
                             ? 1_000
                             : procs[id].config.common.restartSchedule
                               ? 1_000
                               : 30_000,
-                        id,
                     );
                 });
             } else {
