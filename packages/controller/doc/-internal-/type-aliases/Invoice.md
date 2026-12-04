@@ -8,4 +8,4 @@
 
 > **Invoice** = `"free"` \| `string` & `object`
 
-Defined in: [adapter/src/lib/\_Types.ts:70](https://github.com/ioBroker/ioBroker.js-controller/blob/a3f6cec7d4354ce3ceaa301751a9641ba9c3b33a/packages/adapter/src/lib/_Types.ts#L70)
+Defined in: [adapter/src/lib/\_Types.ts:70](https://github.com/ioBroker/ioBroker.js-controller/blob/286012a3c48ea883975f38c656427b3244541160/packages/adapter/src/lib/_Types.ts#L70)
