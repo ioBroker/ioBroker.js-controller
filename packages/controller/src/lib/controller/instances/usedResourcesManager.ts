@@ -1,6 +1,7 @@
 import { tools } from '@iobroker/js-controller-common';
 import { SYSTEM_ADAPTER_PREFIX } from '@iobroker/js-controller-common-db/constants';
 import {
+    getConfiguredTcpPort,
     getUsedResourcesMode,
     isRegisteredResource,
     isValidUsedResourceType,
@@ -248,32 +249,14 @@ export class UsedResourcesManager {
     }
 
     /**
-     * Determine the TCP port an instance occupies according to its configuration.
+     * Determine the TCP port an instance listens on according to its configuration, see {@link getConfiguredTcpPort}.
      *
      * @param instance the instance object
-     * @returns the resource payload for `native.port` (plus `native.bind` if set), or null if no port is configured
+     * @returns the resource payload for `native.port` (plus `native.bind` if set), or null if the configuration
+     *   does not name a port the instance listens on
      */
     getConfiguredTcpPort(instance: ioBroker.InstanceObject): ioBroker.TcpPortResourceData | null {
-        const port = instance.native?.port;
-        const portNumber =
-            typeof port === 'number'
-                ? port
-                : typeof port === 'string' && port.trim() !== ''
-                  ? Number(port)
-                  : Number.NaN;
-        // port 0 means "pick a free one at runtime", so it does not occupy anything
-        if (!Number.isInteger(portNumber) || portNumber <= 0 || portNumber > 65_535) {
-            return null;
-        }
-
-        const data: ioBroker.TcpPortResourceData = { port: portNumber };
-        // if the instance also binds to a specific interface, record it together with the port
-        const bind = instance.native?.bind;
-        if (typeof bind === 'string' && bind.trim() !== '') {
-            data.bind = bind;
-        }
-
-        return data;
+        return getConfiguredTcpPort(instance);
     }
 
     /**

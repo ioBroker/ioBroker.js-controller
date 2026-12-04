@@ -499,6 +499,44 @@ export function getUsedResourcesMode(instance: Pick<ioBroker.InstanceObject, 'co
     return declare === false ? 'none' : 'controller';
 }
 
+/**
+ * Determine the TCP port an instance listens on according to its configuration, for an instance whose used
+ * resources the controller derives itself (`common.declareUsedResources` not set).
+ *
+ * `native.port` alone does not say that the instance listens on that port: many adapters keep the port of the
+ * device or server they connect to there. Only an instance that also has `native.bind`, the address to listen on,
+ * is taken as a server on `native.port`. An empty `native.bind` (all interfaces) counts, a missing one does not.
+ *
+ * @param instance the instance object
+ * @returns the resource payload for `native.port` (plus `native.bind` if not empty), or null if the configuration
+ *   does not name a port the instance listens on
+ */
+export function getConfiguredTcpPort(
+    instance: Pick<ioBroker.InstanceObject, 'native'>,
+): ioBroker.TcpPortResourceData | null {
+    // without an address to bind to, native.port is not known to be a port this instance listens on
+    const bind = instance.native?.bind;
+    if (typeof bind !== 'string') {
+        return null;
+    }
+
+    const port = instance.native?.port;
+    const portNumber =
+        typeof port === 'number' ? port : typeof port === 'string' && port.trim() !== '' ? Number(port) : Number.NaN;
+    // port 0 means "pick a free one at runtime", so it does not occupy anything
+    if (!Number.isInteger(portNumber) || portNumber <= 0 || portNumber > 65_535) {
+        return null;
+    }
+
+    const data: ioBroker.TcpPortResourceData = { port: portNumber };
+    // record the interface together with the port if the instance binds to a specific one
+    if (bind.trim() !== '') {
+        data.bind = bind;
+    }
+
+    return data;
+}
+
 /** Options for the {@link UsedResourcesRegistry} */
 export interface UsedResourcesRegistryOptions {
     /** Clock used for the `ts` of newly registered resources. Injectable for deterministic tests. Defaults to `Date.now`. */

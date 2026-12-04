@@ -110,7 +110,16 @@ describe('UsedResourcesManager', () => {
     it('does not derive a port which is picked at runtime', async () => {
         const { manager } = createManager();
 
-        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 0 }));
+        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 0, bind: '0.0.0.0' }));
+
+        assert.deepEqual(manager.registry.get('tcpPort'), []);
+    });
+
+    it('does not derive native.port without native.bind', async () => {
+        // e.g. the port of the device the adapter connects to, which this instance does not occupy
+        const { manager } = createManager();
+
+        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 502, host: '192.168.1.10' }));
 
         assert.deepEqual(manager.registry.get('tcpPort'), []);
     });
@@ -118,10 +127,10 @@ describe('UsedResourcesManager', () => {
     it('drops the entries of an instance which moved to another host', async () => {
         const { manager } = createManager();
 
-        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883 }));
+        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883, bind: '0.0.0.0' }));
         assert.equal(manager.registry.get('tcpPort').length, 1);
 
-        await manager.syncInstance(INSTANCE_ID, instanceObject({ host: 'otherhost' }, { port: 1883 }));
+        await manager.syncInstance(INSTANCE_ID, instanceObject({ host: 'otherhost' }, { port: 1883, bind: '0.0.0.0' }));
 
         assert.deepEqual(manager.registry.get('tcpPort'), [], 'nothing else would ever remove them');
     });
@@ -129,7 +138,7 @@ describe('UsedResourcesManager', () => {
     it('drops the entries of a deleted instance', async () => {
         const { manager } = createManager();
 
-        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883 }));
+        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883, bind: '0.0.0.0' }));
         await manager.syncInstance(INSTANCE_ID, null);
 
         assert.deepEqual(manager.registry.get('tcpPort'), []);
@@ -157,8 +166,8 @@ describe('UsedResourcesManager', () => {
     it('holds and releases the derived resources of an instance around its run', async () => {
         const { manager } = createManager();
 
-        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883 }));
-        await manager.markStarting(INSTANCE_ID, instanceObject({}, { port: 1883 }));
+        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883, bind: '0.0.0.0' }));
+        await manager.markStarting(INSTANCE_ID, instanceObject({}, { port: 1883, bind: '0.0.0.0' }));
 
         assert.equal(manager.registry.get('tcpPort')[0].isBlocked, true);
 
@@ -172,8 +181,8 @@ describe('UsedResourcesManager', () => {
     it('accepts the namespace of an instance as well as its id', async () => {
         const { manager } = createManager();
 
-        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883 }));
-        await manager.markStarting(INSTANCE_ID, instanceObject({}, { port: 1883 }));
+        await manager.syncInstance(INSTANCE_ID, instanceObject({}, { port: 1883, bind: '0.0.0.0' }));
+        await manager.markStarting(INSTANCE_ID, instanceObject({}, { port: 1883, bind: '0.0.0.0' }));
         await manager.markStopped('mqtt.0');
 
         assert.equal(manager.registry.get('tcpPort')[0].isBlocked, false);

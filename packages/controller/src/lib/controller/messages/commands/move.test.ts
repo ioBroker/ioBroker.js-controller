@@ -199,7 +199,7 @@ describe('lib/controller/messages/commands/move: moveInstance', () => {
     });
 
     it('refuses a port that an instance of this host holds, and moves with force', async () => {
-        const obj = instanceObject({}, { port: 1883 });
+        const obj = instanceObject({}, { port: 1883, bind: '0.0.0.0' });
         const refused = setup(obj, { states: OLD_HOST_ALIVE });
         refused.usedResources.registry.register('tcpPort', { port: 1883, bind: '0.0.0.0' }, 'mosquitto.0');
 
@@ -213,6 +213,17 @@ describe('lib/controller/messages/commands/move: moveInstance', () => {
         const forcedAnswer = await forced.move({ instance: 'mqtt.0', force: true });
         assert.equal(forcedAnswer.result, 'ok');
         assert.match(forcedAnswer.overridden[0], /"mosquitto\.0" holds tcpPort/);
+    });
+
+    it('does not take native.port without native.bind as a port the instance occupies', async () => {
+        // the port of the device the adapter connects to, which does not collide with a server on this host
+        const { usedResources, move, setObject } = setup(instanceObject({}, { port: 1883, host: '192.168.1.10' }), {
+            states: OLD_HOST_ALIVE,
+        });
+        usedResources.registry.register('tcpPort', { port: 1883, bind: '0.0.0.0' }, 'mosquitto.0');
+
+        assert.deepEqual(await move({ instance: 'mqtt.0' }), { result: 'ok', fromHost: 'old' });
+        sinon.assert.calledOnce(setObject);
     });
 
     it('checks what an adapter-managed instance registered on the host it leaves', async () => {
