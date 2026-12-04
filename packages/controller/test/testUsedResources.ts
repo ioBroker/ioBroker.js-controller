@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+    getConfiguredTcpPort,
     getUsedResourceKey,
     getUsedResourcesMode,
     isRegisteredResource,
@@ -43,6 +44,48 @@ describe('lib/usedResources: getUsedResourcesMode', () => {
 
     it('handles an instance without common', () => {
         assert.strictEqual(getUsedResourcesMode({} as Pick<ioBroker.InstanceObject, 'common'>), 'controller');
+    });
+});
+
+describe('lib/usedResources: getConfiguredTcpPort', () => {
+    const instanceWith = (native: Record<string, unknown>): Pick<ioBroker.InstanceObject, 'native'> => ({ native });
+
+    it('takes native.port as the port of a server when native.bind is set', () => {
+        assert.deepStrictEqual(getConfiguredTcpPort(instanceWith({ port: 8081, bind: '127.0.0.1' })), {
+            port: 8081,
+            bind: '127.0.0.1',
+        });
+        assert.deepStrictEqual(getConfiguredTcpPort(instanceWith({ port: 8081, bind: '0.0.0.0' })), {
+            port: 8081,
+            bind: '0.0.0.0',
+        });
+    });
+
+    it('takes an empty native.bind as all interfaces', () => {
+        assert.deepStrictEqual(getConfiguredTcpPort(instanceWith({ port: 8081, bind: '' })), { port: 8081 });
+        assert.deepStrictEqual(getConfiguredTcpPort(instanceWith({ port: 8081, bind: '  ' })), { port: 8081 });
+    });
+
+    it('does not take native.port without native.bind, because it is often the port of the device', () => {
+        // e.g. the port of the TV, the PLC or the server the adapter connects to
+        assert.strictEqual(getConfiguredTcpPort(instanceWith({ port: 23, host: '192.168.1.10' })), null);
+        assert.strictEqual(getConfiguredTcpPort(instanceWith({ port: 8081 })), null);
+        assert.strictEqual(getConfiguredTcpPort(instanceWith({ port: 8081, bind: null })), null);
+        assert.strictEqual(getConfiguredTcpPort(instanceWith({ port: 8081, bind: 0 })), null);
+    });
+
+    it('accepts the port as a number string', () => {
+        assert.deepStrictEqual(getConfiguredTcpPort(instanceWith({ port: '8082', bind: '' })), { port: 8082 });
+    });
+
+    it('ignores a port that does not occupy anything', () => {
+        for (const port of [0, -1, 65_536, 80.5, '', ' ', 'abc', null, undefined, true]) {
+            assert.strictEqual(getConfiguredTcpPort(instanceWith({ port, bind: '0.0.0.0' })), null, String(port));
+        }
+    });
+
+    it('handles an instance without native', () => {
+        assert.strictEqual(getConfiguredTcpPort({} as Pick<ioBroker.InstanceObject, 'native'>), null);
     });
 });
 

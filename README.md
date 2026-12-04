@@ -999,7 +999,7 @@ The target host refuses the move if
   the installed version, which changes the instance on every host. Run `iobroker upgrade <adapter>@<version>` on the
   target host first. If it is not installed, it is installed in the version of the instance on the start.
 - an instance of the target host holds a [used resource](doc/used-resources.md) the instance uses: its configured
-  `native.port`, or what it registered on the host it leaves. The answer lists them in `conflicts`.
+  `native.port` (if it has `native.bind`), or what it registered on the host it leaves. The answer lists them in `conflicts`.
 
 `--force` moves despite another version or a used resource, logs what it overrode and writes it to the
 [audit log](doc/audit-log.md). Files the instance keeps in `iobroker-data/<adapter>.<instance>` on the disk of the host

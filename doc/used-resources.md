@@ -24,27 +24,30 @@ free one can be picked confidently when creating or reconfiguring an instance.
 `common.declareUsedResources` in the adapter's `io-package.json` decides how an instance's resources end up in
 the registry — or that they do not:
 
-- **Controller-managed (the default)** — `native.port` is the established ioBroker convention for the port an
-  instance listens on, and js-controller uses it: without any adapter change, the configured `native.port`
-  (plus `native.bind`, if set) is listed as a `tcpPort`. Because the source is the **configuration** and not a
-  running process, the port is listed for an instance that was never started or is currently stopped as well,
-  and a changed `native.port` is picked up immediately instead of at the next restart.
+- **Controller-managed (the default)** — `native.port` together with `native.bind` is the established ioBroker
+  convention for the port and the address an instance listens on, and js-controller uses it: without any adapter
+  change, the configured `native.port` of an instance that also has `native.bind` is listed as a `tcpPort`, with
+  `bind` unless it is empty. `native.port` alone is not taken: many adapters keep the port of the device or server
+  they connect to there, and only `native.bind` says that the instance listens itself. Because the source is the
+  **configuration** and not a running process, the port is listed for an instance that was never started or is
+  currently stopped as well, and a changed `native.port` is picked up immediately instead of at the next restart.
 - **Adapter-declared** — the adapter sets `common.declareUsedResources: true` in its `io-package.json` and
   calls `registerUsedResource(...)` / `freeUsedResource(...)` itself. Use this whenever the occupied resources
   are something other than the configured `native.port`: a serial port, several ports, a UDP port, a USB
   device. The controller then derives nothing for that instance — the adapter knows best what it really opens.
 - **Opted out** — the adapter sets `common.declareUsedResources: false`. The controller derives nothing and
   refuses `registerUsedResource(...)`, so the instances of that adapter have no entries at all. Use this when
-  `native.port` is **not** a port the adapter listens on — typically the port of the device or server it
-  connects to — which the controller would otherwise list as occupied. Entries left over from before the flag
+  the adapter has `native.port` and `native.bind`, but `native.port` is **not** a port it listens on — e.g. the
+  port of the device it connects to, while `native.bind` is the local address of the connection — which the
+  controller would otherwise list as occupied. Entries left over from before the flag
   was set (e.g. derived before an adapter update) are removed as soon as the host sees the changed instance
   object, and at the latest on the next controller start.
 
-| `common.declareUsedResources` | Entries come from                                          | Registering, freeing, clearing |
-| ----------------------------- | ---------------------------------------------------------- | ------------------------------ |
-| not set                       | the controller, derived from `native.port` / `native.bind` | refused                        |
-| `true`                        | the adapter                                                | accepted                       |
-| `false`                       | nobody — the instance has no entries                       | refused                        |
+| `common.declareUsedResources` | Entries come from                                                  | Registering, freeing, clearing |
+| ----------------------------- | ------------------------------------------------------------------ | ------------------------------ |
+| not set                       | the controller, derived from `native.port` if `native.bind` exists | refused                        |
+| `true`                        | the adapter                                                        | accepted                       |
+| `false`                       | nobody — the instance has no entries                               | refused                        |
 
 Whether the controller supports the registry at all can be checked with
 `adapter.supportsFeature('CONTROLLER_USED_RESOURCES')`.
