@@ -8,4 +8,4 @@
 
 > **MessageUnsubscribeReason** = `"client"` \| `"disconnect"`
 
-Defined in: [adapter/src/lib/\_Types.ts:66](https://github.com/ioBroker/ioBroker.js-controller/blob/286012a3c48ea883975f38c656427b3244541160/packages/adapter/src/lib/_Types.ts#L66)
+Defined in: [adapter/src/lib/\_Types.ts:66](https://github.com/ioBroker/ioBroker.js-controller/blob/55c148e277bc14e9fa71d8dfddce46c3480f5e4a/packages/adapter/src/lib/_Types.ts#L66)
