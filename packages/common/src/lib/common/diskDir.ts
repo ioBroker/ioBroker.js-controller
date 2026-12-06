@@ -11,10 +11,20 @@
  * link that leads out of it. This keeps the dialog where the adapter wants it; who may list the disk at all is decided
  * by the socket server, which treats the command as protected like `cmdExec`. The checks that keep a path below the
  * root are shared with the host commands for the files of adapters, see `diskPaths.ts`.
+ *
+ * Which of the listed entries may be selected depends on what the adapter does with the path (`access`: read, write
+ * or execute), see `diskAccess.ts`. Every entry and the listed directory itself say whether they may be selected.
  */
 import type { Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+    checkDiskAccess,
+    createDiskAccessContext,
+    toDiskAccess,
+    type DiskAccess,
+    type DiskAccessContext,
+} from './diskAccess.js';
 import { DISK_DIR_MAX_ENTRIES, isHiddenName, isInside, isReadable } from './diskPaths.js';
 
 /** The message of the host command `readDiskDir` */
@@ -35,8 +45,17 @@ export interface ReadDiskDirRequest {
     filter?: string;
     /** List the entries starting with a dot too */
     showHidden?: boolean;
-    /** Namespace of the instance for `%INSTANCE_DATA_DIR%`, e.g. `myAdapter.0` */
+    /**
+     * Namespace of the instance for `%INSTANCE_DATA_DIR%`, e.g. `myAdapter.0`. With `access: 'write'` its data
+     * directories may be selected although they are inside the installation of ioBroker
+     */
     instance?: string;
+    /**
+     * What the selected path is for, which decides what may be selected (`selectable` of the entries):
+     * `read` (default) everything listed, `write` a writable folder or file outside the installation of ioBroker and
+     * the folders of the operating system, `execute` an executable file (only these files are listed)
+     */
+    access?: DiskAccess;
 }
 
 /** One entry of a listed directory */
@@ -51,6 +70,10 @@ export interface DiskDirEntry {
     size?: number;
     /** Time of the last modification in ms */
     mtime?: number;
+    /** Whether it may be selected for the `access` of the request */
+    selectable: boolean;
+    /** Why it may not be selected, e.g. `not writable` */
+    reason?: string;
 }
 
 /** The answer of the host command `readDiskDir` */
@@ -61,6 +84,10 @@ export interface ReadDiskDirAnswer {
     root: string;
     /** The listed directory, `''` for the list of drives on Windows */
     path: string;
+    /** Whether the listed directory itself may be selected for the `access` of the request */
+    selectable?: boolean;
+    /** Why the listed directory may not be selected */
+    reason?: string;
     /** The directory above `path`, `null` if `path` is the root */
     parent: string | null;
     /** The directories from the root to `path`, both included, to show where the list is */
@@ -155,6 +182,8 @@ function createFilter(filter: string | undefined): ((name: string) => boolean) |
  * @param realRoot the real path of the root, `''` for the whole disk
  * @param request what was asked
  * @param matches the matcher of the file patterns
+ * @param access what the selected path is for
+ * @param context the directories the rules of `access` compare with
  */
 async function checkEntry(
     dir: string,
@@ -162,6 +191,8 @@ async function checkEntry(
     realRoot: string,
     request: ReadDiskDirRequest,
     matches: ((name: string) => boolean) | null,
+    access: DiskAccess,
+    context: DiskAccessContext,
 ): Promise<DiskDirEntry | undefined> {
     const fullPath = path.join(dir, dirent.name);
     let stat;
@@ -188,24 +219,38 @@ async function checkEntry(
     if (!(await isReadable(fullPath, isDir))) {
         return;
     }
+    const reason = await checkDiskAccess(fullPath, isDir, access, context);
+    if (reason && access === 'execute' && !isDir) {
+        // only the programs, the other files can never be selected
+        return;
+    }
     return {
         name: dirent.name,
         path: fullPath,
         isDir,
         size: isDir ? undefined : stat.size,
         mtime: Math.round(stat.mtimeMs),
+        selectable: !reason,
+        reason,
     };
 }
 
 /**
  * The drives of this Windows host, as the directories of the whole disk
+ *
+ * @param access what the selected path is for
+ * @param context the directories the rules of `access` compare with
  */
-async function readDrives(): Promise<DiskDirEntry[]> {
+async function readDrives(access: DiskAccess, context: DiskAccessContext): Promise<DiskDirEntry[]> {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
     const drives = await Promise.all(
         letters.map(async (letter): Promise<DiskDirEntry | undefined> => {
             const drive = `${letter}:\\`;
-            return (await isReadable(drive, true)) ? { name: `${letter}:`, path: drive, isDir: true } : undefined;
+            if (!(await isReadable(drive, true))) {
+                return;
+            }
+            const reason = await checkDiskAccess(drive, true, access, context);
+            return { name: `${letter}:`, path: drive, isDir: true, selectable: !reason, reason };
         }),
     );
     return drives.filter(drive => !!drive);
@@ -313,6 +358,13 @@ export async function readDiskDir(
 ): Promise<ReadDiskDirAnswer> {
     const answer: ReadDiskDirAnswer = { root: '', path: '', parent: null, crumbs: [], entries: [], sep: path.sep };
     try {
+        const access = toDiskAccess(request.access);
+        // reading compares with nothing
+        const context: DiskAccessContext =
+            access === 'read'
+                ? { protectedDirs: [], writableDirs: [], noExecuteDirs: [] }
+                : await createDiskAccessContext(placeholders, request.instance);
+
         let root = typeof request.root === 'string' ? request.root.trim() : '';
         if (root) {
             root = resolvePlaceholders(root, request.instance, placeholders);
@@ -345,8 +397,9 @@ export async function readDiskDir(
 
         if (!target) {
             // Windows, the whole disk
-            answer.entries = await readDrives();
+            answer.entries = await readDrives(access, context);
             answer.crumbs = getCrumbs(root, '');
+            answer.selectable = false;
             return answer;
         }
 
@@ -361,11 +414,15 @@ export async function readDiskDir(
 
         if (!dir) {
             if (isWindows) {
-                answer.entries = await readDrives();
+                answer.entries = await readDrives(access, context);
+                answer.selectable = false;
                 return answer;
             }
             throw new Error(`Cannot read "${target}"`);
         }
+
+        answer.reason = await checkDiskAccess(dir, true, access, context);
+        answer.selectable = !answer.reason;
 
         const dirents = await fs.readdir(dir, { withFileTypes: true });
         const matches = createFilter(request.filter);
@@ -375,7 +432,7 @@ export async function readDiskDir(
                 dirents
                     .slice(i, i + PARALLEL_CHECKS)
                     .filter(dirent => request.showHidden || !isHiddenName(dirent.name))
-                    .map(dirent => checkEntry(dir, dirent, realRoot, request, matches)),
+                    .map(dirent => checkEntry(dir, dirent, realRoot, request, matches, access, context)),
             );
             for (const entry of checked) {
                 if (entry) {
