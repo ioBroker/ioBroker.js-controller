@@ -80,6 +80,27 @@ export function isUrlInstallSource(installedFrom: string): boolean {
     );
 }
 
+/**
+ * Whether an adapter was installed from a location that another host can reach as well: a URL, except a `file:` URL,
+ * or the short GitHub URL format. A local archive or path names a file of the host the adapter was installed on.
+ *
+ * @param installedFrom the `common.installedFrom` of the instance
+ */
+export function isRemoteInstallSource(installedFrom: string): boolean {
+    if (/^[a-z][a-z\d+.-]*:\/\//i.test(installedFrom)) {
+        return !/^file:/i.test(installedFrom);
+    }
+
+    return (
+        tools.isShortGithubUrl(installedFrom) &&
+        // a scoped package or a relative path, which the pattern of the short GitHub URL matches as well
+        !/^[@.]/.test(installedFrom) &&
+        !path.posix.isAbsolute(installedFrom) &&
+        !path.win32.isAbsolute(installedFrom) &&
+        !/\.(tgz|gz|zip)$/i.test(installedFrom)
+    );
+}
+
 /** What has to be known to put the code of an adapter on this host without an instance of its own */
 export interface CodeOnlyInstallOptions {
     /** Name of the adapter, e.g. `frigate` */
@@ -98,7 +119,9 @@ export interface CodeOnlyInstallOptions {
  * Get the CLI arguments to put the code of an adapter in the given version on this host
  *
  * The `install` command refuses an adapter which is installed already, so another version comes with `upgrade`.
- * An adapter from a URL or a local path is fetched from there again: the version alone does not lead to it.
+ * An adapter from a URL or GitHub is fetched from there again: the version alone does not lead to it. A local archive
+ * or path of the other host is not tried: it names a file of that host, which does not exist here or is another one,
+ * so the version is installed right away.
  *
  * @param options what is to be installed
  * @returns the arguments for the CLI, e.g. `['upgrade', 'frigate@2.1.0', '--yes']`
@@ -106,7 +129,7 @@ export interface CodeOnlyInstallOptions {
 export function getCodeOnlyInstallArgs(options: CodeOnlyInstallOptions): string[] {
     const { adapterName, version, installedFrom, isInstalled, useInstalledFrom } = options;
 
-    if (useInstalledFrom && installedFrom && isUrlInstallSource(installedFrom)) {
+    if (useInstalledFrom && installedFrom && isRemoteInstallSource(installedFrom)) {
         return ['url', installedFrom, adapterName];
     }
 
