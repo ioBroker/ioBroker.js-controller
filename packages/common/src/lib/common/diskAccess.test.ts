@@ -132,7 +132,9 @@ describe('diskAccess', () => {
             try {
                 assert.equal(await checkDiskAccess(readOnly, true, 'write', context), 'not writable');
             } finally {
+                // the later tests list this folder, so it must not stay
                 await fs.chmod(readOnly, 0o755);
+                await fs.rm(readOnly, { recursive: true, force: true });
             }
         });
 
