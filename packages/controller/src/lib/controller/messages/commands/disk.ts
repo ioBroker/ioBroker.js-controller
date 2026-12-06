@@ -76,9 +76,10 @@ async function answer(
 /**
  * List a directory on the disk of this host, with only the entries the user of ioBroker may read
  *
- * The message is `{ root?, path?, filter?, dirsOnly?, showHidden?, instance? }`, the answer
- * `{ root, path, parent, crumbs, entries, selected?, truncated?, sep, error? }`. Used by the `diskSelector` of
- * jsonConfig; the socket server treats it as protected like `cmdExec`.
+ * The message is `{ root?, path?, filter?, dirsOnly?, showHidden?, instance?, access? }`, the answer
+ * `{ root, path, selectable, reason?, parent, crumbs, entries, selected?, truncated?, sep, error? }`; `access` (`read`,
+ * `write` or `execute`) decides which entries may be selected. Used by the `diskSelector` of jsonConfig; the socket
+ * server treats it as protected like `cmdExec`.
  *
  * @param deps What this group of commands needs
  * @param msg The received message

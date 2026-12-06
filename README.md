@@ -1071,6 +1071,17 @@ the directories with the host command [`readDiskDir`](#readdiskdir) of that host
 runs as may read are listed. `root` keeps the dialog where the adapter wants it; it is no access control, so the
 adapter must still check the path it gets.
 
+What may be selected depends on what the adapter does with the path, `access` of the request:
+
+| `access`         | May be selected                                                                                                                                                                                                                                                                                                                         | E.g.                                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `read` (default) | everything listed                                                                                                                                                                                                                                                                                                                       | a certificate, a configuration file                      |
+| `write`          | a folder or file the user ioBroker runs as may write to, but not inside the installation of ioBroker (except the data directories of the own `instance`), the folders of the operating system (`/bin`, `/boot`, `/dev`, `/etc`, `/lib*`, `/proc`, `/root`, `/run`, `/sbin`, `/sys`, `/usr`; on Windows `%SystemRoot%` and the program folders) or `~/.ssh` and `~/.gnupg`, and no folder that contains one of them, e.g. `/`, `/opt` or the home directory - cleaning it up would delete them. `/tmp`, `/mnt`, `/media`, `/srv` or a folder in the home directory are fine | a folder for recordings, backups, a temporary folder     |
+| `execute`        | a file the user ioBroker runs as may execute (on Windows: an extension of `PATHEXT`), not in the file storage `iobroker-data/files`, to which users upload files. Only these files are listed                                                                                                                                         | the binary of ffmpeg                                     |
+
+Every entry and the listed directory itself say with `selectable` whether they may be selected, and with `reason` why not.
+Symbolic links are resolved before the check.
+
 ##### Files of an instance: `iobdisk://` URLs
 
 A file path like `/opt/iobroker/iobroker-data/telegram_0/video/1.mp4` is only valid on the host where the file is. When
@@ -1835,16 +1846,22 @@ flag `CONTROLLER_READ_DISK_DIR`: an older controller never answers, so check the
   filter: '*.pem;*.crt',             // optional, file patterns (case-insensitive), directories always
   dirsOnly: false,                   // optional, only directories
   showHidden: false,                 // optional, also the entries starting with a dot
-  instance: 'myAdapter.0',           // needed for %INSTANCE_DATA_DIR%
+  instance: 'myAdapter.0',           // needed for %INSTANCE_DATA_DIR%; with access 'write' its data
+                                     // directories may be selected
+  access: 'read',                    // optional, what the selected path is for: 'read' (default),
+                                     // 'write' or 'execute', decides what may be selected
 }
 // answer
 {
   root: '/opt/iobroker/iobroker-data/myAdapter.0/certs',
   path: '/opt/iobroker/iobroker-data/myAdapter.0/certs', // the listed directory
+  selectable: true,                  // whether the listed directory may be selected for `access`
+  reason: undefined,                 // why not, e.g. 'not writable'
   parent: null,                      // the directory above, null at the root
   crumbs: [{ name: '/opt/iobroker/iobroker-data/myAdapter.0/certs', path: '...' }], // root .. path
   entries: [                         // directories first, then files, sorted by name
-    { name: 'server.pem', path: '/opt/.../certs/server.pem', isDir: false, size: 1500, mtime: 1793979169840 },
+    { name: 'server.pem', path: '/opt/.../certs/server.pem', isDir: false, size: 1500, mtime: 1793979169840,
+      selectable: true },            // `reason` if it may not be selected
   ],
   selected: 'server.pem',            // the file `path` pointed to
   truncated: false,                  // more than 5000 entries, only the first ones are listed
@@ -1856,7 +1873,9 @@ flag `CONTROLLER_READ_DISK_DIR`: an older controller never answers, so check the
 Only the entries the user ioBroker runs as may read are listed (directories: also enter), and no sockets, devices or
 broken links. A symbolic link that leads out of `root` is left out, one that stays inside is followed. `root` only keeps a
 dialog where the adapter wants it; who may list the disk at all is decided by the socket server, which treats the
-command as protected like `cmdExec`.
+command as protected like `cmdExec`. What may be selected for `write` and `execute` is described in
+[Select a file or a folder on the host](#select-a-file-or-a-folder-on-the-host). An unknown `access` is answered with
+`error`. A js-controller 8.0 beta before this change sends no `selectable`: everything listed may be selected there.
 
 ### Adapter Development
 
@@ -2000,7 +2019,7 @@ The following features can be checked using this method:
 - **CONTROLLER_SEARCH_LOGS**: the host command `searchLogs` searches the log files of the host - the rotated and gzipped ones too - with `{ hours, level, source, text, maxRows }` and answers with `{ lines, truncated, files, until }`, so that only the matching entries are transferred (since js-controller 8.0)
 - **CONTROLLER_ADAPTER_FILES**: the host commands `listAdapterDir`, `readAdapterFile` and `readAdapterFiles` hand out a directory of an adapter installed on the host, e.g. its `widgets`, so that `adapter.fetchAdapterDir()` can fetch it for an instance on another host (since js-controller 8.0)
 - **CONTROLLER_DISK_FILES**: the host commands `readDiskFile` and `deleteDiskFile` read and delete a file below the data directory of an instance on the host, how `adapter.readDiskFile()`, `adapter.createDiskFileReadStream()` and `adapter.deleteDiskFile()` handle an `iobdisk://` URL of another host (since js-controller 8.0)
-- **CONTROLLER_READ_DISK_DIR**: the host command `readDiskDir` lists a directory on the disk of the host with `{ root, path, filter, dirsOnly, showHidden, instance }` and answers with `{ root, path, parent, crumbs, entries, selected, truncated, sep, error }`. Only the entries the user of ioBroker may read are listed, and nothing above `root`, also not through `..` or a symbolic link. `root` may start with `%DATA_DIR%`, `%INSTANCE_DATA_DIR%` (needs `instance`, e.g. `myAdapter.0`), `%IOBROKER_DIR%` or `%HOME%`. Without `root` the whole disk is listed, on Windows starting with the drives. The `diskSelector` control of jsonConfig uses it (since js-controller 8.0)
+- **CONTROLLER_READ_DISK_DIR**: the host command `readDiskDir` lists a directory on the disk of the host with `{ root, path, filter, dirsOnly, showHidden, instance, access }` and answers with `{ root, path, selectable, reason, parent, crumbs, entries, selected, truncated, sep, error }`; `access` (`read`, `write` or `execute`) decides which entries may be selected (`selectable` and `reason` of each entry). Only the entries the user of ioBroker may read are listed, and nothing above `root`, also not through `..` or a symbolic link. `root` may start with `%DATA_DIR%`, `%INSTANCE_DATA_DIR%` (needs `instance`, e.g. `myAdapter.0`), `%IOBROKER_DIR%` or `%HOME%`. Without `root` the whole disk is listed, on Windows starting with the drives. The `diskSelector` control of jsonConfig uses it (since js-controller 8.0)
 
 To check if certain adapter methods itself are existing, please simply check for their existence like
 

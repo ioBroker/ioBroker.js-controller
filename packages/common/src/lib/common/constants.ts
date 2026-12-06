@@ -30,7 +30,7 @@ const SUPPORTED_FEATURES_INTERNAL = [
     'CONTROLLER_REPOSITORY_COMPACT', // sendToHost('getRepositoryCompact') answers with the version and the icon per adapter instead of the whole repository. Since `js-controller` 8.0
     'CONTROLLER_CHECK_DOCKER', // sendToHost('checkDocker', { instance }) answers whether the instance can use Docker on that host, checked by its `@iobroker/plugin-docker`. Since `js-controller` 8.0
     'CONTROLLER_ADAPTER_FILES', // sendToHost('listAdapterDir'), sendToHost('readAdapterFile') and sendToHost('readAdapterFiles') hand out a directory of an adapter installed on the host, e.g. its `widgets`, which `adapter.fetchAdapterDir()` uses. Since `js-controller` 8.0
-    'CONTROLLER_READ_DISK_DIR', // sendToHost('readDiskDir', { root, path, filter, dirsOnly, showHidden }) lists a directory on the disk of the host, only with the entries the user of ioBroker may read. Since `js-controller` 8.0
+    'CONTROLLER_READ_DISK_DIR', // sendToHost('readDiskDir', { root, path, filter, dirsOnly, showHidden, access }) lists a directory on the disk of the host, only with the entries the user of ioBroker may read, and says which may be selected for `access` (read, write, execute). Since `js-controller` 8.0
     'CONTROLLER_DISK_FILES', // sendToHost('readDiskFile', { namespace, path, offset, length }) hands out files below the data directory of an instance in pieces, sendToHost('deleteDiskFile', { namespace, path }) deletes one, for `iobdisk://` URLs. Since `js-controller` 8.0
     'CONTROLLER_REPOSITORY_FILES', // The content of a repository is a gzipped file of `system.repositories.files`, named in `file` of its entry in `system.repositories`, whose `json` stays null. Since `js-controller` 8.0
 ] as const;
