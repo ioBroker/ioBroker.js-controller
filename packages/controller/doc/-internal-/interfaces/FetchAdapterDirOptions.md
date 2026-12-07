@@ -6,7 +6,7 @@
 
 # Interface: FetchAdapterDirOptions
 
-Defined in: [adapter/src/lib/\_Types.ts:698](https://github.com/ioBroker/ioBroker.js-controller/blob/55c148e277bc14e9fa71d8dfddce46c3480f5e4a/packages/adapter/src/lib/_Types.ts#L698)
+Defined in: [adapter/src/lib/\_Types.ts:698](https://github.com/ioBroker/ioBroker.js-controller/blob/bb74b7aec96b56f4aa89c1ef108d8f8a50e3c9a0/packages/adapter/src/lib/_Types.ts#L698)
 
 Which directory of which adapter is fetched, and where to - see `AdapterClass.fetchAdapterDir`
 
@@ -16,7 +16,7 @@ Which directory of which adapter is fetched, and where to - see `AdapterClass.fe
 
 > **adapter**: `string`
 
-Defined in: [adapter/src/lib/\_Types.ts:700](https://github.com/ioBroker/ioBroker.js-controller/blob/55c148e277bc14e9fa71d8dfddce46c3480f5e4a/packages/adapter/src/lib/_Types.ts#L700)
+Defined in: [adapter/src/lib/\_Types.ts:700](https://github.com/ioBroker/ioBroker.js-controller/blob/bb74b7aec96b56f4aa89c1ef108d8f8a50e3c9a0/packages/adapter/src/lib/_Types.ts#L700)
 
 Name of the adapter, without `iobroker.` and without instance number, e.g. `wattcycle`
 
@@ -26,7 +26,7 @@ Name of the adapter, without `iobroker.` and without instance number, e.g. `watt
 
 > `optional` **host?**: `string`
 
-Defined in: [adapter/src/lib/\_Types.ts:709](https://github.com/ioBroker/ioBroker.js-controller/blob/55c148e277bc14e9fa71d8dfddce46c3480f5e4a/packages/adapter/src/lib/_Types.ts#L709)
+Defined in: [adapter/src/lib/\_Types.ts:709](https://github.com/ioBroker/ioBroker.js-controller/blob/bb74b7aec96b56f4aa89c1ef108d8f8a50e3c9a0/packages/adapter/src/lib/_Types.ts#L709)
 
 The host to fetch from. If not given, this host is taken if the adapter is installed here, else the first
 running host with an instance of the adapter.
@@ -37,7 +37,7 @@ running host with an instance of the adapter.
 
 > **path**: `string`
 
-Defined in: [adapter/src/lib/\_Types.ts:702](https://github.com/ioBroker/ioBroker.js-controller/blob/55c148e277bc14e9fa71d8dfddce46c3480f5e4a/packages/adapter/src/lib/_Types.ts#L702)
+Defined in: [adapter/src/lib/\_Types.ts:702](https://github.com/ioBroker/ioBroker.js-controller/blob/bb74b7aec96b56f4aa89c1ef108d8f8a50e3c9a0/packages/adapter/src/lib/_Types.ts#L702)
 
 The directory inside the package of the adapter, separated by `/`, e.g. `widgets`
 
@@ -47,6 +47,6 @@ The directory inside the package of the adapter, separated by `/`, e.g. `widgets
 
 > **target**: `string`
 
-Defined in: [adapter/src/lib/\_Types.ts:704](https://github.com/ioBroker/ioBroker.js-controller/blob/55c148e277bc14e9fa71d8dfddce46c3480f5e4a/packages/adapter/src/lib/_Types.ts#L704)
+Defined in: [adapter/src/lib/\_Types.ts:704](https://github.com/ioBroker/ioBroker.js-controller/blob/bb74b7aec96b56f4aa89c1ef108d8f8a50e3c9a0/packages/adapter/src/lib/_Types.ts#L704)
 
 Local directory the files are written to; it is created if it does not exist
