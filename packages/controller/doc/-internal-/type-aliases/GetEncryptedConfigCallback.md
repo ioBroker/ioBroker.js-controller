@@ -8,7 +8,7 @@
 
 > **GetEncryptedConfigCallback** = (`error`, `result?`) => `void`
 
-Defined in: [adapter/src/lib/\_Types.ts:471](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/adapter/src/lib/_Types.ts#L471)
+Defined in: [adapter/src/lib/\_Types.ts:471](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/adapter/src/lib/_Types.ts#L471)
 
 ## Parameters
 
