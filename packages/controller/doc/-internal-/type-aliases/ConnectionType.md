@@ -8,7 +8,7 @@
 
 > **ConnectionType** = `"local"` \| `"cloud"` \| `"none"`
 
-Defined in: [types-dev/objects.d.ts:686](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/types-dev/objects.d.ts#L686)
+Defined in: [types-dev/objects.d.ts:686](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/types-dev/objects.d.ts#L686)
 
 Where the adapter gets its data from:
 - `local`: from a device or hub in the local network

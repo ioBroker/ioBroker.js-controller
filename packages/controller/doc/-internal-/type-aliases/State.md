@@ -8,4 +8,4 @@
 
 > **State** = `` `system.adapter.${string}.${number}.${string}` ``
 
-Defined in: [types-dev/objects.d.ts:77](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/types-dev/objects.d.ts#L77)
+Defined in: [types-dev/objects.d.ts:77](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/types-dev/objects.d.ts#L77)
