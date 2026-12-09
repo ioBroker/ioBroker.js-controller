@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
-import { settlesBefore } from '@/lib/controller/helpers.js';
+import { databaseAnswers, settlesBefore } from '@/lib/controller/helpers.js';
 
 describe('settlesBefore', () => {
     it('is true for a promise that resolves before the deadline', async () => {
@@ -37,5 +37,30 @@ describe('settlesBefore', () => {
         } finally {
             process.off('unhandledRejection', onUnhandled);
         }
+    });
+});
+
+describe('databaseAnswers', () => {
+    const remote = { getStatus: () => ({ server: false }) };
+    const local = { getStatus: () => ({ server: true }) };
+
+    it('does not wait for a remote database past the deadline', async () => {
+        const start = Date.now();
+        assert.equal(await databaseAnswers(remote, new Promise(() => {}), start + 50), false);
+        assert.ok(Date.now() - start < 1_000);
+    });
+
+    it('treats a missing client like a remote database', async () => {
+        assert.equal(await databaseAnswers(null, new Promise(() => {}), Date.now() + 20), false);
+    });
+
+    it('waits for a database server in this process past the deadline, as it writes its data', async () => {
+        const start = Date.now();
+        assert.equal(await databaseAnswers(local, wait(150), start + 20), true);
+        assert.ok(Date.now() - start >= 140);
+    });
+
+    it('counts an error of a database server in this process as an answer', async () => {
+        assert.equal(await databaseAnswers(local, Promise.reject(new Error('cannot write')), Date.now()), true);
     });
 });

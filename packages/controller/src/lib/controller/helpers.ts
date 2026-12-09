@@ -199,3 +199,38 @@ export async function settlesBefore(promise: Promise<unknown>, deadline: number)
         clearTimeout(timer);
     }
 }
+
+/** What `databaseAnswers` needs to know of a database client */
+export interface StatusOfDatabase {
+    /** Says whether the server of the database runs in this process */
+    getStatus(): { server: boolean };
+}
+
+/**
+ * Waits for a step of the shutdown that needs a database
+ *
+ * A remote database (Redis) may not answer at all, so it is waited for only up to the deadline. The server of a jsonl
+ * or file database runs in this process and always answers, but it writes its data to disk when it is destroyed:
+ * that may take longer on a slow disk and must not be cut short by exiting, so it is waited for as long as it takes.
+ *
+ * @param db the client of the database the step needs
+ * @param promise the step
+ * @param deadline time (as `Date.now()`) after which not to wait any longer for a remote database
+ * @returns false if a remote database did not answer before the deadline; errors count as an answer, as the shutdown
+ * goes on anyway
+ */
+export async function databaseAnswers(
+    db: StatusOfDatabase | null | undefined,
+    promise: Promise<unknown>,
+    deadline: number,
+): Promise<boolean> {
+    if (!db?.getStatus().server) {
+        return settlesBefore(promise, deadline);
+    }
+    try {
+        await promise;
+    } catch {
+        // ignore, the shutdown goes on
+    }
+    return true;
+}

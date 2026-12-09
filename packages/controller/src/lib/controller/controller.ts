@@ -26,7 +26,7 @@ import { BlocklistManager } from '@/lib/blocklistManager.js';
 import { AdapterAutoUpgradeManager } from '@/lib/adapterAutoUpgradeManager.js';
 import { getDiskWarningLevel } from '@/lib/utils.js';
 import { getConfig } from '@/lib/controller/config.js';
-import { logWriteErrors, settlesBefore } from '@/lib/controller/helpers.js';
+import { databaseAnswers, logWriteErrors } from '@/lib/controller/helpers.js';
 import {
     COMPACT_GROUP_OBJECT_PREFIX,
     PRIMARY_HOST_LOCK_TIME,
@@ -963,22 +963,27 @@ export class Controller {
 
         await this.#pluginHandler?.destroyAll();
         this.#notificationHandler?.storeNotifications();
-        // the instances are stopped, so nothing changes anymore that would have to be logged
-        await this.#auditLog?.close();
 
-        // The databases may not answer at all, e.g. after a lost connection or with Redis stopped first: without a
-        // deadline, each call below would wait for them until the service manager kills the process
+        // A remote database may not answer at all, e.g. after a lost connection or with Redis stopped first: without a
+        // deadline, each call below would wait for it until the service manager kills the process. A jsonl or file
+        // database runs in this process and writes its data when destroyed, it is waited for as before
         const dbDeadline = Date.now() + STOP_DB_TIMEOUT_MS;
         let dbAnswered = true;
 
+        // the instances are stopped, so nothing changes anymore that would have to be logged. The entries not written
+        // yet go to the objects database
+        if (this.#auditLog) {
+            dbAnswered = await databaseAnswers(this.#objects, this.#auditLog.close(), dbDeadline);
+        }
+
         // if we are the host, we should now let someone else take over
-        if (this.#isPrimary) {
-            dbAnswered = await settlesBefore(this.#objects!.releasePrimaryHost(), dbDeadline);
+        if (dbAnswered && this.#isPrimary) {
+            dbAnswered = await databaseAnswers(this.#objects, this.#objects!.releasePrimaryHost(), dbDeadline);
             this.#isPrimary = false;
         }
 
         if (dbAnswered && this.#objects && this.#objects.destroy) {
-            dbAnswered = await settlesBefore(this.#objects.destroy(), dbDeadline);
+            dbAnswered = await databaseAnswers(this.#objects, this.#objects.destroy(), dbDeadline);
         }
 
         if (!dbAnswered) {
@@ -1001,7 +1006,8 @@ export class Controller {
 
         this.#statistics.countOutput();
         const states = this.#states;
-        dbAnswered = await settlesBefore(
+        dbAnswered = await databaseAnswers(
+            states,
             (async () => {
                 await states.setState(`${this.#hostObjectPrefix}.alive`, {
                     val: false,
@@ -1040,7 +1046,11 @@ export class Controller {
             }
         }
 
-        if (dbAnswered && this.#states?.destroy && !(await settlesBefore(this.#states.destroy(), dbDeadline))) {
+        if (
+            dbAnswered &&
+            this.#states?.destroy &&
+            !(await databaseAnswers(this.#states, this.#states.destroy(), dbDeadline))
+        ) {
             this.#logDbNotAnswering();
         }
 
