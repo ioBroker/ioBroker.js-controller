@@ -6,7 +6,7 @@
 
 # Interface: SerialPortResourceData
 
-Defined in: [types-dev/index.d.ts:102](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/types-dev/index.d.ts#L102)
+Defined in: [types-dev/index.d.ts:102](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/types-dev/index.d.ts#L102)
 
 A serial port occupied by an instance
 
@@ -16,7 +16,7 @@ A serial port occupied by an instance
 
 > `optional` **baudRate?**: `number`
 
-Defined in: [types-dev/index.d.ts:109](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/types-dev/index.d.ts#L109)
+Defined in: [types-dev/index.d.ts:109](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/types-dev/index.d.ts#L109)
 
 Baud rate the port is opened with, if known
 
@@ -26,7 +26,7 @@ Baud rate the port is opened with, if known
 
 > `optional` **device?**: `string`
 
-Defined in: [types-dev/index.d.ts:115](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/types-dev/index.d.ts#L115)
+Defined in: [types-dev/index.d.ts:115](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/types-dev/index.d.ts#L115)
 
 The device `port` resolves to, e.g. "/dev/ttyUSB0" for a "/dev/serial/by-id/..." link or "COM3" for
 "\\\\.\\com3". Set by the host on registration and used to recognize the same port under different
@@ -38,7 +38,7 @@ names; an adapter does not set it.
 
 > **port**: `string`
 
-Defined in: [types-dev/index.d.ts:107](https://github.com/ioBroker/ioBroker.js-controller/blob/f87b32babfa2df5dee8396be3bef559151699eb4/packages/types-dev/index.d.ts#L107)
+Defined in: [types-dev/index.d.ts:107](https://github.com/ioBroker/ioBroker.js-controller/blob/e4ec16e0951ef8481f19ca39f0c848cf271ec797/packages/types-dev/index.d.ts#L107)
 
 System path or name of the serial port as the adapter opens it, e.g. "/dev/ttyUSB0", a stable
 "/dev/serial/by-id/..." link or "COM3"

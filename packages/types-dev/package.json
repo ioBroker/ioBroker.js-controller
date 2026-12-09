@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/types-dev",
     "private": true,
-    "version": "8.0.0-beta.9-20261208-f87b32bab",
+    "version": "8.0.0-beta.10-20261209-e4ec16e09",
     "engines": {
         "node": ">=22.22.2"
     },
