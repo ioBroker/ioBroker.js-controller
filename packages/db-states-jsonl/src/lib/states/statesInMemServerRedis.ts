@@ -411,8 +411,12 @@ export class StatesInMemoryServer extends StatesInMemoryJsonlDB<RedisHandlerInte
                     lc = String(oldState.lc);
                 }
 
-                this._setStateDirect(id, JSON.parse(`${stateWithoutLc},"lc":${lc}}`), expire);
+                const state = JSON.parse(`${stateWithoutLc},"lc":${lc}}`);
+                // Answer first: the answer and the publishing of the change both go out in a `setImmediate`,
+                // so this order lets the client see `setState` resolved before the change event of the same
+                // state, as with SET + PUBLISH in a MULTI before. Adapters rely on that (ioBroker.mqtt#732)
                 handler.sendInteger(responseId, 1);
+                this._setStateDirect(id, state, expire);
             } catch (err) {
                 handler.sendError(responseId, new Error(`ERROR setState id=${id}: ${(err as Error).message}`));
             }
