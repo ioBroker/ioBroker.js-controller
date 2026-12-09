@@ -2,7 +2,6 @@ import fs from 'fs-extra';
 import Debug from 'debug';
 import path from 'node:path';
 import yargs from 'yargs/yargs';
-import * as url from 'node:url';
 import * as events from 'node:events';
 import { createRequire } from 'node:module';
 
@@ -28,8 +27,6 @@ import { IoBrokerError } from '@/lib/setup/customError.js';
 import { List, type ListType } from '@/lib/setup/setupList.js';
 import * as formatters from '@/lib/setup/formatters.js';
 
-// eslint-disable-next-line unicorn/prefer-module
-const thisDir = url.fileURLToPath(new URL('.', import.meta.url || `file://${__filename}`));
 // eslint-disable-next-line unicorn/prefer-module
 const require = createRequire(import.meta.url || `file://${__filename}`);
 
@@ -1991,12 +1988,14 @@ async function unsetup(params: Record<string, string | number | boolean>, callba
 
 /**
  * Spawns a process which restarts the controller
+ *
+ * `restart.js` belongs to the controller package, not to this one
  */
 async function restartController(): Promise<void> {
     console.log('Starting node restart.js');
     const { spawn } = await import('node:child_process');
 
-    const child = spawn('node', [`${thisDir}/restart.js`], {
+    const child = spawn('node', [path.join(tools.getControllerDir(), 'build', 'esm', 'lib', 'restart.js')], {
         detached: true,
         stdio: ['ignore', 'ignore', 'ignore'],
         windowsHide: true,

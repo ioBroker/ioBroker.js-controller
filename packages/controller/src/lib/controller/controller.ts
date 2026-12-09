@@ -856,7 +856,7 @@ export class Controller {
         await this.stop(true, false);
 
         this.#restartTimeout = setTimeout(async () => {
-            await this.#restartViaCli();
+            spawnControllerRestart(this.#logger, this.#hostLogPrefix);
             await wait(1_000);
             process.exit(EXIT_CODES.JS_CONTROLLER_STOPPED);
         }, 10_000);
@@ -879,30 +879,6 @@ export class Controller {
             .recheckInstances(reason)
             .catch(e => this.#logger.error(`${this.#hostLogPrefix} Cannot recheck instances: ${e.message}`))
             .finally(() => (this.#recheckRunning = false));
-    }
-
-    /**
-     * Restart the controller process via the `_restart` command of the CLI
-     *
-     * Through the host message bus while it exists, so whoever asked for the restart sees its output. The
-     * message handler is only created once both databases are connected, and a restart is needed in exactly
-     * that case as well - the connect timeout - so without it the CLI is started directly.
-     */
-    async #restartViaCli(): Promise<void> {
-        if (!this.#messageHandler) {
-            spawnControllerRestart(this.#logger, this.#hostLogPrefix);
-            return;
-        }
-
-        try {
-            await this.#messageHandler.process({
-                command: 'cmdExec',
-                message: { data: '_restart' },
-                from: this.#hostObjectPrefix,
-            });
-        } catch (e) {
-            this.#logger.error(`${this.#hostLogPrefix} Cannot process restart message: ${e.message}`);
-        }
     }
 
     /**
@@ -1190,7 +1166,7 @@ export class Controller {
             this.#connectTimeout = null;
             this.#logger.error(`${this.#hostLogPrefix} No connection to databases possible, restart`);
             if (!this.#isCompactGroupController) {
-                await this.#restartViaCli();
+                spawnControllerRestart(this.#logger, this.#hostLogPrefix);
             }
             await wait(this.#isCompactGroupController ? 0 : 1_000);
             process.exit(EXIT_CODES.JS_CONTROLLER_STOPPED);
@@ -1595,7 +1571,7 @@ export class Controller {
             // never be reached - the host would stay down until something outside brings it back
             await this.stop(false, false);
             // Restart itself
-            await this.#restartViaCli();
+            spawnControllerRestart(this.#logger, this.#hostLogPrefix);
             await wait(1_000);
             process.exit(EXIT_CODES.JS_CONTROLLER_STOPPED);
         };
