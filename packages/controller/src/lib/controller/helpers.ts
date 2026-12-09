@@ -171,3 +171,31 @@ export function determineRebuildArgsFromLog(options: DetermineRebuildArgsOptions
         }
     }
 }
+
+/**
+ * Waits for a promise, but not past a deadline
+ *
+ * A rejection counts as settled: the caller only wants to know whether waiting any longer makes sense
+ *
+ * @param promise what to wait for
+ * @param deadline time (as `Date.now()`) after which not to wait any longer
+ * @returns false if the promise is still pending at the deadline
+ */
+export async function settlesBefore(promise: Promise<unknown>, deadline: number): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<false>(resolve => {
+        timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()));
+    });
+
+    try {
+        return await Promise.race([
+            promise.then(
+                () => true,
+                () => true,
+            ),
+            expired,
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
