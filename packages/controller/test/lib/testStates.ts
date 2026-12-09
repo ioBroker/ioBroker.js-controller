@@ -1,5 +1,6 @@
 import type { TestContext } from '../_Types.js';
 import assert from 'node:assert/strict';
+import type { RedisHandler } from '@iobroker/db-base';
 
 /**
  * Register the state tests on the given mocha test function
@@ -1134,6 +1135,66 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         assert.strictEqual(state?.lc, ts + 7_000);
 
         await context.states.delState(id);
+    });
+
+    it(`${testName}The states server should answer setState before it publishes the change`, async function () {
+        if (context.statesConfig?.type === 'redis') {
+            // only the in-memory servers run in this process
+            this.skip();
+        }
+        // Adapters rely on setState being resolved before the change event of the same state comes, e.g. the
+        // echo protection of ioBroker.mqtt (ioBroker.mqtt#732). Server and client share one event loop here,
+        // so the order in which the client gets both tells nothing: check the order in which the server writes.
+        const id = `${context.adapterShortName}.0.${gid}.answerBeforeChange`;
+        // the same module as the server, which the test setup loads with `import()` too
+        const handler = (await import('@iobroker/db-base')).RedisHandler.prototype;
+        const originalHandleCommand = handler._handleCommand;
+        const originalWrite = handler._write;
+        let capturing = false;
+        let commandHandler: RedisHandler | null = null;
+        let changes = 0;
+        const answerPendingOnChange: number[] = [];
+
+        handler._handleCommand = function (this: RedisHandler, data: any[]): void {
+            if (capturing && !commandHandler && data.slice(1).some(arg => String(arg).endsWith(id))) {
+                // the connection the client sends setState on
+                commandHandler = this;
+            }
+            originalHandleCommand.call(this, data);
+        };
+        handler._write = function (this: RedisHandler, data: Buffer): void {
+            if (commandHandler && data.includes('pmessage') && data.includes(id)) {
+                changes++;
+                // answers the server has not written yet on the connection of setState
+                answerPendingOnChange.push((commandHandler as unknown as { writeQueue: unknown[] }).writeQueue.length);
+            }
+            originalWrite.call(this, data);
+        };
+
+        try {
+            await context.states.subscribe(id);
+            capturing = true;
+            for (let i = 0; i < 5; i++) {
+                await context.states.setState(id, { val: `v${i}`, ack: true });
+            }
+            // the change of the last value may still be on its way
+            for (let i = 0; i < 20 && changes < 5; i++) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+        } finally {
+            handler._handleCommand = originalHandleCommand;
+            handler._write = originalWrite;
+            await context.states.unsubscribe(id);
+            await context.states.delState(id);
+        }
+
+        // the adapter may have subscribed to the state as well, then each change is written once more
+        assert.ok(changes >= 5, `only ${changes} changes published`);
+        assert.deepStrictEqual(
+            answerPendingOnChange.filter(pending => pending !== 0),
+            [],
+            'change published before the answer to setState',
+        );
     });
 
     it(`${testName}Should throw on invalid subscribe`, async () => {
