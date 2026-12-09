@@ -7,10 +7,8 @@ import type { ControllerLogger } from '@/lib/controller/types.js';
 /**
  * Start the CLI with `_restart`, which brings a new controller process up once this one is gone.
  *
- * This is the way around the host message bus on purpose: the normal restart goes through the `cmdExec` host
- * command, so whoever asked for it sees the output - but that needs a message handler, and there is none while
- * the databases have never connected. That is exactly the situation the connect timeout is about, so the
- * restart has to work without them.
+ * Not through the `cmdExec` host command: there is no message handler while the databases have never connected,
+ * and once `stop()` ran, the handler drops every message.
  *
  * The child is detached and its streams are dropped, because this process is about to exit: it has to survive
  * its parent, and nobody is left to read from a pipe.
