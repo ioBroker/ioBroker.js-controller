@@ -171,3 +171,66 @@ export function determineRebuildArgsFromLog(options: DetermineRebuildArgsOptions
         }
     }
 }
+
+/**
+ * Waits for a promise, but not past a deadline
+ *
+ * A rejection counts as settled: the caller only wants to know whether waiting any longer makes sense
+ *
+ * @param promise what to wait for
+ * @param deadline time (as `Date.now()`) after which not to wait any longer
+ * @returns false if the promise is still pending at the deadline
+ */
+export async function settlesBefore(promise: Promise<unknown>, deadline: number): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<false>(resolve => {
+        timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()));
+    });
+
+    try {
+        return await Promise.race([
+            promise.then(
+                () => true,
+                () => true,
+            ),
+            expired,
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** What `databaseAnswers` needs to know of a database client */
+export interface StatusOfDatabase {
+    /** Says whether the server of the database runs in this process */
+    getStatus(): { server: boolean };
+}
+
+/**
+ * Waits for a step of the shutdown that needs a database
+ *
+ * A remote database (Redis) may not answer at all, so it is waited for only up to the deadline. The server of a jsonl
+ * or file database runs in this process and always answers, but it writes its data to disk when it is destroyed:
+ * that may take longer on a slow disk and must not be cut short by exiting, so it is waited for as long as it takes.
+ *
+ * @param db the client of the database the step needs
+ * @param promise the step
+ * @param deadline time (as `Date.now()`) after which not to wait any longer for a remote database
+ * @returns false if a remote database did not answer before the deadline; errors count as an answer, as the shutdown
+ * goes on anyway
+ */
+export async function databaseAnswers(
+    db: StatusOfDatabase | null | undefined,
+    promise: Promise<unknown>,
+    deadline: number,
+): Promise<boolean> {
+    if (!db?.getStatus().server) {
+        return settlesBefore(promise, deadline);
+    }
+    try {
+        await promise;
+    } catch {
+        // ignore, the shutdown goes on
+    }
+    return true;
+}

@@ -12,3 +12,6 @@ export const VENDOR_BOOTSTRAP_FILE = '/opt/iobroker/iob-vendor-secret.json';
 
 /** File which contains the vendor information */
 export const VENDOR_FILE = '/etc/iob-vendor.json';
+
+/** How long the shutdown waits for the databases, which may not answer at all, e.g. after a lost connection */
+export const STOP_DB_TIMEOUT_MS = 5_000;

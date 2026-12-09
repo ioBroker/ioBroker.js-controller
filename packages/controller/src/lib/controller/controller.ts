@@ -26,10 +26,11 @@ import { BlocklistManager } from '@/lib/blocklistManager.js';
 import { AdapterAutoUpgradeManager } from '@/lib/adapterAutoUpgradeManager.js';
 import { getDiskWarningLevel } from '@/lib/utils.js';
 import { getConfig } from '@/lib/controller/config.js';
-import { logWriteErrors } from '@/lib/controller/helpers.js';
+import { databaseAnswers, logWriteErrors } from '@/lib/controller/helpers.js';
 import {
     COMPACT_GROUP_OBJECT_PREFIX,
     PRIMARY_HOST_LOCK_TIME,
+    STOP_DB_TIMEOUT_MS,
     VENDOR_BOOTSTRAP_FILE,
 } from '@/lib/controller/constants.js';
 import { ControllerState } from '@/lib/controller/state.js';
@@ -962,24 +963,34 @@ export class Controller {
 
         await this.#pluginHandler?.destroyAll();
         this.#notificationHandler?.storeNotifications();
-        // the instances are stopped, so nothing changes anymore that would have to be logged
-        await this.#auditLog?.close();
 
-        try {
-            // if we are the host, we should now let someone else take over
-            if (this.#isPrimary) {
-                await this.#objects!.releasePrimaryHost();
-                this.#isPrimary = false;
-            }
-        } catch {
-            // ignore
+        // A remote database may not answer at all, e.g. after a lost connection or with Redis stopped first: without a
+        // deadline, each call below would wait for it until the service manager kills the process. A jsonl or file
+        // database runs in this process and writes its data when destroyed, it is waited for as before
+        const dbDeadline = Date.now() + STOP_DB_TIMEOUT_MS;
+        let dbAnswered = true;
+
+        // the instances are stopped, so nothing changes anymore that would have to be logged. The entries not written
+        // yet go to the objects database
+        if (this.#auditLog) {
+            dbAnswered = await databaseAnswers(this.#objects, this.#auditLog.close(), dbDeadline);
         }
 
-        if (this.#objects && this.#objects.destroy) {
-            await this.#objects.destroy();
+        // if we are the host, we should now let someone else take over
+        if (dbAnswered && this.#isPrimary) {
+            dbAnswered = await databaseAnswers(this.#objects, this.#objects!.releasePrimaryHost(), dbDeadline);
+            this.#isPrimary = false;
         }
 
-        if (!this.#states || force) {
+        if (dbAnswered && this.#objects && this.#objects.destroy) {
+            dbAnswered = await databaseAnswers(this.#objects, this.#objects.destroy(), dbDeadline);
+        }
+
+        if (!dbAnswered) {
+            this.#logDbNotAnswering();
+        }
+
+        if (!this.#states || force || !dbAnswered) {
             this.#logger.info(
                 `${this.#hostLogPrefix} ${
                     wasForced ? 'force terminating' : 'terminated'
@@ -994,22 +1005,28 @@ export class Controller {
         }
 
         this.#statistics.countOutput();
-        try {
-            await this.#states.setState(`${this.#hostObjectPrefix}.alive`, {
-                val: false,
-                ack: true,
-                from: this.#hostObjectPrefix,
-            });
-            await this.#states.setState(`${this.#hostObjectPrefix}.pid`, {
-                val: null,
-                ack: true,
-                from: this.#hostObjectPrefix,
-            });
-            if (!this.#isCompactGroupController) {
-                await this.#primaryHostState.publish(this.#states, false);
-            }
-        } catch {
-            // ignore
+        const states = this.#states;
+        dbAnswered = await databaseAnswers(
+            states,
+            (async () => {
+                await states.setState(`${this.#hostObjectPrefix}.alive`, {
+                    val: false,
+                    ack: true,
+                    from: this.#hostObjectPrefix,
+                });
+                await states.setState(`${this.#hostObjectPrefix}.pid`, {
+                    val: null,
+                    ack: true,
+                    from: this.#hostObjectPrefix,
+                });
+                if (!this.#isCompactGroupController) {
+                    await this.#primaryHostState.publish(states, false);
+                }
+            })(),
+            dbDeadline,
+        );
+        if (!dbAnswered) {
+            this.#logDbNotAnswering();
         }
 
         this.#logger.info(`${this.#hostLogPrefix} ${wasForced ? 'force terminating' : 'terminated'}`);
@@ -1029,8 +1046,12 @@ export class Controller {
             }
         }
 
-        if (this.#states?.destroy) {
-            await this.#states.destroy();
+        if (
+            dbAnswered &&
+            this.#states?.destroy &&
+            !(await databaseAnswers(this.#states, this.#states.destroy(), dbDeadline))
+        ) {
+            this.#logDbNotAnswering();
         }
 
         if (!exitProcess) {
@@ -1051,6 +1072,15 @@ export class Controller {
         }
 
         process.exit(EXIT_CODES.JS_CONTROLLER_STOPPED);
+    }
+
+    /**
+     * Log that the shutdown goes on without the databases, because they did not answer in time
+     */
+    #logDbNotAnswering(): void {
+        this.#logger.warn(
+            `${this.#hostLogPrefix} The databases did not answer within ${STOP_DB_TIMEOUT_MS / 1_000} s, stopping without them`,
+        );
     }
 
     /**
