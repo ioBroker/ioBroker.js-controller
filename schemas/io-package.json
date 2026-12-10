@@ -902,6 +902,10 @@
             "help": {
               "description": "If adapter answers the message `help` with `{ help: string }`: an English text that describes its messages (parameters and answers) and its states, for AI agents (e.g. pi-agent) and script authors. Optionally the answer has `commands: [{ command: string, write: boolean }]` too, with `write: true` for every message that changes something (writes states, switches devices, deletes data)",
               "type": "boolean"
+            },
+            "stateUsages": {
+              "description": "If adapter answers the message `getStateUsages` (`{ ids?: string[], lang?: string }`) with `{ version: 1, usages: [{ id, pattern?, access?, where: string[], objectId?, link?, active?, runtime? }], error? }`: where it uses states and objects (in scripts, views, scenes, ...), so admin can show where an ID is used and warn before it is deleted",
+              "type": "boolean"
             }
           }
         },

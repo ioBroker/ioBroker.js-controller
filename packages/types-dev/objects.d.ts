@@ -520,6 +520,60 @@ declare global {
              * (parameters and answers) and its states, for AI agents (e.g. pi-agent) and script authors.
              */
             help?: boolean;
+            /**
+             * If the adapter answers the message `getStateUsages` ({@link StateUsagesRequest}) with {@link StateUsagesAnswer}:
+             * where it uses states and objects (in scripts, views, scenes, ...), so admin can show where an ID is used
+             * and warn before it is deleted.
+             */
+            stateUsages?: boolean;
+        }
+
+        /** The message `getStateUsages` to an adapter with `common.supportedMessages.stateUsages` */
+        interface StateUsagesRequest {
+            /**
+             * Only the usages of these IDs, including the patterns that match one of them. Without it: all usages -
+             * admin asks so whenever its object browser opens, to mark the used objects. Answer that from a cache,
+             * do not read all scripts or projects anew for every request.
+             */
+            ids?: string[];
+            /** Language of the texts in {@link StateUsage.where} */
+            lang?: Languages;
+        }
+
+        /** The answer to the message `getStateUsages` */
+        interface StateUsagesAnswer {
+            /** Version of the format */
+            version: 1;
+            /** The usages; an ID used at several places has one entry per place */
+            usages: StateUsage[];
+            /** Set if the adapter could not determine (all of) its usages */
+            error?: string;
+        }
+
+        /** How a state is used: `read` - its value is read or shown, `write` - it is written or controlled, `trigger` - its change starts something */
+        type StateUsageAccess = 'read' | 'write' | 'trigger';
+
+        /** One place where an adapter uses a state or an object */
+        interface StateUsage {
+            /** ID of the state or object, or a pattern if {@link pattern} is set */
+            id: string;
+            /** `id` is a pattern: with `*` as wildcard (like `subscribeForeignStates`) or a regular expression as `/.../flags` */
+            pattern?: boolean;
+            /** How the ID is used here */
+            access?: StateUsageAccess[];
+            /** The place, from coarse to fine, in the requested language, e.g. `['Script "Heating"', 'Line 12']` or `['Project main', 'View Kitchen', 'Widget w00012']` */
+            where: string[];
+            /** ID of the object that holds the usage, e.g. `script.js.Heating` or `scene.0.Evening` */
+            objectId?: string;
+            /**
+             * Opens the place: starting with `#`, a route inside admin (e.g. `#tab-javascript/script.js.Heating`), otherwise a URL.
+             * It may contain the placeholders of `common.localLinks` (e.g. `%ip%`, `%web_port%`), resolved for the answering instance
+             */
+            link?: string;
+            /** `false` if the usage is not active now, e.g. the script or the scene is disabled */
+            active?: boolean;
+            /** The ID was only seen at runtime (e.g. built dynamically in a script), not in the configuration */
+            runtime?: boolean;
         }
 
         /** The answer to the message `help` of an adapter with `common.supportedMessages.help` */
