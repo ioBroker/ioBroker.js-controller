@@ -34,7 +34,7 @@
 * (@AlanSRU) A failover no longer waits for the `alive` of the old copy to expire: if the copy of an instance was started by another host whose `alive` has expired, the controller deletes the stale `alive` of the instance before starting it and logs `alive of ... from dead host ... cleared before start`. Before, the start was refused with ADAPTER_ALREADY_RUNNING and the restart delay came on top (in a test, the moved instance started 34.9 s after the move, now 4.8 s). A frozen copy which resumes later still fences itself. Only affects instances started by another host; `system.fence: false` turns it off (#3520)
 * (@GermanBluefox) The host object names the installed js-controller with its pre-release (`common.installedVersion`, e.g. `8.0.0-beta.1-20261129-410230535`), so admin shows a beta or nightly as such instead of `8.0.0`, and can tell one beta from the next. It came from the io-package.json, which only has the release a pre-release leads to; the dependency checks of adapters (`js-controller: ">=8.0.0"`) still use that one, so a beta keeps satisfying them. `iobroker restore` accepts a backup made with either form of the version
 
-## 8.0.0-beta.0 (2026-11-28)
+## 8.0.0-beta.0 (2026-11-28) - Nicole
 * (@GermanBluefox) The adapter objects now keep what was installed before: on an upgrade, a downgrade or an installation of the same version from another source (e.g. a GitHub branch instead of npm), `common.previousVersion` and `common.previousInstalledFrom` get the version and source installed until then, taken from the adapter object of this host. An upload, `iobroker setup` or the same version installed again keep them - #3645
 * (@GermanBluefox) The schema of `iobroker.json` allows only 0 or at least 5000 ms for `system.dbLossTimeout` again: the schema is generated on every build, which dropped the rule written into it by hand (missing in 8.0.0-alpha.30). The generator now adds it, and a test compares it with the minimum of the controller
 * (@AlanSRU) Fixed a host restarting an instance that was moved to another host while the host was cut off from the database: the recheck after a reconnect skipped an instance whose restart was pending, e.g. after it exited because it could not confirm its host. Also, a failed read of its own `alive` no longer counts as an expired `alive`, which made an adapter terminate with NO_CONNECTION_TO_OBJ_DB right when the connection came back
@@ -144,10 +144,10 @@
 * (@AlanSRU) Added `system.host.<hostname>.isPrimary`, which shows whether a host currently holds the primary host lock
 * (@krobipd) Fixed the built-in database servers copying everything received so far for every incoming network chunk: a single large message such as the ~13 MB repository that the host sends to admin cost about 1.3 GB of allocations, and the memory freed afterwards stayed with the controller process (1.4 GB measured on a 6 GB system); the RESP parser of the unmaintained `respjs` package now lives in `@iobroker/db-base` and copies a large value only once
 
-## 7.2.5 (2026-10-05)
+## 7.2.5 (2026-10-05) - Milla
 * (@GermanBluefox) Added the user context to messages: `sendTo`/`sendToHost` write the `user`
 
-## 7.2.4 (2026-10-03)
+## 7.2.4 (2026-10-03) - Milla
 * (@GermanBluefox) Added support of Node.js 26
 * (@GermanBluefox) Fixed storage of the sessions
 * (@GermanBluefox) Fixed encryption and decryption of arrays
@@ -155,13 +155,13 @@
 * (@krobipd) Fixed an alias read/write function returning a boolean
 * (@GermanBluefox) Improved typings
 
-## 7.2.2 (2026-06-16)
+## 7.2.2 (2026-06-16) - Milla
 * (@Apollon77) Fixed Sentry session reporting disabling
 
-## 7.2.1 (2026-06-15)
+## 7.2.1 (2026-06-15) - Milla
 * (@Apollon77) Updated sentry plugin to 3.1.0
 
-## 7.2.0 (2026-06-14)
+## 7.2.0 (2026-06-14) - Milla
 * (@GermanBluefox) Added possibility to send files with cmdExec message (feature flag `CONTROLLER_CMD_EXEC_FILES`)
 * (arteck) Added icons to the log for Redis Sentinel reconnects
 * (arteck) Optimized Redis `setState` by using MULTI
