@@ -614,10 +614,10 @@ export class InstanceStarter {
                 // @ts-expect-error commonjs module TODO: validate
                 decache(adapterMainFile);
 
-                // Prior to requiring the main file, make sure that the esbuild require hook was loaded
-                // if this is a TypeScript adapter
+                // Prior to requiring the main file, make sure that the require hook of tsx was loaded
+                // if this is a TypeScript adapter, as `getDefaultNodeArgs` does for an own process
                 if (adapterMainFile.endsWith('.ts')) {
-                    require('@alcalzone/esbuild-register');
+                    require(tools.TS_REQUIRE_HOOK);
                 }
 
                 const module = (await isAdapterEsmModule(name))
