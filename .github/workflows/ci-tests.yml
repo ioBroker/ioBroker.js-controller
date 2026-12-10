@@ -232,7 +232,12 @@ jobs:
         run: npx lerna publish from-package --yes --dist-tag "$DIST_TAG"
 
       - name: Create Github Release
+        id: release
         if: steps.publish.outputs.run == 'true'
+        # Started by hand, the tag goes onto the older commit of the release. GitHub refuses that to the token of
+        # the workflow (403) if the workflow files changed since then; the packages are published anyway, so the
+        # next step says how to create the release instead of failing the run
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         uses: ncipollo/release-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -243,6 +248,26 @@ jobs:
           draft: false
           prerelease: ${{ contains(steps.version.outputs.result, '-') }}
           body: ${{ steps.version.outputs.releaseKind }}
+
+      - name: Show how to create the GitHub release by hand
+        if: steps.release.outcome == 'failure'
+        env:
+          VERSION: ${{ steps.version.outputs.result }}
+          COMMIT: ${{ steps.version.outputs.commit }}
+          KIND: ${{ steps.version.outputs.releaseKind }}
+        run: |
+          cmd="gh release create v$VERSION --repo $GITHUB_REPOSITORY --target $COMMIT --title \"Release v$VERSION\" --notes \"$KIND\""
+          if [[ "$VERSION" == *-* ]]; then cmd="$cmd --prerelease"; fi
+          echo "::warning title=GitHub release v$VERSION not created::The packages are published, but the release could not be created (see the step before), e.g. because GitHub refuses the tag v$VERSION on $COMMIT to the token of the workflow. Create it with: $cmd"
+          {
+            echo "### GitHub release v$VERSION not created"
+            echo
+            echo "The packages are published, but the release could not be created (see the step before), e.g. because GitHub refuses the tag \`v$VERSION\` on \`$COMMIT\` to the token of the workflow when the workflow files changed since that commit. Create it with your own login:"
+            echo
+            echo '```'
+            echo "$cmd"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Notify Sentry.io about the release
         if: steps.publish.outputs.run == 'true'
