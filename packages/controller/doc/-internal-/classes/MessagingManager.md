@@ -6,7 +6,7 @@
 
 # Class: MessagingManager
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:22](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L22)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:22](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L22)
 
 Owns the adapter's outbound messaging and the pending-reply registry.
 
@@ -20,7 +20,7 @@ Owns the adapter's outbound messaging and the pending-reply registry.
 
 > **new MessagingManager**(`ctx`): `MessagingManager`
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:30](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L30)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:30](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L30)
 
 #### Parameters
 
@@ -44,7 +44,7 @@ Shared adapter context providing live runtime state
 
 > **clearPendingCallbacks**(): `void`
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:292](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L292)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:292](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L292)
 
 Rejects all pending reply promises and clears their timers (used on stop).
 
@@ -58,7 +58,7 @@ Rejects all pending reply promises and clears their timers (used on stop).
 
 > **registerNotification**(`scope`, `category`, `message`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:337](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L337)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:337](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L337)
 
 Sends an addNotification command to the host of this adapter instance.
 
@@ -98,7 +98,7 @@ additional notification options
 
 > **resolveCallback**(`obj`): `boolean`
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:263](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L263)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:263](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L263)
 
 Resolves a pending reply promise for an acked messagebox message.
 Returns true if a pending entry was found and consumed.
@@ -121,7 +121,7 @@ incoming message object from the messagebox
 
 > **sendTo**(`opts`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:43](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L43)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:43](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L43)
 
 Sends a message to another adapter instance.
 
@@ -147,7 +147,7 @@ Normalized send options
 
 > **sendToHost**(`opts`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:213](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L213)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:213](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L213)
 
 Sends a message to a host, or broadcasts to all hosts when `hostName` is `null`.
 
@@ -173,7 +173,7 @@ Normalized send options
 
 > **sendToUI**(`options`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:310](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L310)
+Defined in: [adapter/src/lib/adapter/managers/MessagingManager.ts:310](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/adapter/src/lib/adapter/managers/MessagingManager.ts#L310)
 
 Sends a message to a single UI client, or broadcasts to all connected UI clients when `clientId` is omitted.
 

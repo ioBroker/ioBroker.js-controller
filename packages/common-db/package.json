@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/js-controller-common-db",
     "type": "module",
-    "version": "8.0.0-beta.11-20261209-e31a50df1",
+    "version": "8.0.0",
     "engines": {
         "node": ">=22.22.2"
     },
