@@ -11,11 +11,20 @@ on:
   pull_request:
   schedule:
     - cron: '0 0 * * 0' # weekly
+  # Publishes a release whose publishing failed after its pull request was merged, e.g. on an error of npm.
+  # Re-running the failed job does not, because automerge skips the merged pull request. Only packages
+  # whose version is not on npm yet are published.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The commit of the release, e.g. the merged "v8.0.0" commit on master'
+        required: true
+        type: string
 
-# Cancel previous PR/branch runs when a new commit is pushed
+# Cancel previous PR/branch runs when a new commit is pushed, but never a publishing started by hand
 concurrency:
-  group: ${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'workflow_dispatch' && 'publish' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: write
@@ -25,6 +34,7 @@ permissions:
 jobs:
   lint:
     name: Eslint
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-22.04
 
     steps:
@@ -42,6 +52,7 @@ jobs:
 
   ci:
     name: ${{ matrix.os }} on node v${{ matrix.node }}
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -137,12 +148,13 @@ jobs:
   auto-merge:
     if: |
       always() &&
-      github.event_name == 'pull_request'
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     needs: [ ci ]
     runs-on: ubuntu-latest
     steps:
       - id: automerge
         name: automerge
+        if: github.event_name == 'pull_request'
         uses: "pascalgn/automerge-action@v0.16.4"
         env:
           GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
@@ -153,18 +165,27 @@ jobs:
           UPDATE_LABELS: "automated pr"
           MERGE_METHOD: "squash"
 
+      # The release pull request was just merged, or the publishing of a release was started by hand
+      - id: publish
+        name: Check whether to publish
+        env:
+          PUBLISH: ${{ steps.automerge.outputs.mergeResult == 'merged' || github.event_name == 'workflow_dispatch' }}
+        run: echo "run=$PUBLISH" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }} # empty for a pull request: its merge commit, as before
 
       - name: Use Node.js
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
 
       - name: Determine version
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         id: version
         uses: actions/github-script@v9
         with:
@@ -188,36 +209,43 @@ jobs:
             core.setOutput('distTag', distTag);
             core.setOutput('releaseKind', releaseKind);
 
+            // Started by hand, the tag of the release goes onto the commit it is built from, not onto the head of master
+            if (context.eventName === 'workflow_dispatch') {
+              const { stdout } = await exec.getExecOutput('git', ['rev-parse', 'HEAD']);
+              core.setOutput('commit', stdout.trim());
+            }
+
             return version;
 
       - name: Install dependencies
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         run: npm ci --ignore-scripts # install typescript and @types do not `setup first`
 
       - name: Build TS files
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         run: npm run build
 
       - name: Publish npm
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         env:
           DIST_TAG: ${{ steps.version.outputs.distTag }}
         run: npx lerna publish from-package --yes --dist-tag "$DIST_TAG"
 
       - name: Create Github Release
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         uses: ncipollo/release-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag: v${{ steps.version.outputs.result }}
+          commit: ${{ steps.version.outputs.commit }} # empty for a pull request: the head of master, as before
           name: Release v${{ steps.version.outputs.result }}
           draft: false
           prerelease: ${{ contains(steps.version.outputs.result, '-') }}
           body: ${{ steps.version.outputs.releaseKind }}
 
       - name: Notify Sentry.io about the release
-        if: steps.automerge.outputs.mergeResult == 'merged'
+        if: steps.publish.outputs.run == 'true'
         env:
           VERSION: ${{ steps.version.outputs.result }}
         run: |
