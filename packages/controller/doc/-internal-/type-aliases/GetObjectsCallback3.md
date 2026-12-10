@@ -8,7 +8,7 @@
 
 > **GetObjectsCallback3**\<`T`\> = (`err?`, `result?`) => `void`
 
-Defined in: [types-dev/index.d.ts:758](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/types-dev/index.d.ts#L758)
+Defined in: [types-dev/index.d.ts:758](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/types-dev/index.d.ts#L758)
 
 ## Type Parameters
 

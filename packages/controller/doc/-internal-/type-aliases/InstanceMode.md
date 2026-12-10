@@ -8,4 +8,4 @@
 
 > **InstanceMode** = `"none"` \| `"daemon"` \| `"schedule"` \| `"once"` \| `"extension"`
 
-Defined in: [types-dev/objects.d.ts:344](https://github.com/ioBroker/ioBroker.js-controller/blob/e31a50df16a243607870c548c8f90f43129f59a8/packages/types-dev/objects.d.ts#L344)
+Defined in: [types-dev/objects.d.ts:344](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/types-dev/objects.d.ts#L344)
