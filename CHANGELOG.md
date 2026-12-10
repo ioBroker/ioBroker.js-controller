@@ -5,7 +5,6 @@
 -->
 ## __WORK IN PROGRESS__
 * (@GermanBluefox) Adapters can tell where they use states and objects (in scripts, views, scenes, ...): `common.supportedMessages.stateUsages` and the message `getStateUsages` (`StateUsagesRequest`, `StateUsagesAnswer` and `StateUsage` of `@iobroker/types`). admin uses it to show where an ID is used and to warn before it is deleted
-* (@GermanBluefox) A release whose publishing failed after its pull request was merged, e.g. on an error of npm, can be published by starting the workflow CI by hand with the commit of the release: it publishes only the packages that are not on npm yet and creates the release on GitHub. Re-running the failed job did not publish anything, because automerge skips a merged pull request
 * (@GermanBluefox) A release whose publishing failed after its pull request was merged, e.g. on an error of npm, can be published by starting the workflow CI by hand with the commit of the release: it publishes only the packages that are not on npm yet and creates the release on GitHub. If GitHub refuses the tag on the older commit to the token of the workflow, because the workflow files changed since, the run warns and shows the `gh release create` command for it instead of failing. Re-running the failed job did not publish anything, because automerge skips a merged pull request
 
 ## 8.0.0 (2026-12-10) - Nicole
