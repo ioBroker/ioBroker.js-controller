@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "js-controller",
-    "version": "8.0.0",
+    "version": "8.0.1",
     "platform": "Javascript/Node.js",
     "controller": true,
     "mode": "daemon",
