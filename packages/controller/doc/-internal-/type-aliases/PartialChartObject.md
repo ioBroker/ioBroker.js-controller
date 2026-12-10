@@ -8,4 +8,4 @@
 
 > **PartialChartObject** = [`ChartObject`](../interfaces/ChartObject.md)
 
-Defined in: [types-dev/objects.d.ts:1178](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/types-dev/objects.d.ts#L1178)
+Defined in: [types-dev/objects.d.ts:1232](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L1232)

@@ -8,6 +8,6 @@
 
 > **GetObjectListParams** = [`GetObjectViewParams`](../interfaces/GetObjectViewParams.md) \| `undefined`
 
-Defined in: [types-dev/index.d.ts:473](https://github.com/ioBroker/ioBroker.js-controller/blob/58836a063d083427d20ef0f4c98eccd417fe2ed5/packages/types-dev/index.d.ts#L473)
+Defined in: [types-dev/index.d.ts:473](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/index.d.ts#L473)
 
 Parameters for adapter.getObjectList
