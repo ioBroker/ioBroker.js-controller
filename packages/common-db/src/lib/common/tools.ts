@@ -3602,6 +3602,9 @@ export async function resolveAdapterMainFile(adapter: string): Promise<string> {
     throw new Error(`Could not find main file of ${adapter}`);
 }
 
+/** The module that registers the require hook to run the TypeScript main file of an adapter, a dependency of the js-controller */
+export const TS_REQUIRE_HOOK = 'tsx/cjs';
+
 /**
  * Returns the default nodeArgs required to execute the main file, e.g., transpile hooks for TypeScript
  *
@@ -3610,9 +3613,11 @@ export async function resolveAdapterMainFile(adapter: string): Promise<string> {
  */
 export function getDefaultNodeArgs(mainFile: string): string[] {
     const ret: string[] = [];
-    // Support for executing TypeScript files directly
+    // Support for executing TypeScript files directly: the require hook of tsx transpiles them, also inside
+    // `node_modules`, where every adapter is installed and where Node.js refuses its own type stripping.
+    // Resolved from the working directory of the process, the directory of the adapter
     if (mainFile.endsWith('.ts')) {
-        ret.push('-r', '@alcalzone/esbuild-register');
+        ret.push('-r', TS_REQUIRE_HOOK);
     }
     // If JS-controller was started with --preserve-symlinks, do the same for adapters
     if (process.execArgv.includes('--preserve-symlinks')) {

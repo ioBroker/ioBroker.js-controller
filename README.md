@@ -456,8 +456,11 @@ E.g. in `package.json`:
 Note, that the sources need to be presence on every installation and thus need to be included in the npm package.
 Vice versa, the build folder is no longer required and should not be published to npm any longer.
 
-Technically, the sources are compiled with ESBuild at every startup; hence this feature should not be used on adapters
-consisting of many sources to prevent noticeably delayed adapter starts.
+Technically, the sources are transpiled with [tsx](https://tsx.is) (esbuild) at every startup; hence this feature should not be used on adapters
+consisting of many sources to prevent noticeably delayed adapter starts. They are only transpiled, not type-checked:
+run `tsc --noEmit` in your CI for that. Current TypeScript syntax like `import { type Foo }` or `satisfies` works.
+Imports without a file extension (`./lib/tools`) are resolved to `.ts` files as well. The adapter has to be a CommonJS module;
+the native type stripping of Node.js cannot be used, as Node.js refuses it for files inside `node_modules`.
 
 ### Adapters written in Python
 
