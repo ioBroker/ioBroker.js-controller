@@ -48,6 +48,9 @@ import { BackupRestore } from '@/lib/setup/setupBackup.js';
 import * as pluginInfos from '@/lib/setup/pluginInfos.js';
 import { Upload } from '@/lib/setup/setupUpload.js';
 
+/** The adapters of which `setup first` creates an instance on a fresh installation, if they are installed */
+export const INITIAL_INSTANCES: readonly string[] = ['admin', 'discovery', 'backitup'];
+
 // eslint-disable-next-line unicorn/prefer-module
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url || `file://${__filename}`));
 // eslint-disable-next-line unicorn/prefer-module
@@ -1726,10 +1729,8 @@ export async function processCommandSetup(options: ProcessCommandOptions): Promi
                     processExit: callback,
                     params,
                 });
-                // Define the necessary instances
-                const initialInstances = ['admin', 'discovery', 'backitup'];
                 // And try to install each of them
-                for (const instance of initialInstances) {
+                for (const instance of INITIAL_INSTANCES) {
                     try {
                         const adapterInstalled = !!require.resolve(`${tools.appName.toLowerCase()}.${instance}`);
 
