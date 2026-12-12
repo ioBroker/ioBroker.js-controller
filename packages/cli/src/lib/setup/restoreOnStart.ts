@@ -12,6 +12,7 @@ import {
     findBackupsInDir,
     findRestoreDirs,
     getMediaRoots,
+    getMountObstacle,
     listMountableDevices,
     mountReadOnly,
     pickNewestBackup,
@@ -157,30 +158,59 @@ export async function findBackupOnMedia(options: MediaSearchOptions): Promise<Me
     }
 }
 
+/** What {@link mountRemovableMedia} runs on the system, replaceable for the tests */
+export interface MountOperations {
+    /** The devices to mount, see {@link listMountableDevices} */
+    listDevices: () => Promise<string[]>;
+    /** Why nothing can be mounted, or null, see {@link getMountObstacle} */
+    getObstacle: () => Promise<string | null>;
+    /** Mount a device read-only and return where, see {@link mountReadOnly} */
+    mount: (device: string) => Promise<string>;
+}
+
+/** The operations of {@link mountRemovableMedia} on the system */
+const SYSTEM_MOUNT_OPERATIONS: MountOperations = {
+    listDevices: listMountableDevices,
+    getObstacle: getMountObstacle,
+    mount: mountReadOnly,
+};
+
 /**
- * Mount the USB sticks that are not mounted yet, read-only, see {@link listMountableDevices}
+ * Mount the USB sticks that are not mounted yet, read-only, see {@link listMountableDevices}. The right to mount is
+ * checked once before: without it, every device would fail the same way. A device that cannot be mounted otherwise,
+ * e.g. a file system without its driver, does not stop the others.
  *
+ * @param operations what it runs, the system's by default
  * @returns the folders they are mounted on
  */
-async function mountRemovableMedia(): Promise<string[]> {
+export async function mountRemovableMedia(operations: MountOperations = SYSTEM_MOUNT_OPERATIONS): Promise<string[]> {
     let devices: string[];
     try {
-        devices = await listMountableDevices();
+        devices = await operations.listDevices();
     } catch (e) {
         console.log(`Cannot list the USB drives (lsblk), only the mounted drives are searched: ${e.message}`);
+        return [];
+    }
+    if (!devices.length) {
+        return [];
+    }
+
+    const obstacle = await operations.getObstacle();
+    if (obstacle) {
+        console.log(
+            `Cannot mount ${devices.join(', ')} without the right to run "sudo mount", only the mounted drives are searched: ${obstacle}`,
+        );
         return [];
     }
 
     const mountPoints: string[] = [];
     for (const device of devices) {
         try {
-            const mountPoint = await mountReadOnly(device);
+            const mountPoint = await operations.mount(device);
             console.log(`Mounted ${device} read-only on ${mountPoint}`);
             mountPoints.push(mountPoint);
         } catch (e) {
-            // without the right for sudo, no further device can be mounted either
-            console.log(`Cannot mount ${device}, only the mounted drives are searched: ${e.message}`);
-            break;
+            console.log(`Cannot mount ${device}: ${e.message}`);
         }
     }
     return mountPoints;

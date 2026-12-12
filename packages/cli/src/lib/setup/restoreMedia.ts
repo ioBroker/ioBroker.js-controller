@@ -148,10 +148,30 @@ export async function mountReadOnly(device: string): Promise<string> {
             timeout: COMMAND_TIMEOUT_MS,
         });
     } catch (e) {
-        await fs.remove(mountPoint).catch(() => {});
+        // only an empty folder: after a timeout, the device may be mounted on it nevertheless
+        await fs.rmdir(mountPoint).catch(() => {});
         throw e;
     }
     return mountPoint;
+}
+
+/**
+ * Why this user cannot mount with `sudo -n`, i.e. without a password. The installer of ioBroker allows the user of
+ * ioBroker only some commands without a password, `mount` and `umount` among them, so `sudo -n true` would fail even
+ * with that right. That is why exactly `mount` is tried, with `--version`, which changes nothing.
+ *
+ * @returns null if it can, else why not
+ */
+export async function getMountObstacle(): Promise<string | null> {
+    try {
+        await tools.execFileAsync('sudo', ['-n', 'mount', '--version'], { timeout: COMMAND_TIMEOUT_MS });
+        return null;
+    } catch (e) {
+        if (e.code === 'ENOENT') {
+            return 'sudo is not installed';
+        }
+        return e.message.trim() || `sudo exited with ${e.code}`;
+    }
 }
 
 /**

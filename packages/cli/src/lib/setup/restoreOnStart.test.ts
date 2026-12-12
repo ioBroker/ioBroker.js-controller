@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
-import { findBackupOnMedia, getFreshSystemObstacle, switchOffRestoreOnStart } from '@/lib/setup/restoreOnStart.js';
+import {
+    findBackupOnMedia,
+    getFreshSystemObstacle,
+    mountRemovableMedia,
+    switchOffRestoreOnStart,
+    type MountOperations,
+} from '@/lib/setup/restoreOnStart.js';
 import { RESTORE_DIR_NAME } from '@/lib/setup/restoreMedia.js';
 import { compareBackupControllerVersion } from '@/lib/setup/setupBackup.js';
 
@@ -28,6 +34,60 @@ function objectsDb(objects: FakeObjects): Parameters<typeof getFreshSystemObstac
 
 /** The database settings of an installation with the built-in jsonl database */
 const LOCAL_CONFIG = { objects: { type: 'jsonl', host: '127.0.0.1' } } as ioBroker.IoBrokerJson;
+
+/** What the fake system of {@link fakeMount} did */
+interface MountCalls {
+    /** How often the right to mount was checked */
+    checks: number;
+    /** The devices it tried to mount */
+    mounted: string[];
+}
+
+/**
+ * A system with these devices, on which the devices in `failing` cannot be mounted
+ *
+ * @param devices the devices of lsblk
+ * @param failing the devices whose mount fails
+ * @param obstacle why nothing can be mounted, null if it can
+ */
+function fakeMount(
+    devices: string[],
+    failing: string[] = [],
+    obstacle: string | null = null,
+): { operations: MountOperations; calls: MountCalls } {
+    const calls: MountCalls = { checks: 0, mounted: [] };
+    const operations: MountOperations = {
+        listDevices: () => Promise.resolve(devices),
+        getObstacle: () => {
+            calls.checks++;
+            return Promise.resolve(obstacle);
+        },
+        mount: device => {
+            calls.mounted.push(device);
+            return failing.includes(device)
+                ? Promise.reject(new Error('mount: wrong fs type, bad option, bad superblock'))
+                : Promise.resolve(`/tmp/iobroker-restore-${path.basename(device)}`);
+        },
+    };
+    return { operations, calls };
+}
+
+/**
+ * Run a function and keep what it logs with console.log instead of printing it
+ *
+ * @param fn the function
+ * @returns its result and the logged lines
+ */
+async function captureLog<T>(fn: () => Promise<T>): Promise<{ result: T; lines: string[] }> {
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (...args: unknown[]) => lines.push(args.join(' '));
+    try {
+        return { result: await fn(), lines };
+    } finally {
+        console.log = log;
+    }
+}
 
 describe('restore on start', () => {
     describe('getFreshSystemObstacle', () => {
@@ -131,6 +191,53 @@ describe('restore on start', () => {
 
             assert.equal(found, null);
             assert.equal(await fs.pathExists(path.join(dir, 'backups')), false);
+        });
+    });
+
+    describe('mountRemovableMedia', () => {
+        it('tries the next device when one cannot be mounted', async () => {
+            const { operations, calls } = fakeMount(['/dev/sda1', '/dev/sdb1', '/dev/sdb2'], ['/dev/sda1']);
+
+            const { result, lines } = await captureLog(() => mountRemovableMedia(operations));
+
+            assert.deepEqual(result, ['/tmp/iobroker-restore-sdb1', '/tmp/iobroker-restore-sdb2']);
+            assert.deepEqual(calls.mounted, ['/dev/sda1', '/dev/sdb1', '/dev/sdb2']);
+            assert.equal(calls.checks, 1);
+            assert.ok(lines.some(line => line.startsWith('Cannot mount /dev/sda1: mount: wrong fs type')));
+        });
+
+        it('mounts nothing without the right to run sudo mount', async () => {
+            const { operations, calls } = fakeMount(['/dev/sda1', '/dev/sdb1'], [], 'sudo: a password is required');
+
+            const { result, lines } = await captureLog(() => mountRemovableMedia(operations));
+
+            assert.deepEqual(result, []);
+            assert.deepEqual(calls.mounted, []);
+            assert.deepEqual(lines, [
+                'Cannot mount /dev/sda1, /dev/sdb1 without the right to run "sudo mount", only the mounted drives are searched: sudo: a password is required',
+            ]);
+        });
+
+        it('does not run sudo when there is nothing to mount', async () => {
+            const { operations, calls } = fakeMount([]);
+
+            const { result, lines } = await captureLog(() => mountRemovableMedia(operations));
+
+            assert.deepEqual(result, []);
+            assert.equal(calls.checks, 0);
+            assert.deepEqual(lines, []);
+        });
+
+        it('searches the mounted drives only when lsblk fails', async () => {
+            const { operations, calls } = fakeMount([]);
+            operations.listDevices = () => Promise.reject(new Error('lsblk: command not found'));
+
+            const { result, lines } = await captureLog(() => mountRemovableMedia(operations));
+
+            assert.deepEqual(result, []);
+            assert.equal(calls.checks, 0);
+            assert.equal(lines.length, 1);
+            assert.ok(lines[0].startsWith('Cannot list the USB drives (lsblk)'));
         });
     });
 
