@@ -97,6 +97,29 @@ The package of the js-controller has no install scripts any more. npm 12 and lat
 - If it fails (it may take up to 15 minutes), the controller starts anyway, logs the end of its output, and runs it again on the next start. Without `iobroker.json`, the controller cannot start then and says so.
 - A tool that installs the js-controller and then uses its databases without starting it, like the integration tests of `@iobroker/testing`, has to call `iobroker setup first` itself.
 
+### Restore on the first start
+
+**Feature status:** New in 8.1.0
+
+A new device can take over the system of an old one from a USB stick: copy a backup of `iobroker backup` or of backitup (`..._backupiobroker.tar.gz`) into a folder `iobroker-restore` on the stick, plug it in and switch the device on. Before it starts anything, the controller restores the newest backup of that folder.
+
+**It is opt-in.** Only a host with `"backup": { "restoreOnStart": true }` in its `iobroker.json` looks for a backup. A normal installation does not have it. The ready-made images switch it on, because only the image builder knows that a device is fresh, as for the [host discovery](#host-discovery).
+
+It restores only while the system is fresh: its objects database runs on this host (jsonl or file), it has no second host, and it has no instance but the ones `setup first` creates (`admin.0`, `discovery.0`, `backitup.0`). At the first start at which that is no longer true, the controller switches `restoreOnStart` off. So a stick plugged in later never overwrites a system that is set up.
+
+Where it looks:
+
+- on Linux in `/media`, `/run/media` and `/mnt`, up to two folders deep (`/media/<label>/iobroker-restore`, `/media/<user>/<label>/iobroker-restore`, `/mnt/<share>/iobroker-restore`). A USB stick that is not mounted, as on Debian without a desktop, is mounted read-only with `sudo -n mount` for the search and unmounted again. The installer of ioBroker allows the user `iobroker` to run `mount` and `umount`; without that right (hardened installation, Docker) only the drives that are mounted already are searched;
+- on Windows in the root of every drive (`E:\iobroker-restore`), on macOS below `/Volumes`.
+
+What happens:
+
+- The newest backup is the one with the newest time in its name, else the newest file. An encrypted backup (`.enc`) is restored only if the environment variable `IOB_BACKUP_PASSWORD` of the service has its password, else it is skipped with a warning.
+- The backup is copied into `backups` of the installation and restored as by `iobroker restore`, with the configuration (`iobroker.json`) of the backup, and with it its databases: a backup of a system with Redis needs Redis on the new device. A backup of an older js-controller is taken over by the installed one, as on an upgrade; a backup of a newer one is refused.
+- The adapters of the image stay installed, so admin is there even without internet. The controller installs the other adapters of the restored instances with npm when it starts, as after every restore. The adapter packages are not part of the backup.
+- After the restore, `restoreOnStart` is switched off and `iobroker setup first` runs for the installed js-controller. The log of the host shows `Looking for a backup to restore, ...` and the output of the restore.
+- If nothing is found, nothing changes and the controller looks again on the next start. If the restore fails, e.g. for a backup of a newer js-controller, the controller starts anyway and tries it again on the next start.
+
 ## Configuration
 
 The main configuration is stored in `iobroker-data/iobroker.json`. Normally, there is no need to edit this file because the ioBroker CLI commands can control most of the settings.

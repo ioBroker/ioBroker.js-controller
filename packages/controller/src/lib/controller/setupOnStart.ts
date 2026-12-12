@@ -102,7 +102,7 @@ export async function runSetupFirst(): Promise<void> {
 }
 
 /** The error of a failed command of `execFileAsync` */
-interface SetupError {
+export interface CommandError {
     /** First line: `Command failed: ...` */
     message?: string;
     /** If it was killed after the timeout */
@@ -114,13 +114,14 @@ interface SetupError {
 }
 
 /**
- * Describe why `setup first` failed, with the end of its output
+ * Describe why a command failed, with the end of its output
  *
  * @param err the error of the failed command
+ * @param timeoutMs after how long it was killed
  */
-function describeSetupError(err: SetupError): string {
+export function describeCommandError(err: CommandError, timeoutMs: number): string {
     const reason = err.killed
-        ? `it did not finish within ${SETUP_ON_START_TIMEOUT_MS / 60_000} minutes`
+        ? `it did not finish within ${timeoutMs / 60_000} minutes`
         : (err.message || 'unknown error').split('\n')[0];
     const output = [err.stdout, err.stderr]
         .filter(Boolean)
@@ -181,7 +182,7 @@ async function runAndLog(
         await (options.runSetupFirst ?? runSetupFirst)();
     } catch (err) {
         log.error(
-            `${options.hostLogPrefix} "${command}" failed, it runs again on the next start: ${describeSetupError(err)}`,
+            `${options.hostLogPrefix} "${command}" failed, it runs again on the next start: ${describeCommandError(err, SETUP_ON_START_TIMEOUT_MS)}`,
         );
         return;
     }

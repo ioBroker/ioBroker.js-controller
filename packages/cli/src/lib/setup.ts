@@ -722,6 +722,12 @@ async function processCommand(
             return processCommandRestore(options);
         }
 
+        // run by the controller before it starts, if `backup.restoreOnStart` is set in iobroker.json
+        case '_restoreOnStart': {
+            const { processCommandRestoreOnStart } = await import('@/lib/setup/restoreOnStart.js');
+            return processCommandRestoreOnStart(options);
+        }
+
         case 'backup': {
             const { processCommandBackup } = await import('@/lib/setup/setupBackup.js');
             return processCommandBackup(options);
