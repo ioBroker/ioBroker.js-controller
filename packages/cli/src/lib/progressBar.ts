@@ -11,6 +11,15 @@
 const MIN_REDRAW_INTERVAL = 100;
 /** Below this width the bar carries no information and only the numbers are printed */
 const MIN_BAR_WIDTH = 10;
+/**
+ * The bar is never wider than this, even in a wide terminal
+ *
+ * A line that wraps cannot be overwritten: `\r` only goes back to the start of its last row, so every
+ * redraw leaves the previous one behind. The width a stream reports is not always the width of the
+ * window: on Windows Terminal Node.js reported 120 columns for a window that wrapped at 110. A bar
+ * filling the reported width wrapped there on every redraw, a short line has room to spare.
+ */
+const MAX_BAR_WIDTH = 40;
 /** Assumed terminal width when the stream does not report one */
 const DEFAULT_COLUMNS = 80;
 
@@ -105,7 +114,7 @@ export class ProgressBar {
         const prefix = `${this.label} `;
         const columns = this.stream.columns || DEFAULT_COLUMNS;
         // the two brackets, and one column kept free so the line cannot wrap
-        const width = columns - prefix.length - suffix.length - 3;
+        const width = Math.min(MAX_BAR_WIDTH, columns - prefix.length - suffix.length - 3);
 
         if (width < MIN_BAR_WIDTH) {
             return prefix + suffix.trimStart();
