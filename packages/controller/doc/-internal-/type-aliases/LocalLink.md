@@ -8,7 +8,7 @@
 
 > **LocalLink** = `object`
 
-Defined in: [types-dev/objects.d.ts:742](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L742)
+Defined in: [types-dev/objects.d.ts:808](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L808)
 
 ## Properties
 
@@ -16,7 +16,7 @@ Defined in: [types-dev/objects.d.ts:742](https://github.com/ioBroker/ioBroker.js
 
 > `optional` **cloud?**: `string`
 
-Defined in: [types-dev/objects.d.ts:752](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L752)
+Defined in: [types-dev/objects.d.ts:818](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L818)
 
 Link to the adapter if it could be shown in the free cloud, like: vis-2/index.html according to "https://iobroker.net/"
 
@@ -26,7 +26,7 @@ Link to the adapter if it could be shown in the free cloud, like: vis-2/index.ht
 
 > `optional` **color?**: `string`
 
-Defined in: [types-dev/objects.d.ts:748](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L748)
+Defined in: [types-dev/objects.d.ts:814](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L814)
 
 Color
 
@@ -36,7 +36,7 @@ Color
 
 > `optional` **description?**: [`StringOrTranslated`](StringOrTranslated.md)
 
-Defined in: [types-dev/objects.d.ts:760](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L760)
+Defined in: [types-dev/objects.d.ts:826](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L826)
 
 Description of the link. Could be multi-language
 
@@ -46,7 +46,7 @@ Description of the link. Could be multi-language
 
 > `optional` **icon?**: `string`
 
-Defined in: [types-dev/objects.d.ts:750](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L750)
+Defined in: [types-dev/objects.d.ts:816](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L816)
 
 Link to icon, like "vis-2/img/favicon.png"
 
@@ -56,7 +56,7 @@ Link to icon, like "vis-2/img/favicon.png"
 
 > `optional` **intro?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:756](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L756)
+Defined in: [types-dev/objects.d.ts:822](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L822)
 
 If this link should be shown on the intro tab in admin. false = do not show
 
@@ -66,7 +66,7 @@ If this link should be shown on the intro tab in admin. false = do not show
 
 > **link**: `string`
 
-Defined in: [types-dev/objects.d.ts:744](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L744)
+Defined in: [types-dev/objects.d.ts:810](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L810)
 
 Link to the web service of this adapter, like: "%web_protocol%://%ip%:%web_port%/vis-2/edit.html"
 
@@ -76,7 +76,7 @@ Link to the web service of this adapter, like: "%web_protocol%://%ip%:%web_port%
 
 > `optional` **name?**: [`StringOrTranslated`](StringOrTranslated.md)
 
-Defined in: [types-dev/objects.d.ts:746](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L746)
+Defined in: [types-dev/objects.d.ts:812](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L812)
 
 Name of the link. Could be multi-language
 
@@ -86,7 +86,7 @@ Name of the link. Could be multi-language
 
 > `optional` **order?**: `number`
 
-Defined in: [types-dev/objects.d.ts:758](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L758)
+Defined in: [types-dev/objects.d.ts:824](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L824)
 
 Order of the card. Used on "intro" and cloud tabs to sort the links
 
@@ -96,6 +96,6 @@ Order of the card. Used on "intro" and cloud tabs to sort the links
 
 > `optional` **pro?**: `string`
 
-Defined in: [types-dev/objects.d.ts:754](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L754)
+Defined in: [types-dev/objects.d.ts:820](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L820)
 
 Link to the adapter if it could be shown in the pro-cloud, like: vis-2/edit.html according to "https://iobroker.pro/"

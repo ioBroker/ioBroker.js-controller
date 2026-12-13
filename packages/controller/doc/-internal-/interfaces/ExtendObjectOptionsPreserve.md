@@ -6,7 +6,7 @@
 
 # Interface: ExtendObjectOptionsPreserve
 
-Defined in: [types-dev/index.d.ts:653](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/index.d.ts#L653)
+Defined in: [types-dev/index.d.ts:654](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/index.d.ts#L654)
 
 ## Indexable
 

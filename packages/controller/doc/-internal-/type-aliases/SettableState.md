@@ -8,4 +8,4 @@
 
 > **SettableState** = [`AtLeastOne`](AtLeastOne.md)\<[`State`](../interfaces/State.md)\>
 
-Defined in: [types-dev/index.d.ts:349](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/index.d.ts#L349)
+Defined in: [types-dev/index.d.ts:350](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/index.d.ts#L350)
