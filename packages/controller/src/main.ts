@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tools } from '@iobroker/js-controller-common';
 import { Controller } from '@/lib/controller/controller.js';
 import { setupOnStart } from '@/lib/controller/setupOnStart.js';
+import { restoreOnStart } from '@/lib/controller/restoreOnStart.js';
 
 // eslint-disable-next-line unicorn/prefer-module
 const require = createRequire(import.meta.url || `file://${__filename}`);
@@ -33,6 +34,13 @@ export async function init(compactGroupId?: number): Promise<void> {
     // On the first start after an installation or an upgrade. A compact group controller is started by the controller,
     // which did it already
     if (!compactGroupId) {
+        // before `setup first`, which a restore makes run again
+        try {
+            await restoreOnStart({ hostLogPrefix: `host.${tools.getHostName()}` });
+        } catch (err) {
+            console.error(`Cannot check if a backup has to be restored: ${err.message}`);
+        }
+
         try {
             await setupOnStart({ hostLogPrefix: `host.${tools.getHostName()}` });
         } catch (err) {
