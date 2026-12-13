@@ -576,6 +576,61 @@ declare global {
             runtime?: boolean;
         }
 
+        /**
+         * The host message `getStateUsages`, which starts the {@link AdapterCommon.stateUsagesCollector} of an instance on
+         * its host, and what the collector gets on its call `getRequest`
+         */
+        interface StateUsagesInstanceRequest extends StateUsagesRequest {
+            /** The instance whose usages are wanted, e.g. `vis.0`; the message goes to the host of the instance */
+            instance: string;
+        }
+
+        /** The methods a {@link AdapterCommon.stateUsagesCollector} can call at the js-controller, with their results */
+        interface StateUsagesCollectorMethods {
+            /** What is wanted */
+            getRequest(): StateUsagesInstanceRequest;
+            /** An object, `null` if it does not exist */
+            getObject(id: string): Object | null;
+            /** The rows of a view, e.g. `('system', 'state', { startkey: 'scene.0.', endkey: 'scene.0.\u9999' })` */
+            getObjectView(
+                design: string,
+                search: string,
+                params?: GetObjectViewParams,
+            ): { rows: GetObjectViewItem<AnyObject>[] };
+            /** The entries of a directory of the files DB */
+            readDir(id: string, name: string): ReadDirResult[];
+            /** A file of the files DB; a Buffer arrives as Uint8Array through the IPC channel */
+            readFile(id: string, name: string): { file: string | Uint8Array | null; mimeType?: string };
+            /** Whether a file or directory of the files DB exists */
+            fileExists(id: string, name: string): boolean;
+        }
+
+        /** A message of the {@link AdapterCommon.stateUsagesCollector} to the js-controller through the IPC channel */
+        type StateUsagesCollectorMessage =
+            | {
+                  type: 'call';
+                  /** Number of the call, repeated in the reply */
+                  id: number;
+                  method: keyof StateUsagesCollectorMethods;
+                  args: unknown[];
+              }
+            | {
+                  /** The end: the js-controller answers the host message with it and stops the process */
+                  type: 'result';
+                  result: StateUsagesAnswer;
+              };
+
+        /** The reply of the js-controller to a call of the {@link AdapterCommon.stateUsagesCollector} */
+        interface StateUsagesCollectorReply {
+            type: 'reply';
+            /** The number of the call */
+            id: number;
+            /** What the method returned */
+            result?: unknown;
+            /** Set if the call failed */
+            error?: string;
+        }
+
         /** The answer to the message `help` of an adapter with `common.supportedMessages.help` */
         interface HelpAnswer {
             /** English text: the messages with their parameters and answers, the states, and how to use them */
@@ -925,6 +980,19 @@ declare global {
             singletonHost?: boolean;
             /** Whether this adapter may only be installed once in the whole system */
             singleton?: boolean;
+            /**
+             * File of the adapter package, relative to its directory (e.g. `lib/stateUsages.js`), that tells where the adapter
+             * uses states and objects without a running instance - for adapters without a process (`onlyWWW`, `mode: none`),
+             * running only now and then (`once`, `schedule`) or stopped. The js-controller of the host of the instance starts
+             * it as its own Node.js process on the host message `getStateUsages` ({@link StateUsagesInstanceRequest}).
+             *
+             * The file talks to the js-controller only through the IPC channel ({@link StateUsagesCollectorMessage}): it
+             * calls `getRequest` for what is wanted, reads the objects and files with the other methods of
+             * {@link StateUsagesCollectorMethods} (read only, it has no database connection of its own) and ends with
+             * `{ type: 'result', result }` ({@link StateUsagesAnswer}). It is stopped after the result or after 10 s.
+             * A running instance should use the same code for the message `getStateUsages`.
+             */
+            stateUsagesCollector?: string;
             /** Whether the adapter must be stopped before an update */
             stopBeforeUpdate?: boolean;
             /** Overrides the default timeout that ioBroker will wait before force-stopping the adapter */

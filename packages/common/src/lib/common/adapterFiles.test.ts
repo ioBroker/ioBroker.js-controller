@@ -13,6 +13,7 @@ import {
     listDir,
     readFileChunk,
     readFiles,
+    resolveFile,
     splitRelativePath,
 } from './adapterFiles.js';
 
@@ -157,6 +158,28 @@ describe('adapterFiles', () => {
                 this.skip();
             }
             await assert.rejects(() => listDir(root, 'out'), /leads out of the directory/);
+        });
+    });
+
+    describe('resolveFile', () => {
+        it('gives the real path of a file in the package', async () => {
+            const real = await resolveFile(root, 'widgets/test/customWidgets.js');
+            assert.equal(real, await fs.realpath(path.join(root, 'widgets', 'test', 'customWidgets.js')));
+        });
+
+        it('refuses a directory, a missing file and paths out of the package', async () => {
+            await assert.rejects(() => resolveFile(root, 'widgets'), /is no file/);
+            await assert.rejects(() => resolveFile(root, 'missing.js'), /does not exist/);
+            await assert.rejects(() => resolveFile(root, '../outside.txt'), /invalid path/);
+            await assert.rejects(() => resolveFile(root, 'widgets/node_modules/x/index.js'), /node_modules/);
+            await assert.rejects(() => resolveFile(root, 'widgets/.env'), /hidden/);
+        });
+
+        it('refuses a file behind a link out of the package', async function () {
+            if (!(await trySymlink(tmp, path.join(root, 'out'), 'junction'))) {
+                this.skip();
+            }
+            await assert.rejects(() => resolveFile(root, 'out/outside.txt'), /leads out of the directory/);
         });
     });
 

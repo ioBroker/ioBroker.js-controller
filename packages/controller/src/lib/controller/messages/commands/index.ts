@@ -15,6 +15,10 @@ import {
 import { createResourceCommands, type ResourceCommandsDeps } from '@/lib/controller/messages/commands/resources.js';
 import { createSettingsCommands, type SettingsCommandsDeps } from '@/lib/controller/messages/commands/settings.js';
 import { createShellCommands, type ShellCommandsDeps } from '@/lib/controller/messages/commands/shell.js';
+import {
+    createStateUsagesCommands,
+    type StateUsagesCommandsDeps,
+} from '@/lib/controller/messages/commands/stateUsages.js';
 import { createUpgradeCommands, type UpgradeCommandsDeps } from '@/lib/controller/messages/commands/upgrade.js';
 import type { HostCommandHandler } from '@/lib/controller/messages/hostMessageHandler.js';
 
@@ -47,6 +51,8 @@ export interface HostCommandGroupDeps {
     settings: SettingsCommandsDeps;
     /** What the commands for executing shell and CLI commands need */
     shell: ShellCommandsDeps;
+    /** What the command that runs the collector of where an instance uses states and objects needs */
+    stateUsages: StateUsagesCommandsDeps;
     /** What the commands for upgrades, rebuilds and restarts need */
     upgrade: UpgradeCommandsDeps;
 }
@@ -73,5 +79,6 @@ export function createHostCommands(deps: HostCommandGroupDeps): Record<string, H
         ...createResourceCommands(deps.resources),
         ...createMoveCommands(deps.move),
         ...createUpgradeCommands(deps.upgrade),
+        ...createStateUsagesCommands(deps.stateUsages),
     };
 }

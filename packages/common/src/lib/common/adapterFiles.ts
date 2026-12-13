@@ -266,6 +266,33 @@ export async function readFiles(
 }
 
 /**
+ * The real path of a file below `root`, with the same checks as for reading it: nothing above `root`, also not through
+ * a symbolic link, no hidden file and nothing below `node_modules`
+ *
+ * @param root e.g. the package directory of an adapter
+ * @param filePath the file relative to `root`, e.g. `build/stateUsages.js`
+ * @throws {Error} if the path is invalid, leaves `root` or is no file
+ */
+export async function resolveFile(root: string, filePath: unknown): Promise<string> {
+    const real = await resolveBelow(root, splitRelativePath(filePath));
+    if (!(await fs.stat(real)).isFile()) {
+        throw new Error(`"${String(filePath)}" is no file`);
+    }
+    return real;
+}
+
+/**
+ * The real path of a file of an adapter installed on this host, e.g. of its `common.stateUsagesCollector`
+ *
+ * @param adapter name of the adapter, e.g. `vis`
+ * @param filePath the file inside its package, e.g. `lib/stateUsages.js`
+ * @throws {Error} if the adapter is not installed on this host, or see {@link resolveFile}
+ */
+export function resolveAdapterFile(adapter: unknown, filePath: unknown): Promise<string> {
+    return resolveFile(getInstalledAdapterDir(adapter), filePath);
+}
+
+/**
  * List the files of a directory of an adapter installed on this host, for the host command `listAdapterDir`
  *
  * @param adapter name of the adapter, e.g. `wattcycle`

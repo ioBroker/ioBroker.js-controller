@@ -1639,6 +1639,10 @@
           "description": "Adapter can be installed only once in whole system",
           "type": "boolean"
         },
+        "stateUsagesCollector": {
+          "description": "File of the adapter package, relative to its directory (e.g. `lib/stateUsages.js`), that tells where the adapter uses states and objects without a running instance (onlyWWW, mode none, once or schedule, stopped). The js-controller of the host of the instance starts it as its own Node.js process on the host message `getStateUsages` (`{ instance, ids?, lang? }`). Over the IPC channel it calls `getRequest`, reads objects and files with `getObject`, `getObjectView`, `readDir`, `readFile` and `fileExists` (`{ type: 'call', id, method, args }`, replies `{ type: 'reply', id, result?, error? }`) and ends with `{ type: 'result', result: { version: 1, usages, error? } }`",
+          "type": "string"
+        },
         "stopBeforeUpdate": {
           "description": "If adapter must be stopped before update",
           "type": "boolean"

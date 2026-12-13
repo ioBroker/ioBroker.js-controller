@@ -33,6 +33,7 @@ const SUPPORTED_FEATURES_INTERNAL = [
     'CONTROLLER_READ_DISK_DIR', // sendToHost('readDiskDir', { root, path, filter, dirsOnly, showHidden, access }) lists a directory on the disk of the host, only with the entries the user of ioBroker may read, and says which may be selected for `access` (read, write, execute). Since `js-controller` 8.0
     'CONTROLLER_DISK_FILES', // sendToHost('readDiskFile', { namespace, path, offset, length }) hands out files below the data directory of an instance in pieces, sendToHost('deleteDiskFile', { namespace, path }) deletes one, for `iobdisk://` URLs. Since `js-controller` 8.0
     'CONTROLLER_REPOSITORY_FILES', // The content of a repository is a gzipped file of `system.repositories.files`, named in `file` of its entry in `system.repositories`, whose `json` stays null. Since `js-controller` 8.0
+    'CONTROLLER_STATE_USAGES', // sendToHost('getStateUsages', { instance, ids?, lang? }) starts the `common.stateUsagesCollector` of the instance on the host and answers where it uses states and objects, also if the instance does not run. Since `js-controller` 8.1
 ] as const;
 
 export const SUPPORTED_FEATURES = [...SUPPORTED_FEATURES_INTERNAL];
