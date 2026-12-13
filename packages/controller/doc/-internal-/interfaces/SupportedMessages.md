@@ -6,7 +6,7 @@
 
 # Interface: SupportedMessages
 
-Defined in: [types-dev/objects.d.ts:507](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L507)
+Defined in: [types-dev/objects.d.ts:518](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L518)
 
 Object that defines if the adapter supports receiving messages via sendTo.
 Additionally, it defines if specific messages are supported.
@@ -18,7 +18,7 @@ If one property is enabled, the object `system.adapter.<adapterName>.<adapterIns
 
 > `optional` **custom?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:509](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L509)
+Defined in: [types-dev/objects.d.ts:520](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L520)
 
 If custom messages are supported (same as legacy messagebox)
 
@@ -28,7 +28,7 @@ If custom messages are supported (same as legacy messagebox)
 
 > `optional` **deviceManager?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:515](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L515)
+Defined in: [types-dev/objects.d.ts:526](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L526)
 
 If the adapter supports the device manager and thus responds to the corresponding messages
 
@@ -38,7 +38,7 @@ If the adapter supports the device manager and thus responds to the correspondin
 
 > `optional` **getHistory?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:517](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L517)
+Defined in: [types-dev/objects.d.ts:528](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L528)
 
 If the adapter supports getHistory message.
 
@@ -48,7 +48,7 @@ If the adapter supports getHistory message.
 
 > `optional` **help?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:522](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L522)
+Defined in: [types-dev/objects.d.ts:533](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L533)
 
 If the adapter answers the message `help` with HelpAnswer: an English text that describes its messages
 (parameters and answers) and its states, for AI agents (e.g. pi-agent) and script authors.
@@ -59,7 +59,7 @@ If the adapter answers the message `help` with HelpAnswer: an English text that 
 
 > `optional` **notifications?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:511](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L511)
+Defined in: [types-dev/objects.d.ts:522](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L522)
 
 If notification handling is supported, for information, see https://github.com/foxriver76/ioBroker.notification-manager#requirements-for-messaging-adapters
 
@@ -69,7 +69,7 @@ If notification handling is supported, for information, see https://github.com/f
 
 > `optional` **stateUsages?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:528](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L528)
+Defined in: [types-dev/objects.d.ts:539](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L539)
 
 If the adapter answers the message `getStateUsages` (StateUsagesRequest) with StateUsagesAnswer:
 where it uses states and objects (in scripts, views, scenes, ...), so admin can show where an ID is used
@@ -81,6 +81,6 @@ and warn before it is deleted.
 
 > `optional` **stopInstance?**: `number` \| `boolean`
 
-Defined in: [types-dev/objects.d.ts:513](https://github.com/ioBroker/ioBroker.js-controller/blob/e1c792dd10007f3969d1bc1edb508a7fe23bd463/packages/types-dev/objects.d.ts#L513)
+Defined in: [types-dev/objects.d.ts:524](https://github.com/ioBroker/ioBroker.js-controller/blob/27c7c6d640409a23a631fb0ef86625ff2ce9d18e/packages/types-dev/objects.d.ts#L524)
 
 If the adapter supports signal stopInstance. Use number if you need more than 1000 ms for the stop routine. The signal will be sent before stop to the adapter. (used if problems occurred with SIGTERM).
