@@ -71,8 +71,8 @@ declare global {
 
             // Guaranteed channel objects
             type Channel = `script.js.${'common' | 'global'}` | `${string}.${number}.info`;
-            // Either script or channel object
-            type ScriptOrChannel = `script.js.${string}`;
+            // Either script or channel object, of any script engine (script.js.*, script.py.*, ...)
+            type ScriptOrChannel = `script.${string}.${string}`;
             // Guaranteed state objects
             type State = `system.adapter.${string}.${number}.${string}`;
             // Guaranteed enum objects
@@ -468,8 +468,19 @@ declare global {
 
         interface ScriptCommon extends ObjectCommon {
             name: string;
-            /** Defines the type of the script, e.g., TypeScript/ts, Javascript/js or Blockly */
-            engineType: 'TypeScript/ts' | 'Blockly' | 'Rules' | 'Javascript/js';
+            /**
+             * Defines the type of the script, e.g., TypeScript/ts, Javascript/js or Blockly.
+             * Engines of other languages use `<Language>/<extension>`, e.g. Python/py
+             */
+            engineType:
+                | 'TypeScript/ts'
+                | 'Blockly'
+                | 'Rules'
+                | 'FBD'
+                | 'Javascript/js'
+                | 'Python/py'
+                // `& {}` keeps the values above in the editor's suggestions
+                | (`${string}/${string}` & {});
             /** The instance id of the instance that executes this script */
             engine: string;
             /** The source code of this script */

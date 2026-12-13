@@ -3,6 +3,7 @@ import { open, writeFile } from 'node:fs/promises';
 import fs from 'fs-extra';
 import { exec } from 'node:child_process';
 import * as tar from 'tar';
+import semver from 'semver';
 
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
 import type { Client as StatesRedisClient } from '@iobroker/db-states-redis';
@@ -63,6 +64,8 @@ interface RestoreAfterStopOptions {
     force: boolean;
     /** skip adapter deletion, e.g. for setup custom db migration */
     dontDeleteAdapters: boolean;
+    /** accept a backup of an older controller version without `force`, see {@link compareBackupControllerVersion} */
+    allowOlderController?: boolean;
 }
 
 interface Backup {
@@ -92,6 +95,43 @@ export interface RestoreBackupOptions {
     dontDeleteAdapters: boolean;
     /** Gives the password or private key, called only if the backup is encrypted */
     getCredentials?: DecryptionCredentialsProvider;
+    /**
+     * Accept a backup of an older version of the controller without `force`: the installed version takes it over, as
+     * on an upgrade. A backup of a newer version is still refused. The caller has to run `setup first` afterwards
+     */
+    allowOlderController?: boolean;
+    /**
+     * The controller does not run, so it is not stopped first. For the controller that restores a backup while it
+     * starts: stopping "the controller" would stop the one that is starting
+     */
+    controllerStopped?: boolean;
+}
+
+/** How the version of the js-controller in a backup relates to the installed one */
+export type BackupControllerVersion = 'same' | 'older' | 'newer' | 'unknown';
+
+/**
+ * How the version of the js-controller in a backup relates to the installed one
+ *
+ * The host object has the version from the package.json of the controller, with its pre-release. A backup made before
+ * has the one from the io-package.json, without it, so that one counts as the same version as well.
+ *
+ * @param backupVersion the version in the host object of the backup
+ * @param installedVersion the version of the package.json of the installed controller
+ * @param installedIoPackageVersion the version of the io-package.json of the installed controller
+ */
+export function compareBackupControllerVersion(
+    backupVersion: string | undefined,
+    installedVersion: string,
+    installedIoPackageVersion: string,
+): BackupControllerVersion {
+    if (backupVersion === installedVersion || backupVersion === installedIoPackageVersion) {
+        return 'same';
+    }
+    if (!backupVersion || !semver.valid(backupVersion) || !semver.valid(installedVersion)) {
+        return 'unknown';
+    }
+    return semver.lt(backupVersion, installedVersion) ? 'older' : 'newer';
 }
 
 const controllerDir = tools.getControllerDir();
@@ -815,7 +855,7 @@ export class BackupRestore {
      * @param options The restore options
      */
     private async _restoreJsonlBackup(options: RestoreAfterStopOptions): Promise<EXIT_CODES> {
-        const { force, dontDeleteAdapters } = options;
+        const { force, dontDeleteAdapters, allowOlderController } = options;
         const hostname = tools.getHostName();
 
         const backupBaseDir = path.join(this.tmpDir, 'backup');
@@ -847,7 +887,13 @@ export class BackupRestore {
         await objFd.close();
 
         // check that the same controller version is installed as it is contained in backup
-        const exitCode = await this._ensureCompatibility(controllerDir, backupHostName, hostObjArr, force);
+        const exitCode = await this._ensureCompatibility(
+            controllerDir,
+            backupHostName,
+            hostObjArr,
+            force,
+            allowOlderController,
+        );
 
         if (exitCode) {
             // we had an error
@@ -915,7 +961,7 @@ export class BackupRestore {
      * @param options The restore options
      */
     private async _restoreAfterStop(options: RestoreAfterStopOptions): Promise<EXIT_CODES> {
-        const { force, restartOnFinish, dontDeleteAdapters } = options;
+        const { force, restartOnFinish, dontDeleteAdapters, allowOlderController } = options;
 
         const backupBaseDir = path.join(this.tmpDir, 'backup');
         const isJsonl = await fs.pathExists(path.join(backupBaseDir, 'objects.jsonl'));
@@ -953,6 +999,7 @@ export class BackupRestore {
                 restore.config?.system?.hostname || hostname,
                 restore.objects,
                 force,
+                allowOlderController,
             );
 
             if (exitCode) {
@@ -1086,19 +1133,18 @@ export class BackupRestore {
     /**
      * Ensure that installed controller version matches version in backup
      *
-     * The host object has the version from the package.json of the controller, with its pre-release. A backup made
-     * before has the one from the io-package.json, without it, so that one is accepted as well.
-     *
      * @param controllerDir - directory of js-controller
      * @param backupHostname - hostname in backup file
      * @param backupObjects - the objects contained in the backup
      * @param force - if force is true, only log
+     * @param allowOlderController - accept a backup of an older version, see {@link RestoreBackupOptions.allowOlderController}
      */
     private async _ensureCompatibility(
         controllerDir: string,
         backupHostname: string,
         backupObjects: BackupObject[],
         force: boolean,
+        allowOlderController = false,
     ): Promise<void | number> {
         try {
             const ioPackJson = await fs.readJson(path.join(controllerDir, 'io-package.json'));
@@ -1111,23 +1157,33 @@ export class BackupRestore {
             }
 
             const backupVersion = hostObj.value.common.installedVersion;
-            if (backupVersion !== packJson.version && backupVersion !== ioPackJson.common.version) {
-                if (!force) {
-                    console.warn('The current version of js-controller differs from the version in the backup.');
-                    console.warn('The js-controller version of the backup can not be restored automatically.');
-                    console.warn(
-                        `To restore the js-controller version of the backup, execute "npm i iobroker.js-controller@${hostObj.value.common.installedVersion} --omit=dev" inside your ioBroker directory`,
-                    );
-                    console.warn(
-                        'If you really want to restore the backup with the current installed js-controller, execute the restore command with the --force flag',
-                    );
-
-                    return EXIT_CODES.CANNOT_RESTORE_BACKUP;
-                }
-                console.info('The current version of js-controller differs from the version in the backup.');
-                console.info('The js-controller version of the backup can not be restored automatically.');
-                console.info('Note, that your backup might differ in behavior due to this version change!');
+            const relation = compareBackupControllerVersion(backupVersion, packJson.version, ioPackJson.common.version);
+            if (relation === 'same') {
+                return;
             }
+
+            if (allowOlderController && relation === 'older') {
+                console.info(
+                    `The backup was made with js-controller ${backupVersion}, the installed js-controller ${packJson.version} takes it over`,
+                );
+                return;
+            }
+
+            if (!force) {
+                console.warn('The current version of js-controller differs from the version in the backup.');
+                console.warn('The js-controller version of the backup can not be restored automatically.');
+                console.warn(
+                    `To restore the js-controller version of the backup, execute "npm i iobroker.js-controller@${backupVersion} --omit=dev" inside your ioBroker directory`,
+                );
+                console.warn(
+                    'If you really want to restore the backup with the current installed js-controller, execute the restore command with the --force flag',
+                );
+
+                return EXIT_CODES.CANNOT_RESTORE_BACKUP;
+            }
+            console.info('The current version of js-controller differs from the version in the backup.');
+            console.info('The js-controller version of the backup can not be restored automatically.');
+            console.info('Note, that your backup might differ in behavior due to this version change!');
         } catch {
             // ignore
         }
@@ -1409,7 +1465,14 @@ export class BackupRestore {
      * @param options Restore options
      */
     async restoreBackup(options: RestoreBackupOptions): Promise<RestoreBackupReturnValue> {
-        const { name: _name, dontDeleteAdapters, force, getCredentials } = options;
+        const {
+            name: _name,
+            dontDeleteAdapters,
+            force,
+            getCredentials,
+            allowOlderController,
+            controllerStopped,
+        } = options;
 
         let backups;
         let name = typeof _name === 'number' ? _name.toString() : _name;
@@ -1483,11 +1546,14 @@ export class BackupRestore {
             return { exitCode: EXIT_CODES.CANNOT_EXTRACT_FROM_ZIP, objects: this.objects, states: this.states };
         }
 
-        await CLIProcess.stopJSController();
+        if (!controllerStopped) {
+            await CLIProcess.stopJSController();
+        }
         const exitCode = await this._restoreAfterStop({
             restartOnFinish: false,
             force,
             dontDeleteAdapters,
+            allowOlderController,
         });
 
         this.removeTempBackupDir();

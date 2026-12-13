@@ -240,6 +240,13 @@ export interface AuditLogSettings {
 export interface BackupSettings {
     /** Encrypt every backup, also without `--encrypt`. Absent: backups are only encrypted with `--encrypt` */
     encryption?: BackupEncryptionSettings;
+    /**
+     * Restore the newest backup from the folder `iobroker-restore` of a USB stick or of a drive below `/mnt` or `/media`
+     * when the controller starts, as long as the system is fresh. Off when absent - ready-made images switch it on,
+     * because only the image knows that a device is fresh. Switched off by the restore, and at the first start at
+     * which the system is no longer fresh, so a stick plugged in later never overwrites a system that is set up.
+     */
+    restoreOnStart?: boolean;
 }
 
 /** How backups are encrypted */
