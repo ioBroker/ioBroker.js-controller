@@ -51,6 +51,7 @@ import { HostPairing } from '@/lib/controller/host/hostPairing.js';
 import { SystemChecks } from '@/lib/controller/host/systemChecks.js';
 import { PrimaryHostState } from '@/lib/controller/host/primaryHostState.js';
 import { AuditLogManager } from '@/lib/controller/host/auditLogManager.js';
+import { StateUsagesCollector } from '@/lib/controller/host/stateUsagesCollector.js';
 import type { ControllerLogger, RepoRequester, UploadTask } from '@/lib/controller/types.js';
 
 /** Options to create a controller */
@@ -144,6 +145,8 @@ export class Controller {
     #pairing?: HostPairing;
     /** Records what happens to the adapters and instances of this host */
     #auditLog?: AuditLogManager;
+    /** Runs the collectors of where the instances of this host use states and objects */
+    #stateUsagesCollector?: StateUsagesCollector;
     /** What the routing of an incoming state change is called with */
     #stateChangeDeps?: StateChangeRouterDeps;
     /** Handles the plugins of this host */
@@ -367,6 +370,8 @@ export class Controller {
         const messages = this.#messages;
         const instances = this.#instances;
 
+        this.#stateUsagesCollector = new StateUsagesCollector({ objects, logger, hostLogPrefix });
+
         // every group of host commands gets its own bundle, so it is visible here what each may touch
         const commandDeps: HostCommandGroupDeps = {
             files: { objects, messages, logger, hostLogPrefix },
@@ -444,6 +449,14 @@ export class Controller {
                 hostLogPrefix,
             },
             shell: { config: this.#config, messages, logger, hostLogPrefix },
+            stateUsages: {
+                objects,
+                messages,
+                collector: this.#stateUsagesCollector,
+                logger,
+                hostLogPrefix,
+                hostname,
+            },
             upgrade: {
                 objects,
                 states,
@@ -958,6 +971,7 @@ export class Controller {
         // one in the host message handler and the one in the IP manager. A second SIGTERM would then run the
         // whole shutdown a second time, concurrently.
         this.#state.markStopping();
+        this.#stateUsagesCollector?.stopAll();
 
         const wasForced = (await this.#instances?.stopInstances(force, this.#stopTimeout)) ?? false;
 
