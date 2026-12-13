@@ -5782,6 +5782,22 @@ export class ObjectsInRedisClient {
     }
 
     /**
+     * Promise-version of extendObject
+     *
+     * @param id The id of the object to extend
+     * @param obj The partial object to merge into the existing object
+     * @param options The current request options including the user
+     * @deprecated use `extendObject` instead
+     */
+    extendObjectAsync<T extends string>(
+        id: T,
+        obj: ioBroker.PartialObject<ioBroker.ObjectIdToObjectType<T, 'write'>>,
+        options?: ioBroker.ExtendObjectOptions | null,
+    ): Promise<{ id: string; value: ioBroker.AnyObject }> {
+        return this.extendObject(id, obj, options);
+    }
+
+    /**
      * Returns the object id if found
      *
      * @param idOrName The id or name to search for
