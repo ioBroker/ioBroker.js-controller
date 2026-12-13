@@ -951,6 +951,8 @@ async () => {
     let scrChnl: ioBroker.ChannelObject | ioBroker.ScriptObject | null | undefined;
     scrChnl = await adapter.getForeignObjectAsync('script.js.my-script');
     scrChnl = await adapter.getForeignObjectAsync('script.js.my-script.foobar');
+    scrChnl = await adapter.getForeignObjectAsync('script.py.my-script');
+    scrChnl = await adapter.getForeignObjectAsync('script.lua.folder.my-script');
 
     let enm: ioBroker.EnumObject | null | undefined;
     enm = await adapter.getForeignObjectAsync('enum.functions');
@@ -1106,3 +1108,16 @@ async function testCheckPasswordAsync(user: string, password: string): Promise<v
 const _instanceLogLevelOff: ioBroker.InstanceCommon['loglevel'] = 'off';
 // @ts-expect-error "off" is no LogLevel
 const _logLevelOff: ioBroker.LogLevel = 'off';
+
+// Script engines other than javascript: engineType is `<Language>/<extension>`
+const _engineTypes: ioBroker.ScriptCommon['engineType'][] = [
+    'Javascript/js',
+    'TypeScript/ts',
+    'Blockly',
+    'Rules',
+    'FBD',
+    'Python/py',
+    'Lua/lua',
+];
+// @ts-expect-error neither a known value nor `<Language>/<extension>`
+const _invalidEngineType: ioBroker.ScriptCommon['engineType'] = 'Lua';
