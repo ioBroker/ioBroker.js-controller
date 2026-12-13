@@ -36,7 +36,7 @@ Settings for the objects client including connection and namespaces
 
 > **activateSets**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1215
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1227
 
 Activates the usage of sets
 
@@ -50,7 +50,7 @@ Activates the usage of sets
 
 > **addPreserveSettings**(`settings`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1126
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1138
 
 Add object property paths that should be preserved when an object is overwritten (controller only)
 
@@ -590,7 +590,7 @@ Connect to the objects database and set up the change and file subscriptions
 
 > **deactivateSets**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1219
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1231
 
 Deactivates the usage of sets
 
@@ -798,7 +798,7 @@ The user on whose behalf the operation is performed
 
 > **destroy**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1150
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1162
 
 Destructor of the class. Called when shutting down to close the redis connections.
 
@@ -812,7 +812,7 @@ Destructor of the class. Called when shutting down to close the redis connection
 
 > **destroyDB**(`options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1135
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1147
 
 Delete the whole objects database (requires admin rights)
 
@@ -840,7 +840,7 @@ Called once the database has been destroyed
 
 > **destroyDBAsync**(`options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1144
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1156
 
 Promise-version of destroyDB
 
@@ -1020,11 +1020,55 @@ Do not write the object and do not publish an objectChange, if the merge changes
 
 ***
 
+### ~~extendObjectAsync()~~
+
+> **extendObjectAsync**\<`T`\>(`id`, `obj`, `options?`): `Promise`\<\{ `id`: `string`; `value`: [`AnyObject`](../type-aliases/AnyObject.md); \}\>
+
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1085
+
+Promise-version of extendObject
+
+#### Type Parameters
+
+##### T
+
+`T` *extends* `string`
+
+#### Parameters
+
+##### id
+
+`T`
+
+The id of the object to extend
+
+##### obj
+
+[`PartialObjectWorker`](../type-aliases/PartialObjectWorker.md)\<[`ObjectIdToObjectType`](../type-aliases/ObjectIdToObjectType.md)\<`T`, `"write"`\>\>
+
+The partial object to merge into the existing object
+
+##### options?
+
+[`ExtendObjectOptions`](../interfaces/ExtendObjectOptions.md) \| `null`
+
+The current request options including the user
+
+#### Returns
+
+`Promise`\<\{ `id`: `string`; `value`: [`AnyObject`](../type-aliases/AnyObject.md); \}\>
+
+#### Deprecated
+
+use `extendObject` instead
+
+***
+
 ### extendPrimaryHostLock()
 
 > **extendPrimaryHostLock**(`ms`): `Promise`\<`number`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1185
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1197
 
 Extend the primary host lock time
 Value will expire after ms milliseconds
@@ -1085,7 +1129,7 @@ optional user context
 
 > **findObject**(`idOrName`, `type`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1098
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1110
 
 Find an object by its id or name
 
@@ -1123,7 +1167,7 @@ Called with the found id and the original id/name
 
 > **findObject**(`idOrName`, `type`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1109
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1121
 
 Find an object by its id or name
 
@@ -1155,7 +1199,7 @@ Called with the found id and the original id/name
 
 > **findObject**(`idOrName`, `type?`, `options?`): `Promise`\<`string` \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1117
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1129
 
 Find an object by its id or name
 
@@ -1361,7 +1405,7 @@ The user on whose behalf the keys are read
 
 > **getMeta**(`id`): `Promise`\<`string` \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1225
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1237
 
 Get value from meta namespace
 
@@ -2115,7 +2159,7 @@ The user on whose behalf the view is queried
 
 > **getPrimaryHost**(): `Promise`\<`string` \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1197
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1209
 
 Get the name of the primary host
 
@@ -2129,7 +2173,7 @@ Get the name of the primary host
 
 > **getProtocolVersion**(): `Promise`\<`string` \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1177
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1189
 
 Returns the protocol version from DB
 
@@ -2199,7 +2243,7 @@ Function to check if comparisons will work according to the configured Locale
 
 > **loadLuaScripts**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1154
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1166
 
 Load and register the Lua scripts used for atomic operations on the redis server
 
@@ -2213,7 +2257,7 @@ Load and register the Lua scripts used for atomic operations on the redis server
 
 > **migrateToSets**(): `Promise`\<`number`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1173
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1185
 
 Migrate all objects to sets
 
@@ -2501,7 +2545,7 @@ Called with the file content and mime type
 
 > **releasePrimaryHost**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1201
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1213
 
 Ensure we are no longer the primary host
 
@@ -2705,7 +2749,7 @@ The default ACL to use, or null to use the built-in default
 
 > **setExists**(`id`): `Promise`\<`boolean`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1167
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1179
 
 Checks if a given set exists
 
@@ -2889,7 +2933,7 @@ use `setObject` without callback instead
 
 > **setPrimaryHost**(`ms`): `Promise`\<`number`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1193
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1205
 
 Sets the current host as primary if no primary host active
 Value expires after ms milliseconds
@@ -2914,7 +2958,7 @@ ms until value expires
 
 > **setProtocolVersion**(`version`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1207
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1219
 
 Sets the protocol version to the DB
 
@@ -3026,7 +3070,7 @@ The current request options including the user
 
 > **subscribePrimaryHost**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1211
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1223
 
 Subscribe to expired events to get expiration of the primary host
 
