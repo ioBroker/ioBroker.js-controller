@@ -5,10 +5,26 @@ import url from 'node:url';
 import type { Client as ObjectsInRedisClient } from '@iobroker/db-objects-redis';
 import { StateUsagesCollector } from '../src/lib/controller/host/stateUsagesCollector.js';
 import { createStateUsagesCommands } from '../src/lib/controller/messages/commands/stateUsages.js';
-import { silentLogger } from '../src/lib/controller/testing.test-utils.js';
+import type { ControllerLogger } from '../src/lib/controller/types.js';
 import { startController, stopController } from './lib/setup4controller.js';
 
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url));
+
+/**
+ * A logger that drops everything. Not `silentLogger` from testing.test-utils: that file loads modules through the
+ * alias `@/`, which mocha does not resolve here, because these tests run from the root of the repository
+ */
+function silentLogger(): ControllerLogger {
+    const noop = (): void => {};
+    return {
+        silly: noop,
+        debug: noop,
+        info: noop,
+        warn: noop,
+        error: noop,
+        transports: [],
+    } as unknown as ControllerLogger;
+}
 
 /** A collector as vis could write it: the IDs of its views, read through the js-controller */
 const COLLECTOR = `
