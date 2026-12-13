@@ -1620,6 +1620,32 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         }
     });
 
+    it(`${testName}objects client still has the deprecated ...Async methods used by plugins`, async () => {
+        // @iobroker/plugin-base calls them on the objects client
+        const id = `${context.adapterShortName}.0.testObjectsClientAsyncAliases`;
+        const obj: ioBroker.StateObject = {
+            _id: id,
+            type: 'state',
+            common: { name: 'Async aliases', type: 'boolean', role: 'switch', read: true, write: true },
+            native: {},
+        };
+
+        const setResult = await context.objects.setObjectAsync(id, obj);
+        assert.strictEqual(setResult.id, id);
+        assert.deepStrictEqual(await context.objects.getObjectAsync(id), await context.objects.getObject(id));
+
+        const extendResult = await context.objects.extendObjectAsync(id, { common: { name: 'Extended' } });
+        assert.strictEqual(extendResult.id, id);
+        const extended = await context.objects.getObjectAsync(id);
+        assert.strictEqual(extended?.common.name, 'Extended');
+        assert.deepStrictEqual(extendResult.value, extended);
+
+        const viaExtend = await context.objects.extendObject(id, { common: { name: 'Extended' } });
+        assert.deepStrictEqual(viaExtend.value.common, extendResult.value.common);
+
+        await context.objects.delObject(id);
+    });
+
     it(`${testName}extendObject sets the default value of an unchanged object without state`, async () => {
         const id = 'testExtendUnchangedDef';
         const definition = (): ioBroker.PartialObject<ioBroker.StateObject> => ({
