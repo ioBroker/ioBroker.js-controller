@@ -6,7 +6,7 @@
         "node": ">=22.22.2"
     },
     "optionalDependencies": {
-        "@datalust/winston-seq": "^3.0.1",
+        "@datalust/winston-seq": "^4.0.0",
         "winston-syslog": "^2.7.1"
     },
     "dependencies": {
