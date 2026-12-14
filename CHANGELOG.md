@@ -3,6 +3,10 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@GermanBluefox) Host command `upgradeAdapterWithWebserver` installs from a `.tgz` file on the host (`url`), e.g. admin from an uploaded file; feature `CONTROLLER_UPGRADE_FROM_FILE`
+* (@GermanBluefox) Fixed the progress page of an adapter upgrade (admin) losing its final answer and starting the adapter twice
+
 ## 8.0.1 (2026-12-13)
 * (@GermanBluefox) Fixed plugins (e.g. sentry) ignoring `system.adapter.<instance>.plugins.<name>.enabled = false` since 8.0.0: the objects client had lost `extendObjectAsync`, which @iobroker/plugin-base calls; the plugin then fell back to the host setting and logged "Failed to initialize plugin" as error. It is available again as deprecated alias of `extendObject` (#3729)
 * (@GermanBluefox) Host command `getStateUsages` runs `common.stateUsagesCollector` of an instance that does not run

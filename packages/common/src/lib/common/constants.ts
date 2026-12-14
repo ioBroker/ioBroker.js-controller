@@ -34,6 +34,7 @@ const SUPPORTED_FEATURES_INTERNAL = [
     'CONTROLLER_DISK_FILES', // sendToHost('readDiskFile', { namespace, path, offset, length }) hands out files below the data directory of an instance in pieces, sendToHost('deleteDiskFile', { namespace, path }) deletes one, for `iobdisk://` URLs. Since `js-controller` 8.0
     'CONTROLLER_REPOSITORY_FILES', // The content of a repository is a gzipped file of `system.repositories.files`, named in `file` of its entry in `system.repositories`, whose `json` stays null. Since `js-controller` 8.0
     'CONTROLLER_STATE_USAGES', // sendToHost('getStateUsages', { instance, ids?, lang? }) starts the `common.stateUsagesCollector` of the instance on the host and answers where it uses states and objects, also if the instance does not run. Since `js-controller` 8.1
+    'CONTROLLER_UPGRADE_FROM_FILE', // sendToHost('upgradeAdapterWithWebserver', { ..., url }) installs the adapter from a `.tgz` file on the host instead of a version of the repository, e.g. admin itself from a file uploaded to admin. Since `js-controller` 8.1
 ] as const;
 
 export const SUPPORTED_FEATURES = [...SUPPORTED_FEATURES_INTERNAL];

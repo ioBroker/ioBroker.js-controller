@@ -1,7 +1,9 @@
+import { stat } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { tools } from '@iobroker/js-controller-common';
 import type SentryPlugin from '@iobroker/plugin-sentry';
-import { AdapterUpgradeManager } from '@/lib/adapterUpgradeManager.js';
+import { AdapterUpgradeManager, type AdapterUpgradeManagerOptions } from '@/lib/adapterUpgradeManager.js';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { ControllerLogger, UploadTask, InstallQueueEntry } from '@/lib/controller/types.js';
@@ -33,6 +35,36 @@ export interface UpgradeCommandsDeps {
     uploadAdapter: (task: UploadTask) => Promise<void>;
     /** Restarts the whole js-controller process */
     restartSelf: () => Promise<void>;
+    /** Creates the manager of an upgrade with a web server, replaceable for tests */
+    createUpgradeManager?: (
+        options: AdapterUpgradeManagerOptions,
+    ) => Pick<AdapterUpgradeManager, 'stopAdapter' | 'startWebServer' | 'performUpgrade'>;
+}
+
+/**
+ * Checks the file an adapter is upgraded from: an absolute path to an existing `.tgz` file on this host.
+ * Nothing else, no URL, no GitHub repository and no npm package: whoever may send this host command
+ * must not be able to make the host fetch and run code from elsewhere.
+ *
+ * @param url the path from the message
+ * @returns an error text, or null if the file can be installed
+ */
+export async function checkUpgradeFile(url: unknown): Promise<string | null> {
+    if (typeof url !== 'string' || !url) {
+        return 'url must be the path of a .tgz file';
+    }
+    if (!isAbsolute(url) || !url.toLowerCase().endsWith('.tgz')) {
+        return `"${url}" is not an absolute path of a .tgz file`;
+    }
+    try {
+        const stats = await stat(url);
+        if (!stats.isFile()) {
+            return `"${url}" is not a file`;
+        }
+    } catch {
+        return `"${url}" does not exist`;
+    }
+    return null;
 }
 
 /**
@@ -67,26 +99,42 @@ const upgradeController: HostCommand<UpgradeCommandsDeps> = async (deps, msg) =>
 };
 
 /**
- * Upgrade an adapter and provide a web server which informs about the progress
+ * Upgrade an adapter and provide a web server which informs about the progress.
+ * With `url`, the adapter is installed from that `.tgz` file on this host instead of `version` of the repository.
  *
  * @param deps What this group of commands needs
  * @param msg The received message
  */
 const upgradeAdapterWithWebserver: HostCommand<UpgradeCommandsDeps> = async (deps, msg) => {
     const { objects, states, logger, messages } = deps;
-    const { version, adapterName, useHttps, port, certPrivateName, certPublicName } = msg.message;
+    const { version, adapterName, useHttps, port, certPrivateName, certPublicName, url } = msg.message;
 
-    const upgradeManager = new AdapterUpgradeManager({
+    if (url !== undefined) {
+        const error = await checkUpgradeFile(url);
+        if (error) {
+            logger.warn(`${deps.hostLogPrefix} Cannot upgrade ${adapterName} from a file: ${error}`);
+            if (msg.callback) {
+                messages.sendTo(msg.from, msg.command, { result: false, error }, msg.callback);
+            }
+            return;
+        }
+    }
+
+    const options = {
         logger,
         adapterName,
         version,
+        url,
         useHttps,
         objects: objects,
         states: states,
         port,
         certPrivateName,
         certPublicName,
-    });
+    } as AdapterUpgradeManagerOptions;
+    const upgradeManager = deps.createUpgradeManager
+        ? deps.createUpgradeManager(options)
+        : new AdapterUpgradeManager(options);
 
     if (msg.callback) {
         messages.sendTo(msg.from, msg.command, { result: true }, msg.callback);

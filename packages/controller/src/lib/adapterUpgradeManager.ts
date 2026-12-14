@@ -8,7 +8,7 @@ import type { Logger } from 'winston';
 import { tools } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
-import { Upgrade, type ProcessExitCallback } from '@iobroker/js-controller-cli';
+import { Install, Upgrade, type ProcessExitCallback } from '@iobroker/js-controller-cli';
 
 interface Certificates {
     /** Public certificate */
@@ -34,6 +34,8 @@ type WebServerParameters = InsecureWebServerParameters | SecureWebServerParamete
 export type AdapterUpgradeManagerOptions = {
     /** Version of adapter to upgrade too */
     version: string;
+    /** Absolute path of a `.tgz` file on this host to install instead of `version` of the repository */
+    url?: string;
     /** Name of the adapter to upgrade */
     adapterName: string;
     /** The objects DB client */
@@ -72,6 +74,8 @@ export class AdapterUpgradeManager {
     private readonly adapterName: string;
     /** Desired adapter version */
     private readonly version: string;
+    /** The `.tgz` file to install instead of the version of the repository */
+    private readonly url?: string;
     /** Response send by webserver */
     private readonly response: ServerResponse = {
         running: true,
@@ -110,6 +114,7 @@ export class AdapterUpgradeManager {
     constructor(options: AdapterUpgradeManagerOptions) {
         this.adapterName = options.adapterName;
         this.version = options.version;
+        this.url = options.url;
         this.logger = options.logger;
         this.objects = options.objects;
         this.states = options.states;
@@ -160,24 +165,45 @@ export class AdapterUpgradeManager {
     }
 
     /**
-     * Install a given version of the adapter
+     * Install the given version of the adapter, or the given file
      */
     async performUpgrade(): Promise<void> {
+        // the CLI ends with processExit on an error instead of throwing
+        let failed = false;
         const processExitHandler: ProcessExitCallback = exitCode => {
+            if (exitCode) {
+                failed = true;
+            }
             this.log(`Upgrade process exited with code: ${exitCode}`, true);
         };
 
-        const upgrade = new Upgrade({
-            objects: this.objects,
-            processExit: processExitHandler,
-            states: this.states,
-            params: {},
-        });
-
         try {
-            await upgrade.upgradeAdapter(undefined, `${this.adapterName}@${this.version}`, true, true, false);
-            this.response.success = true;
-            this.log(`Successfully upgraded ${this.adapterName} to version ${this.version}`);
+            if (this.url) {
+                const install = new Install({
+                    objects: this.objects,
+                    states: this.states,
+                    processExit: processExitHandler,
+                    params: {},
+                });
+                // the same as `iobroker url <file> <adapter>`: npm install of the file, upload, objects
+                await install.installAdapterFromUrl(this.url, this.adapterName);
+            } else {
+                const upgrade = new Upgrade({
+                    objects: this.objects,
+                    processExit: processExitHandler,
+                    states: this.states,
+                    params: {},
+                });
+                await upgrade.upgradeAdapter(undefined, `${this.adapterName}@${this.version}`, true, true, false);
+            }
+            this.response.success = !failed;
+            if (!failed) {
+                this.log(
+                    this.url
+                        ? `Successfully installed ${this.adapterName} from ${this.url}`
+                        : `Successfully upgraded ${this.adapterName} to version ${this.version}`,
+                );
+            }
         } catch (e) {
             this.log(e.message, true);
             this.response.success = false;
@@ -210,7 +236,8 @@ export class AdapterUpgradeManager {
             this.shutdownAbortController.abort();
         }
 
-        if (!this.server) {
+        // closed already, e.g. by the final answer to one request and the timeout: start the adapter only once
+        if (!this.server?.listening) {
             return;
         }
 
@@ -239,13 +266,17 @@ export class AdapterUpgradeManager {
      * @param res server response
      */
     webServerCallback(req: http.IncomingMessage, res: http.ServerResponse): void {
-        res.writeHead(200);
-        res.end(JSON.stringify(this.response));
-
-        if (!this.response.running) {
-            this.log('Final information delivered');
-            this.shutdownServer();
+        const final = !this.response.running;
+        res.writeHead(200, { 'Content-Type': 'application/json', ...(final ? { Connection: 'close' } : {}) });
+        if (final) {
+            // shut down only after the final answer reached the client: destroying the sockets right after `res.end`
+            // discarded it, and the client saw a failed request instead of the result of the upgrade
+            res.once('finish', () => {
+                this.log('Final information delivered');
+                this.shutdownServer();
+            });
         }
+        res.end(JSON.stringify(this.response));
     }
 
     /**
