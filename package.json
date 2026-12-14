@@ -56,7 +56,7 @@
         "semver": "^7.8.6",
         "sinon": "^22.1.0",
         "ts-json-schema-generator": "~2.9.0",
-        "tsc-alias": "^1.9.10",
+        "tsc-alias": "^1.9.12",
         "tsx": "^4.23.15",
         "typedoc": "^0.28.20",
         "typedoc-plugin-markdown": "^4.14.1",
