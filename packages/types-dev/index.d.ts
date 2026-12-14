@@ -90,7 +90,8 @@ declare global {
             | 'CONTROLLER_READ_DISK_DIR'
             | 'CONTROLLER_DISK_FILES'
             | 'CONTROLLER_REPOSITORY_FILES'
-            | 'CONTROLLER_STATE_USAGES';
+            | 'CONTROLLER_STATE_USAGES'
+            | 'CONTROLLER_UPGRADE_FROM_FILE';
 
         // #region Used resources
         // ---------------------------------------------------------------------------------------------------

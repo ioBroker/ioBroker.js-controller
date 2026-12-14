@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sinon from 'sinon';
+import {
+    checkUpgradeFile,
+    createUpgradeCommands,
+    type UpgradeCommandsDeps,
+} from '@/lib/controller/messages/commands/upgrade.js';
+import type { AdapterUpgradeManagerOptions } from '@/lib/adapterUpgradeManager.js';
+import { silentLogger } from '@/lib/controller/testing.test-utils.js';
+
+/**
+ * A received host message
+ *
+ * @param message its payload
+ */
+function request(message: unknown): ioBroker.SendableMessage {
+    return {
+        command: 'upgradeAdapterWithWebserver',
+        message,
+        from: 'system.adapter.admin.0',
+        callback: { id: 7 },
+    } as ioBroker.SendableMessage;
+}
+
+/** The command on stand-ins */
+function setup(): {
+    upgradeAdapterWithWebserver: ReturnType<typeof createUpgradeCommands>['upgradeAdapterWithWebserver'];
+    sendTo: sinon.SinonStub;
+    createUpgradeManager: sinon.SinonStub;
+    calls: string[];
+} {
+    const sendTo = sinon.stub().resolves();
+    const calls: string[] = [];
+    const createUpgradeManager = sinon.stub().callsFake(() => ({
+        stopAdapter: () => {
+            calls.push('stop');
+            return Promise.resolve();
+        },
+        startWebServer: () => {
+            calls.push('webserver');
+            return Promise.resolve();
+        },
+        performUpgrade: () => {
+            calls.push('upgrade');
+            return Promise.resolve();
+        },
+    }));
+    const deps = {
+        objects: {},
+        states: {},
+        messages: { sendTo },
+        logger: silentLogger(),
+        hostLogPrefix: 'host.testhost',
+        createUpgradeManager,
+    } as unknown as UpgradeCommandsDeps;
+
+    return {
+        upgradeAdapterWithWebserver: createUpgradeCommands(deps).upgradeAdapterWithWebserver,
+        sendTo,
+        createUpgradeManager,
+        calls,
+    };
+}
+
+/**
+ * What the command answered
+ *
+ * @param sendTo the stub the answer went to
+ */
+function answer(sendTo: sinon.SinonStub): unknown {
+    assert.equal(sendTo.callCount, 1, 'exactly one answer');
+    assert.equal(sendTo.firstCall.args[0], 'system.adapter.admin.0');
+    assert.equal(sendTo.firstCall.args[1], 'upgradeAdapterWithWebserver');
+    return sendTo.firstCall.args[2];
+}
+
+describe('host command upgradeAdapterWithWebserver', () => {
+    let dir: string;
+    let file: string;
+
+    before(async () => {
+        dir = await mkdtemp(join(tmpdir(), 'upgrade-file-'));
+        file = join(dir, 'iobroker.admin-8.3.29.tgz');
+        await writeFile(file, 'not really a package');
+        await mkdir(join(dir, 'folder.tgz'));
+    });
+
+    after(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    describe('checkUpgradeFile', () => {
+        it('accepts an existing .tgz file given by its absolute path', async () => {
+            assert.equal(await checkUpgradeFile(file), null);
+        });
+
+        it('refuses everything else', async () => {
+            assert.match((await checkUpgradeFile(undefined))!, /must be the path of a \.tgz file/);
+            assert.match((await checkUpgradeFile(''))!, /must be the path of a \.tgz file/);
+            assert.match((await checkUpgradeFile(42))!, /must be the path of a \.tgz file/);
+            assert.match((await checkUpgradeFile('iobroker.admin-8.3.29.tgz'))!, /not an absolute path/);
+            assert.match((await checkUpgradeFile('https://example.com/iobroker.admin.tgz'))!, /not an absolute path/);
+            assert.match((await checkUpgradeFile('ioBroker/ioBroker.admin'))!, /not an absolute path/);
+            assert.match((await checkUpgradeFile(join(dir, 'iobroker.admin.zip')))!, /not an absolute path/);
+            assert.match((await checkUpgradeFile(join(dir, 'missing.tgz')))!, /does not exist/);
+            assert.match((await checkUpgradeFile(join(dir, 'folder.tgz')))!, /is not a file/);
+        });
+    });
+
+    it('upgrades to the version of the repository as before', async () => {
+        const { upgradeAdapterWithWebserver, sendTo, createUpgradeManager, calls } = setup();
+
+        await upgradeAdapterWithWebserver(
+            request({ version: '8.3.29', adapterName: 'admin', port: 8081, useHttps: false }),
+        );
+
+        const options: AdapterUpgradeManagerOptions = createUpgradeManager.firstCall.args[0];
+        assert.equal(options.adapterName, 'admin');
+        assert.equal(options.version, '8.3.29');
+        assert.equal(options.url, undefined);
+        assert.equal(options.port, 8081);
+        assert.deepEqual(answer(sendTo), { result: true });
+        assert.deepEqual(calls, ['stop', 'webserver', 'upgrade']);
+    });
+
+    it('installs from a file on the host', async () => {
+        const { upgradeAdapterWithWebserver, sendTo, createUpgradeManager, calls } = setup();
+
+        await upgradeAdapterWithWebserver(
+            request({ version: '8.3.29', adapterName: 'admin', port: 8081, useHttps: false, url: file }),
+        );
+
+        const options: AdapterUpgradeManagerOptions = createUpgradeManager.firstCall.args[0];
+        assert.equal(options.url, file);
+        assert.deepEqual(answer(sendTo), { result: true });
+        assert.deepEqual(calls, ['stop', 'webserver', 'upgrade']);
+    });
+
+    it('stops nothing and answers with the error for a file it does not take', async () => {
+        const { upgradeAdapterWithWebserver, sendTo, createUpgradeManager, calls } = setup();
+
+        await upgradeAdapterWithWebserver(
+            request({
+                version: '8.3.29',
+                adapterName: 'admin',
+                port: 8081,
+                useHttps: false,
+                url: 'https://example.com/iobroker.admin-8.3.29.tgz',
+            }),
+        );
+
+        assert.equal(createUpgradeManager.callCount, 0);
+        assert.deepEqual(calls, []);
+        assert.deepEqual(answer(sendTo), {
+            result: false,
+            error: '"https://example.com/iobroker.admin-8.3.29.tgz" is not an absolute path of a .tgz file',
+        });
+    });
+});
