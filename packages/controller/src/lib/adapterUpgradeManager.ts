@@ -4,6 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Logger } from 'winston';
+import fs from 'fs-extra';
 
 import { tools } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
@@ -385,7 +386,22 @@ export class AdapterUpgradeManager {
 
         const certs = obj.native.certificates;
 
-        return { certPrivate: certs[certPrivateName], certPublic: certs[certPublicName] };
+        return {
+            certPrivate: await this.resolveCert(certs[certPrivateName]),
+            certPublic: await this.resolveCert(certs[certPublicName]),
+        };
+    }
+
+    /**
+     * Returns the content of a certificate, which is stored inline or as the path of a file, like the adapters do it
+     *
+     * @param value inline certificate or a path to one
+     */
+    private async resolveCert(value: string): Promise<string> {
+        if (typeof value === 'string' && value.length < 1024 && (await fs.pathExists(value))) {
+            return fs.readFile(value, 'utf8');
+        }
+        return value;
     }
 
     /**
