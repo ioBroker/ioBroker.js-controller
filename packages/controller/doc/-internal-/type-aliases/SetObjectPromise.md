@@ -8,4 +8,4 @@
 
 > **SetObjectPromise** = `Promise`\<[`NonNullCallbackReturnTypeOf`](NonNullCallbackReturnTypeOf.md)\<[`SetObjectCallback`](SetObjectCallback.md)\>\>
 
-Defined in: [types-dev/index.d.ts:721](https://github.com/ioBroker/ioBroker.js-controller/blob/854b5d110a12c51f18a38301a3e6ea46ce5f275d/packages/types-dev/index.d.ts#L721)
+Defined in: [types-dev/index.d.ts:722](https://github.com/ioBroker/ioBroker.js-controller/blob/db6f9887322fd09147fc96fcd5bca86084ddfdbc/packages/types-dev/index.d.ts#L722)
