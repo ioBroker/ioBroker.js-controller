@@ -1631,7 +1631,7 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         };
 
         const setResult = await context.objects.setObjectAsync(id, obj);
-        assert.strictEqual(setResult.id, id);
+        assert.strictEqual(setResult?.id, id);
         assert.deepStrictEqual(await context.objects.getObjectAsync(id), await context.objects.getObject(id));
 
         const extendResult = await context.objects.extendObjectAsync(id, { common: { name: 'Extended' } });
