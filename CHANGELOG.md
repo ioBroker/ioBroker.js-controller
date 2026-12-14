@@ -3,7 +3,7 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
-## __WORK IN PROGRESS__
+## 8.0.1 (2026-12-13)
 * (@GermanBluefox) Fixed plugins (e.g. sentry) ignoring `system.adapter.<instance>.plugins.<name>.enabled = false` since 8.0.0: the objects client had lost `extendObjectAsync`, which @iobroker/plugin-base calls; the plugin then fell back to the host setting and logged "Failed to initialize plugin" as error. It is available again as deprecated alias of `extendObject` (#3729)
 * (@GermanBluefox) Host command `getStateUsages` runs `common.stateUsagesCollector` of an instance that does not run
 * (@GermanBluefox) Restore on the first start: a host with `backup.restoreOnStart: true` in `iobroker.json` - the ready-made images set it, a normal installation does not - restores the newest backup of a folder `iobroker-restore` on a USB stick or a drive below `/media` or `/mnt` (on Windows of a drive letter) before it starts, so a new device takes over the system of the old one. USB sticks that are not mounted are mounted read-only with `sudo -n mount` for the search. It restores only while the system is fresh (local objects database, one host, no instance but `admin.0`, `discovery.0` and `backitup.0`) and switches the flag off after the restore and at the first start at which the system is no longer fresh. A backup of an older js-controller is taken over by the installed one, the adapters of the image stay installed and `setup first` runs afterwards. `iobroker restore` itself is unchanged. See "Restore on the first start" in the README
