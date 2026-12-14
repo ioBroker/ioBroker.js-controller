@@ -10,7 +10,7 @@
         "deep-clone": "^3.0.3",
         "ioredis": "^5.11.1",
         "mime-types": "^3.0.2",
-        "node.extend": "^2.0.3",
+        "node.extend": "^2.0.4",
         "semver": "^7.8.6"
     },
     "keywords": [
