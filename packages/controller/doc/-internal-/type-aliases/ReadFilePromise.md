@@ -8,4 +8,4 @@
 
 > **ReadFilePromise** = `Promise`\<\{ `file`: `string` \| `Buffer` \| `null`; `mimeType?`: `string`; \}\>
 
-Defined in: [types-dev/index.d.ts:823](https://github.com/ioBroker/ioBroker.js-controller/blob/854b5d110a12c51f18a38301a3e6ea46ce5f275d/packages/types-dev/index.d.ts#L823)
+Defined in: [types-dev/index.d.ts:824](https://github.com/ioBroker/ioBroker.js-controller/blob/db6f9887322fd09147fc96fcd5bca86084ddfdbc/packages/types-dev/index.d.ts#L824)
