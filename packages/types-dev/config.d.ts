@@ -107,6 +107,8 @@ interface DatabaseConnectionOptions {
      */
     name?: string;
     sentinels?: Array<{ host: string; port: number }>;
+    /** Sentinel only: follow a master switch announced by the Sentinels, also when the old master hangs. Default: true */
+    failoverDetector?: boolean;
 }
 
 /** Configuration of a database connection (objects or states) */
