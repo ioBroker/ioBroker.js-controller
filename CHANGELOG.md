@@ -7,6 +7,7 @@
 * (@arsalankhan786777) Fixed the upgrade of an adapter with web server (admin) failing with `PEM routines::no start line` and leaving the adapter disabled if the certificates in `system.certificates` are file paths (#3760)
 * (@GermanBluefox) Host command `upgradeAdapterWithWebserver` installs from a `.tgz` file on the host (`url`), e.g. admin from an uploaded file; feature `CONTROLLER_UPGRADE_FROM_FILE`
 * (@GermanBluefox) Fixed the progress page of an adapter upgrade (admin) losing its final answer and starting the adapter twice
+* (@AlanSRU) io-package schema: `common.adminTab.name` may be a plain string as well as a multilingual object, as the typings and admin already allow (fixes #3477)
 * (@GermanBluefox) Fixed the warning `ERESOLVE overriding peer dependency` for `@opentelemetry/api` at every npm install in the ioBroker folder since 8.0.0, e.g. of an adapter: `@iobroker/plugin-sentry` 3.2.1 installed `@opentelemetry/api` 1.10.0 below itself, and `@opentelemetry/sdk-trace-base` 2.x accepts only versions below 1.10.0. Updated `@iobroker/plugin-sentry` to 3.2.2, which keeps the versions of `@sentry/node` 10.78 (ioBroker/plugin-sentry#398)
 
 ## 8.0.1 (2026-12-13)

@@ -1284,8 +1284,15 @@
               "type": "string"
             },
             "name": {
-              "description": "Name of TAB (multilingual object) in admin",
-              "$ref": "#/definitions/multilingual"
+              "description": "Name of TAB in admin: a string, or a multilingual object",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/multilingual"
+                }
+              ]
             },
             "order": {
               "description": "Position of the TAB in the admin menu. The built-in tabs use 1 to 120, a TAB without order gets 200. 0 counts as not set. Once the user has sorted the menu, the stored order wins.",
