@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -77,5 +80,55 @@ describe('lib/adapterUpgradeManager: progress server', () => {
         manager.shutdownServer();
         await wait(50);
         assert.equal(starts(), 1);
+    });
+});
+
+/**
+ * A manager whose `system.certificates` object holds the given certificates
+ *
+ * @param certificates `native.certificates` of `system.certificates`
+ */
+function managerWithCertificates(certificates: Record<string, string>): AdapterUpgradeManager {
+    return new AdapterUpgradeManager({
+        adapterName: 'admin',
+        version: '8.3.29',
+        logger: silentLogger(),
+        objects: { getObjectAsync: () => Promise.resolve({ native: { certificates } }) } as any,
+        states: {} as any,
+        useHttps: true,
+        certPublicName: 'public',
+        certPrivateName: 'private',
+        port: 0,
+    });
+}
+
+describe('lib/adapterUpgradeManager: certificates', () => {
+    const names = { certPublicName: 'public', certPrivateName: 'private' };
+
+    it('takes inline certificates as they are', async () => {
+        const manager = managerWithCertificates({ public: 'public PEM', private: 'private PEM' });
+
+        assert.deepEqual(await manager.getCertificates(names), {
+            certPublic: 'public PEM',
+            certPrivate: 'private PEM',
+        });
+    });
+
+    it('reads certificates which are stored as file paths', async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'iob-certs-'));
+        try {
+            const publicFile = path.join(dir, 'iobroker.crt');
+            const privateFile = path.join(dir, 'iobroker.key');
+            await writeFile(publicFile, 'public PEM');
+            await writeFile(privateFile, 'private PEM');
+            const manager = managerWithCertificates({ public: publicFile, private: privateFile });
+
+            assert.deepEqual(await manager.getCertificates(names), {
+                certPublic: 'public PEM',
+                certPrivate: 'private PEM',
+            });
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
     });
 });
