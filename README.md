@@ -984,7 +984,9 @@ Each host shows its role in `system.host.<hostname>.isPrimary`. The primary host
 #### Stop the instances when the database is lost
 A host notices a lost database only when its connections close. In a network partition in which no packet arrives, they can stay open for minutes, and the instances of the host keep driving their devices meanwhile. If another host should take over these devices, the isolated host must stop its instances first.
 
-With `dbLossTimeout` (in ms) in `iobroker.json`, the controller reads from the objects and the states database every second. If one of them does not answer for this time, it logs `A database did not answer for ... s (system.dbLossTimeout), stopping all instances` and stops all instances of the host at once, as it does when the connection closes. It is off by default.
+With `dbLossTimeout` (in ms) in `iobroker.json`, the controller reads from the objects and the states database every second. If one of them does not answer for this time, it logs `A database did not answer for ... s (system.dbLossTimeout), stopping all instances` and stops all instances of the host at once, as it does when the connection closes.
+
+If `dbLossTimeout` is not set, the check is on with 60 seconds where the fence is on (`system.fence`, else with more than one host) and both databases are Redis. The controller says so in an info line at start. With a single host, with `fence: false`, or with file or JSONL databases it is off unless set. Set `dbLossTimeout: 0` to turn it off.
 
 ```json5
 {
@@ -1000,7 +1002,7 @@ With `dbLossTimeout` (in ms) in `iobroker.json`, the controller reads from the o
 
 - The instances stay stopped until the database answers again. Then the controller restarts itself via `iobroker restart` and starts them. Where nothing restarts the controller, e.g. a Docker image in which `iobroker restart` is blocked, it stays stopped until it is started manually or the container is restarted.
 - Choose a time well above the longest pause of the database, e.g. 10 to 30 seconds, otherwise a busy database stops the instances. Values below 5000 are ignored with a warning, the check is off then.
-- When the databases run in the js-controller of one host (file or JSONL), all other hosts with this setting stop their instances when that host is stopped or frozen for longer than this time.
+- When the databases run in the js-controller of one host (file or JSONL), all other hosts with this setting stop their instances when that host is stopped or frozen for longer than this time. That is why there is no default for file or JSONL: a host cannot tell whether it is cut off or whether the host of the database hangs, and in the second case nobody can take over.
 - A host that is frozen (a paused VM, a process stuck in swap) does not count its own pause as a lost database. When it resumes, it checks its instances as soon as it notices that its `alive` state expired, which takes up to one status interval (15 seconds by default).
 
 This setting and the checks of the controller cannot guarantee that an isolated or frozen host stops before another host takes over: an instance can run on for the time it takes to notice. To close that gap completely, the host must be stopped from outside before another one takes over, e.g. by VM high availability, STONITH (fencing via a power switch or the hypervisor), or a hardware watchdog.

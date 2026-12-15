@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@AlanSRU) **Behaviour change for multihost with Redis:** where the fence is on (`system.fence`, else with more than one host) and both databases are Redis, a host stops all its instances if a database does not answer for 60 s, also in a network partition that never closes the connection. Before, this needed `system.dbLossTimeout` in `iobroker.json`. The controller logs an info line at start when this default applies; set `system.dbLossTimeout` to `0` for the old behaviour. A value in `iobroker.json` still wins; single hosts, `fence: false` and file or JSONL databases are unchanged (#3520)
 * (@arsalankhan786777) Fixed the upgrade of an adapter with web server (admin) failing with `PEM routines::no start line` and leaving the adapter disabled if the certificates in `system.certificates` are file paths (#3760)
 * (@GermanBluefox) Host command `upgradeAdapterWithWebserver` installs from a `.tgz` file on the host (`url`), e.g. admin from an uploaded file; feature `CONTROLLER_UPGRADE_FROM_FILE`
 * (@GermanBluefox) Fixed the progress page of an adapter upgrade (admin) losing its final answer and starting the adapter twice
