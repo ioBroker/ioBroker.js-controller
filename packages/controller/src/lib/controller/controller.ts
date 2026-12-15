@@ -828,7 +828,7 @@ export class Controller {
 
     /**
      * Watch both databases if `system.dbLossTimeout` is set, or by default where the fence is on and both databases
-     * are Redis: a partition in which no packet arrives never closes the sockets, so the disconnect handling would
+     * are Redis Sentinel: a partition in which no packet arrives never closes the sockets, so the disconnect handling would
      * not run and the instances would keep driving their devices
      */
     async #startDbLossWatchdog(): Promise<void> {
@@ -857,7 +857,7 @@ export class Controller {
         }
         if (isDefault) {
             this.#logger.info(
-                `${this.#hostLogPrefix} Stopping all instances if a database does not answer for ${timeoutMs / 1_000} s (default of system.dbLossTimeout where the fence is on and the databases are Redis). Set system.dbLossTimeout to 0 in iobroker.json to turn this off`,
+                `${this.#hostLogPrefix} Stopping all instances if a database does not answer for ${timeoutMs / 1_000} s (default of system.dbLossTimeout where the fence is on and the databases are Redis Sentinel). Set system.dbLossTimeout to 0 in iobroker.json to turn this off`,
             );
         }
         const setting = isDefault

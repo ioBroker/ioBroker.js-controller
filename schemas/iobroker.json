@@ -76,7 +76,7 @@
                   "minimum": 5000
                 }
               ],
-              "description": "Stop all instances if the objects or states DB did not answer for this time in ms, until the DB answers again and the controller starts them. Absent: 60000 where the fence is on and both DBs are Redis, else off. 0: off. Values below 5000 are ignored with a warning"
+              "description": "Stop all instances if the objects or states DB did not answer for this time in ms, until the DB answers again and the controller starts them. Absent: 60000 where the fence is on and both DBs are Redis Sentinel, else off. 0: off. Values below 5000 are ignored with a warning"
             }
           },
           "required": [

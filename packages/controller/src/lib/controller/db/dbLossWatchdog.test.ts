@@ -103,11 +103,12 @@ describe('system.dbLossTimeout in the schema of iobroker.json', () => {
 });
 
 describe('resolveDbLossTimeout', () => {
-    const redis = { objects: { type: 'redis' }, states: { type: 'redis' } };
+    const sentinels = ['10.0.0.1', '10.0.0.2', '10.0.0.3'];
+    const redis = { objects: { type: 'redis', host: sentinels }, states: { type: 'redis', host: sentinels } };
     const OFF = { timeoutMs: 0, isDefault: false };
     const DEFAULT = { timeoutMs: DEFAULT_DB_LOSS_TIMEOUT_MS, isDefault: true };
 
-    it('is 60 s by default with more than one host and Redis', () => {
+    it('is 60 s by default with more than one host and Redis Sentinel', () => {
         assert.equal(DEFAULT_DB_LOSS_TIMEOUT_MS, 60_000);
         assert.deepEqual(resolveDbLossTimeout({ ...redis, system: {} }, 2), DEFAULT);
     });
@@ -122,6 +123,16 @@ describe('resolveDbLossTimeout', () => {
 
     it('is not applied with fence: false', () => {
         assert.deepEqual(resolveDbLossTimeout({ ...redis, system: { fence: false } }, 3), OFF);
+    });
+
+    it('is not applied with a single Redis server, also when only one of the databases is', () => {
+        const single = { type: 'redis', host: '10.0.0.1' };
+        assert.deepEqual(resolveDbLossTimeout({ objects: single, states: single, system: {} }, 3), OFF);
+        assert.deepEqual(resolveDbLossTimeout({ objects: redis.objects, states: single, system: {} }, 3), OFF);
+        assert.deepEqual(
+            resolveDbLossTimeout({ objects: single, states: redis.states, system: { fence: true } }, 3),
+            OFF,
+        );
     });
 
     it('is not applied with JSONL or file, also when only one of the databases is', () => {
