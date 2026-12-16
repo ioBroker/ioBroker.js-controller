@@ -221,19 +221,36 @@ export async function readEnvironmentStamp(adapterName: string): Promise<PythonE
 }
 
 /**
- * Derive the Python module to start from the adapter's `common.main`
+ * Read the start file of a Python adapter: `main` in its `package.json`, as for a Node.js adapter
+ *
+ * Read from disk on every start rather than taken from the instance object, so an adapter updated
+ * on the fly starts with its new entry point.
+ *
+ * @param adapterDir directory the adapter is installed in
+ * @returns the value of `main`, or `undefined` if it is not a string
+ */
+export async function readPythonMain(adapterDir: string): Promise<string | undefined> {
+    const pack = await fs.readJSON(path.join(adapterDir, 'package.json'));
+    return typeof pack?.main === 'string' ? pack.main : undefined;
+}
+
+/**
+ * Derive the Python module to start from `main` in the adapter's `package.json`
  *
  * The convention is `python/<module>/__main__.py`, mirroring how the package is
  * laid out in the repository. The module is started with `-m` rather than by
  * file path, because a file started directly is not part of a package and its
  * relative imports fail.
  *
+ * `common.main` of `io-package.json` is not consulted: it is deprecated for every adapter, and no
+ * Python adapter was published before the start file moved to `package.json`.
+ *
  * @param adapterDir directory the adapter is installed in
- * @param main value of `common.main`, relative to the adapter directory
+ * @param main value of `main` in `package.json`, relative to the adapter directory
  */
 export function resolvePythonEntry(adapterDir: string, main?: string): PythonEntryPoint {
     if (!main) {
-        throw new Error('common.main is not set, cannot determine the Python module');
+        throw new Error('"main" is not set in package.json, cannot determine the Python module');
     }
 
     // Matched strictly against the documented layout instead of merely looking for a trailing
@@ -245,7 +262,7 @@ export function resolvePythonEntry(adapterDir: string, main?: string): PythonEnt
     const match = /^python\/(?!\.\.?\/)([^/]+)\/__main__\.py$/.exec(main.replace(/\\/g, '/'));
 
     if (!match) {
-        throw new Error(`common.main must follow the layout "python/<module>/__main__.py", got "${main}".`);
+        throw new Error(`"main" in package.json must follow the layout "python/<module>/__main__.py", got "${main}".`);
     }
 
     return { module: match[1], cwd: path.join(adapterDir, 'python') };
@@ -257,7 +274,7 @@ export interface SpawnPythonOptions {
     adapterName: string;
     /** Directory the adapter is installed in */
     adapterDir: string;
-    /** Value of `common.main` */
+    /** Value of `main` in `package.json`, from {@link readPythonMain} */
     main?: string;
     /** Interpreter to use, from {@link checkPythonEnvironment} */
     interpreter: string;

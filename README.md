@@ -490,16 +490,24 @@ the native type stripping of Node.js cannot be used, as Node.js refuses it for f
 **Feature status:** experimental
 
 An adapter can be written in Python instead of Node.js by setting `common.platform` in its
-`io-package.json` and pointing `common.main` at the package's `__main__.py`:
+`io-package.json` and pointing `main` in its `package.json` at the package's `__main__.py`, the
+same field that names the start file of a Node.js adapter:
 
 ```json
 {
     "common": {
-        "platform": "Python",
-        "main": "python/myadapter/__main__.py"
+        "platform": "Python"
     }
 }
 ```
+
+```json
+{
+    "main": "python/myadapter/__main__.py"
+}
+```
+
+`common.main` is not read for a Python adapter, and the `io-package.json` schema rejects it.
 
 `platform` has always been the field describing what an adapter is written in; its only value so far
 was `Javascript/Node.js`, which stays the default. Every existing adapter therefore keeps the

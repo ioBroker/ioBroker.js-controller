@@ -15,6 +15,8 @@ import {
     buildPythonEnv,
     checkPythonEnvironment,
     isPythonAdapter,
+    readPythonMain,
+    resolvePythonEntry,
     spawnPythonAdapter,
     unsupportedPythonDbConfig,
 } from '@/lib/pythonRuntime.js';
@@ -178,6 +180,7 @@ export class InstanceStarter {
         // before anything below can return early - a pending upload, a blocked version, a failed dependency check -
         // because a scheduled run branches on the field alone and would then use a stale one.
         delete proc.pythonInterpreter;
+        delete proc.pythonMain;
 
         const instance = proc.config;
         const name = id.split('.')[2];
@@ -365,7 +368,20 @@ export class InstanceStarter {
                 return;
             }
 
+            // The module to start is "main" of package.json, as for a Node.js adapter. Checked here rather
+            // than left to the spawn, so a wrong entry is reported once with the reason instead of as a
+            // failed start after the environment check passed.
+            let pythonMain: string | undefined;
+            try {
+                pythonMain = await readPythonMain(adapterDir);
+                resolvePythonEntry(adapterDir, pythonMain);
+            } catch (e) {
+                logger.error(`${hostLogPrefix} startInstance ${name}.${instanceNo}: ${e.message}`);
+                return;
+            }
+
             proc.pythonInterpreter = env.interpreter;
+            proc.pythonMain = pythonMain;
         }
 
         // read node.js engine requirements -- not applicable to Python adapters. Their equivalent,
@@ -706,7 +722,7 @@ export class InstanceStarter {
                     proc.process = spawnPythonAdapter({
                         adapterName: name,
                         adapterDir,
-                        main: instance.common.main,
+                        main: proc.pythonMain,
                         interpreter: proc.pythonInterpreter,
                         args,
                         env: buildPythonEnv(config, instanceNo, instance.common.loglevel),

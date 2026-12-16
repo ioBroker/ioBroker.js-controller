@@ -60,9 +60,16 @@ In `io-package.json`:
     "common": {
         "platform": "Python",
         "mode": "daemon",
-        "main": "python/pyexample/__main__.py",
-        "dependencies": [{ "py-controller": ">=0.1.0" }]
+        "dependencies": [{ "js-controller": ">=8.0.2" }, { "py-controller": ">=0.1.0" }]
     }
+}
+```
+
+In `package.json`:
+
+```json
+{
+    "main": "python/pyexample/__main__.py"
 }
 ```
 
@@ -70,10 +77,15 @@ In `io-package.json`:
   `"Javascript/Node.js"` keeps everything exactly as it was. (The controller compares the value
   case-insensitively, because the field is hand-written and wrong casing already exists in the
   wild; the schema only accepts the exact spelling.)
-- `common.main` must follow the layout `python/<module>/__main__.py`. The controller starts the
-  module with `python -m <module>` from the adapter's `python/` directory — started by module
-  rather than by file path, because a file started directly is not part of a package and its
-  relative imports fail. Nested packages (`python/a/b/__main__.py`) are rejected.
+- `main` in `package.json` names the start file, as for a Node.js adapter, and must follow the
+  layout `python/<module>/__main__.py`. The controller starts the module with `python -m <module>`
+  from the adapter's `python/` directory — started by module rather than by file path, because a
+  file started directly is not part of a package and its relative imports fail. Nested packages
+  (`python/a/b/__main__.py`) are rejected. A missing or malformed `main` is logged when the
+  instance is started, and the instance is not started.
+- `common.main` is **not** read for a Python adapter: it is deprecated for every adapter, and there
+  is no fallback to it. Up to js-controller 8.0.1 the controller took the start file from
+  `common.main` instead, so a Python adapter that drops it needs js-controller 8.0.2 or newer.
 - **`common.dependencies` must list `py-controller`.** Every Python adapter needs it, and it is a
   hard requirement rather than a convenience: the controller only ever *checks* for an environment,
   so without py-controller none is ever built and the instance is never started — it just logs
@@ -93,7 +105,7 @@ In `io-package.json`:
   └── python/
       ├── pyproject.toml       # dependencies and build backend
       └── <module>/
-          └── __main__.py      # common.main points here
+          └── __main__.py      # main of package.json points here
   ```
 
   `pyproject.toml` must declare a `[build-system]`. Without one the installer falls back to
@@ -101,8 +113,9 @@ In `io-package.json`:
 - Adapters are still distributed as npm packages (`iobroker.<name>`) and installed the usual way;
   the `python/` directory simply ships inside the package.
 
-The `io-package.json` schema enforces for Python adapters: `main` is required and must match the
-layout above, `compact` must not be `true`, and `nodeProcessParams` must be absent. The following
+The `io-package.json` schema enforces for Python adapters: `main` must be absent (the start file
+is `main` of `package.json`, which this schema cannot see), `compact` must not be `true`, and
+`nodeProcessParams` must be absent. The following
 `common` attributes are meaningless for Python and ignored (or rejected by the schema):
 
 | Attribute                                     | Why                                                                                                                                                                                                                                                                                     |
@@ -252,6 +265,30 @@ adapter framework does; process-level CPU/memory monitoring by the controller wo
 needs nothing from the adapter. The two states that only mean something on V8 — `memHeapUsed` and
 `memHeapTotal` — are not created for a Python instance at all; `eventLoopLag` is, and says `asyncio`
 rather than Node.js.
+
+## Blocking the event loop
+
+The SDK runs every hook and every call of an adapter in **one asyncio event loop**. Whatever blocks
+that loop stops everything else in the process for as long as it blocks, including what the
+controller relies on:
+
+- The heartbeat stops. `alive`, `connected` and the other status states are written every 15 s
+  and expire after 25 s, so a loop blocked for longer makes admin show the instance as not
+  running, while its process is plainly there. `eventLoopLag` is what names that cause afterwards.
+- `sigKill` is not answered. A stop requested while the loop is blocked is not seen, the process
+  is killed with `SIGKILL` after `common.stopTimeout`, and `on_unload()` never runs.
+- Messages (`sendTo`) and state changes are not delivered until the loop runs again.
+
+Typical culprits are synchronous libraries: `requests`, `time.sleep()`, serial or socket reads
+without timeout, long computations. They belong in a thread, with
+`await asyncio.to_thread(func, *args)`, or are replaced by their asyncio counterparts
+(`aiohttp`/`httpx`, `asyncio.sleep()`).
+
+The SDK itself is **not thread-safe**. Code running in another thread — a function handed to
+`asyncio.to_thread()`, or a callback a library calls from its own thread (MQTT clients, serial
+readers, BLE stacks) — must not call SDK methods directly. It returns its result to the loop, or
+hands the call over with `asyncio.run_coroutine_threadsafe(coro, loop)` or
+`loop.call_soon_threadsafe(...)`.
 
 ## Messaging (`sendTo`)
 
