@@ -8,4 +8,4 @@
 
 > **WelcomeScreenEntry** = `string` \| \{ `color`: `string`; `img`: `string`; `link`: `string`; `name`: `string`; `order?`: `number`; \}
 
-Defined in: [types-dev/objects.d.ts:503](https://github.com/ioBroker/ioBroker.js-controller/blob/db6f9887322fd09147fc96fcd5bca86084ddfdbc/packages/types-dev/objects.d.ts#L503)
+Defined in: [types-dev/objects.d.ts:503](https://github.com/ioBroker/ioBroker.js-controller/blob/caa1e676133d1be8852daa898cc4abe87c611bfb/packages/types-dev/objects.d.ts#L503)

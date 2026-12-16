@@ -324,6 +324,9 @@ export class ObjectsInRedisClient {
             this.settings.connection.options.name = this.settings.connection.sentinelName
                 ? this.settings.connection.sentinelName
                 : 'mymaster';
+            // follow a master switch announced by the Sentinels: without it a client stays on a master that hangs
+            // (no error, the socket stays open) although the Sentinels have promoted another one
+            this.settings.connection.options.failoverDetector ??= true;
             this.log.debug(
                 `${this.namespace} Redis Objects: Use Sentinel for connection: ${
                     this.settings.connection.options.name

@@ -1,7 +1,7 @@
 {
     "name": "iobroker.js-controller",
     "type": "module",
-    "version": "8.0.2-alpha.0-20261214-db6f98873",
+    "version": "8.0.2-alpha.1-20261215-caa1e6761",
     "engines": {
         "node": ">=22.22.2"
     },
@@ -20,7 +20,7 @@
         "@iobroker/js-controller-common": "file:../common",
         "@iobroker/js-controller-common-db": "file:../common-db",
         "@iobroker/plugin-base": "~4.0.0",
-        "@iobroker/plugin-sentry": "~3.2.1",
+        "@iobroker/plugin-sentry": "~3.2.2",
         "axios": "^1.21.0",
         "cron-parser": "^5.10.6",
         "debug": "^4.4.3",
