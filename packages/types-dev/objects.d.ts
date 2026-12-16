@@ -537,7 +537,49 @@ declare global {
              * and warn before it is deleted.
              */
             stateUsages?: boolean;
+            /**
+             * If the adapter answers the message `getHealth` ({@link HealthRequest}) with {@link HealthAnswer}: what is
+             * wrong that only the adapter knows, e.g. a license that ends, a login that is rejected or a script that
+             * stopped. admin asks every running instance with this flag during the check of its system health.
+             */
+            health?: boolean;
         }
+
+        /** The message `getHealth` to an adapter with `common.supportedMessages.health` */
+        interface HealthRequest {
+            /** The language of the system, for the texts that are not given in all languages */
+            lang?: Languages;
+        }
+
+        /** The area of the system health that a finding counts in */
+        type HealthLens = 'running' | 'config' | 'devices' | 'security' | 'recovery' | 'tidy';
+
+        /**
+         * One finding of an adapter: a condition, not an event. It is reported as long as it is true, and it is gone
+         * when the adapter no longer reports it.
+         */
+        interface HealthFinding {
+            /** The kind of finding, e.g. `licenseExpires`: letters, digits, `_` and `-`. Findings of one kind are shown together */
+            check: string;
+            /** `error` - something does not work, `warning` - it will not work soon or works badly, `info` - good to know */
+            severity: 'error' | 'warning' | 'info';
+            /** The area of the score, `config` if not set */
+            lens?: HealthLens;
+            /** What it is about, e.g. `script.js.Heating`; the instance if not set. Two findings of one kind need different subjects */
+            subject?: string;
+            /** The heading of the findings of this kind, e.g. "Licenses that expire soon" */
+            title: StringOrTranslated;
+            /** What is wrong, e.g. "The license expires on 3 January" */
+            message: StringOrTranslated;
+            /** Where it is repaired: starting with `#`, a route inside admin, otherwise a URL. The settings of the instance if not set */
+            link?: string;
+        }
+
+        /**
+         * The answer to the message `getHealth`, within 10 seconds: answer from what the adapter knows, do not ask a
+         * server for it. admin takes at most 20 findings.
+         */
+        type HealthAnswer = HealthFinding[] | { findings: HealthFinding[] };
 
         /** The message `getStateUsages` to an adapter with `common.supportedMessages.stateUsages` */
         interface StateUsagesRequest {
