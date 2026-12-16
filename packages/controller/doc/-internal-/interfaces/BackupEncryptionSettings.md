@@ -6,7 +6,7 @@
 
 # Interface: BackupEncryptionSettings
 
-Defined in: [types-dev/config.d.ts:253](https://github.com/ioBroker/ioBroker.js-controller/blob/caa1e676133d1be8852daa898cc4abe87c611bfb/packages/types-dev/config.d.ts#L253)
+Defined in: [types-dev/config.d.ts:255](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/config.d.ts#L255)
 
 How backups are encrypted
 
@@ -16,7 +16,7 @@ How backups are encrypted
 
 > **mode**: `"password"` \| `"publicKey"`
 
-Defined in: [types-dev/config.d.ts:259](https://github.com/ioBroker/ioBroker.js-controller/blob/caa1e676133d1be8852daa898cc4abe87c611bfb/packages/types-dev/config.d.ts#L259)
+Defined in: [types-dev/config.d.ts:261](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/config.d.ts#L261)
 
 `password`: with a password, asked for or taken from `--password-file` or `IOB_BACKUP_PASSWORD`.
 `publicKey`: with the public key below, without a password - for unattended backups. Only the private key,
@@ -28,6 +28,6 @@ which should not be kept on this host, can restore them.
 
 > `optional` **publicKey?**: `string`
 
-Defined in: [types-dev/config.d.ts:261](https://github.com/ioBroker/ioBroker.js-controller/blob/caa1e676133d1be8852daa898cc4abe87c611bfb/packages/types-dev/config.d.ts#L261)
+Defined in: [types-dev/config.d.ts:263](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/config.d.ts#L263)
 
 The public key of `iobroker backup keygen`, needed for the mode `publicKey`

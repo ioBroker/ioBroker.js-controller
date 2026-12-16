@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/db-states-file",
     "type": "module",
-    "version": "8.0.2-alpha.1-20261215-caa1e6761",
+    "version": "8.0.2",
     "engines": {
         "node": ">=22.22.2"
     },
