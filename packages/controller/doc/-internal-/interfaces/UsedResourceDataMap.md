@@ -6,7 +6,7 @@
 
 # Interface: UsedResourceDataMap
 
-Defined in: [types-dev/index.d.ts:177](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L177)
+Defined in: [types-dev/index.d.ts:177](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L177)
 
 Maps every known resource type to its strictly typed payload.
 To introduce a new resource type, add its `RESOURCE_TYPE: RESOURCE_TYPE_Data` entry here
@@ -18,7 +18,7 @@ To introduce a new resource type, add its `RESOURCE_TYPE: RESOURCE_TYPE_Data` en
 
 > **bluetooth**: [`BluetoothResourceData`](BluetoothResourceData.md)
 
-Defined in: [types-dev/index.d.ts:182](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L182)
+Defined in: [types-dev/index.d.ts:182](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L182)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types-dev/index.d.ts:182](https://github.com/ioBroker/ioBroker.js-c
 
 > **gpio**: [`GpioResourceData`](GpioResourceData.md)
 
-Defined in: [types-dev/index.d.ts:183](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L183)
+Defined in: [types-dev/index.d.ts:183](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L183)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types-dev/index.d.ts:183](https://github.com/ioBroker/ioBroker.js-c
 
 > **serialPort**: [`SerialPortResourceData`](SerialPortResourceData.md)
 
-Defined in: [types-dev/index.d.ts:178](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L178)
+Defined in: [types-dev/index.d.ts:178](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L178)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: [types-dev/index.d.ts:178](https://github.com/ioBroker/ioBroker.js-c
 
 > **tcpPort**: [`TcpPortResourceData`](TcpPortResourceData.md)
 
-Defined in: [types-dev/index.d.ts:179](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L179)
+Defined in: [types-dev/index.d.ts:179](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L179)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: [types-dev/index.d.ts:179](https://github.com/ioBroker/ioBroker.js-c
 
 > **udpPort**: [`UdpPortResourceData`](UdpPortResourceData.md)
 
-Defined in: [types-dev/index.d.ts:180](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L180)
+Defined in: [types-dev/index.d.ts:180](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L180)
 
 ***
 
@@ -58,4 +58,4 @@ Defined in: [types-dev/index.d.ts:180](https://github.com/ioBroker/ioBroker.js-c
 
 > **usb**: [`UsbResourceData`](UsbResourceData.md)
 
-Defined in: [types-dev/index.d.ts:181](https://github.com/ioBroker/ioBroker.js-controller/blob/ea586c812d683d76aecfc7cf95388df6c933c454/packages/types-dev/index.d.ts#L181)
+Defined in: [types-dev/index.d.ts:181](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L181)

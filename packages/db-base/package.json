@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/db-base",
     "type": "module",
-    "version": "8.0.2",
+    "version": "8.0.3-alpha.0-20261216-14988f49e",
     "engines": {
         "node": ">=22.22.2"
     },
