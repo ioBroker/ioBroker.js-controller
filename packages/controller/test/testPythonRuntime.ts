@@ -13,6 +13,7 @@ import {
     getPythonInterpreter,
     isPythonAdapter,
     pythonLogLevel,
+    readPythonMain,
     resolvePythonEntry,
     spawnPythonAdapter,
     unsupportedPythonDbConfig,
@@ -105,7 +106,7 @@ describe('pythonRuntime', () => {
     });
 
     describe('resolvePythonEntry', () => {
-        it('derives module and working directory from common.main', () => {
+        it('derives module and working directory from main of package.json', () => {
             const entry = resolvePythonEntry(
                 '/opt/iobroker/node_modules/iobroker.pyexample',
                 'python/pyexample/__main__.py',
@@ -115,7 +116,7 @@ describe('pythonRuntime', () => {
             assert.equal(entry.cwd, path.join('/opt/iobroker/node_modules/iobroker.pyexample', 'python'));
         });
 
-        it('accepts backslashes, because io-package.json is written on Windows too', () => {
+        it('accepts backslashes, because package.json is written on Windows too', () => {
             const entry = resolvePythonEntry('/adapters/iobroker.foo', 'python\\foo\\__main__.py');
 
             assert.equal(entry.module, 'foo');
@@ -159,7 +160,53 @@ describe('pythonRuntime', () => {
         });
 
         it('rejects a missing main', () => {
-            assert.throws(() => resolvePythonEntry('/adapters/iobroker.foo', undefined), /common\.main/);
+            assert.throws(
+                () => resolvePythonEntry('/adapters/iobroker.foo', undefined),
+                /"main" is not set in package\.json/,
+            );
+        });
+    });
+
+    describe('readPythonMain', () => {
+        let adapterDir: string;
+
+        beforeEach(async () => {
+            adapterDir = await fs.mkdtemp(path.join(os.tmpdir(), 'iob-python-main-'));
+        });
+
+        afterEach(async () => {
+            await fs.remove(adapterDir);
+        });
+
+        it('reads main of package.json', async () => {
+            await fs.writeJSON(path.join(adapterDir, 'package.json'), { main: 'python/foo/__main__.py' });
+
+            assert.equal(await readPythonMain(adapterDir), 'python/foo/__main__.py');
+        });
+
+        it('does not fall back to common.main of io-package.json', async () => {
+            // common.main is deprecated for every adapter, and no Python adapter was published while
+            // the controller still read it. An adapter that has only that gets the error naming
+            // package.json, not a start from a field the schema rejects.
+            await fs.writeJSON(path.join(adapterDir, 'package.json'), { name: 'iobroker.foo' });
+            await fs.writeJSON(path.join(adapterDir, 'io-package.json'), {
+                common: { platform: 'Python', main: 'python/foo/__main__.py' },
+            });
+
+            const main = await readPythonMain(adapterDir);
+
+            assert.equal(main, undefined);
+            assert.throws(() => resolvePythonEntry(adapterDir, main), /"main" is not set in package\.json/);
+        });
+
+        it('ignores a main that is not a string', async () => {
+            await fs.writeJSON(path.join(adapterDir, 'package.json'), { main: 42 });
+
+            assert.equal(await readPythonMain(adapterDir), undefined);
+        });
+
+        it('fails if package.json cannot be read', async () => {
+            await assert.rejects(readPythonMain(adapterDir));
         });
     });
 

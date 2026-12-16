@@ -750,7 +750,7 @@ Defined in: [types-dev/objects.d.ts:979](https://github.com/ioBroker/ioBroker.js
 Language the adapter is written in. `Javascript/Node.js` is the default and covers
 every existing adapter. `Python` makes the controller start the adapter from the
 virtual environment maintained by the `py-controller` adapter instead of with
-Node.js; `common.main` then points at the package's `__main__.py`.
+Node.js; `main` of `package.json` then points at the package's `__main__.py`.
 
 ***
 
