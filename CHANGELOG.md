@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@AlanSRU) Redis Sentinel: the objects and states clients follow a master switch announced by the Sentinels (ioredis `failoverDetector`). Before, a client stayed on a master that hangs without closing its connections, although the Sentinels had promoted another one; it can be turned off with `failoverDetector: false` in the connection options in `iobroker.json`
 * (@arsalankhan786777) Fixed the upgrade of an adapter with web server (admin) failing with `PEM routines::no start line` and leaving the adapter disabled if the certificates in `system.certificates` are file paths (#3760)
 * (@GermanBluefox) Host command `upgradeAdapterWithWebserver` installs from a `.tgz` file on the host (`url`), e.g. admin from an uploaded file; feature `CONTROLLER_UPGRADE_FROM_FILE`
 * (@GermanBluefox) Fixed the progress page of an adapter upgrade (admin) losing its final answer and starting the adapter twice
