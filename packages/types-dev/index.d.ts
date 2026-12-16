@@ -91,7 +91,9 @@ declare global {
             | 'CONTROLLER_DISK_FILES'
             | 'CONTROLLER_REPOSITORY_FILES'
             | 'CONTROLLER_STATE_USAGES'
-            | 'CONTROLLER_UPGRADE_FROM_FILE';
+            | 'CONTROLLER_UPGRADE_FROM_FILE'
+            | 'CONTROLLER_OS_UPGRADE'
+            | 'CONTROLLER_OS_REBOOT';
 
         // #region Used resources
         // ---------------------------------------------------------------------------------------------------

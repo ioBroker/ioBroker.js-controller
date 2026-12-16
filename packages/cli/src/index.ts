@@ -7,7 +7,7 @@ export { Upgrade } from '@/lib/setup/setupUpgrade.js';
 export { Install } from '@/lib/setup/setupInstall.js';
 export { Repo, type CLIRepoOptions } from '@/lib/setup/setupRepo.js';
 export { BackupRestore } from '@/lib/setup/setupBackup.js';
-export { PacketManager, type UpgradePacket } from '@/lib/setup/setupPacketManager.js';
+export { PacketManager, type UpgradePacket, type UpgradeResult } from '@/lib/setup/setupPacketManager.js';
 export {
     checkAdapterCompatibility,
     type AdapterCompatibilityInput,

@@ -35,6 +35,8 @@ const SUPPORTED_FEATURES_INTERNAL = [
     'CONTROLLER_REPOSITORY_FILES', // The content of a repository is a gzipped file of `system.repositories.files`, named in `file` of its entry in `system.repositories`, whose `json` stays null. Since `js-controller` 8.0
     'CONTROLLER_STATE_USAGES', // sendToHost('getStateUsages', { instance, ids?, lang? }) starts the `common.stateUsagesCollector` of the instance on the host and answers where it uses states and objects, also if the instance does not run. Since `js-controller` 8.1
     'CONTROLLER_UPGRADE_FROM_FILE', // sendToHost('upgradeAdapterWithWebserver', { ..., url }) installs the adapter from a `.tgz` file on the host instead of a version of the repository, e.g. admin itself from a file uploaded to admin. Since `js-controller` 8.1
+    'CONTROLLER_OS_UPGRADE', // sendToHost('upgradeOs', { full }) upgrades all OS packages with updates, or with `full: true` the whole system (`apt-get full-upgrade`); progress in `system.host.<host>.osUpgradeStatus`, a required restart of the system in `system.host.<host>.rebootRequired` and `rebootRequiredPackages`. Since `js-controller` 8.1
+    'CONTROLLER_OS_REBOOT', // sendToHost('rebootSystem') restarts the system of the host (Linux, not Docker) if the user of ioBroker may run `reboot`. Since `js-controller` 8.1
 ] as const;
 
 export const SUPPORTED_FEATURES = [...SUPPORTED_FEATURES_INTERNAL];
