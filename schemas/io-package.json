@@ -906,6 +906,10 @@
             "stateUsages": {
               "description": "If adapter answers the message `getStateUsages` (`{ ids?: string[], lang?: string }`) with `{ version: 1, usages: [{ id, pattern?, access?, where: string[], objectId?, link?, active?, runtime? }], error? }`: where it uses states and objects (in scripts, views, scenes, ...), so admin can show where an ID is used and warn before it is deleted",
               "type": "boolean"
+            },
+            "health": {
+              "description": "If adapter answers the message `getHealth` (`{ lang?: string }`) with a list of findings `[{ check, severity: 'error' | 'warning' | 'info', lens?, subject?, title, message, link? }]`: what is wrong that only the adapter knows (a license that ends, a login that is rejected, a script that stopped, ...), shown and counted by the system health of admin",
+              "type": "boolean"
             }
           }
         },
