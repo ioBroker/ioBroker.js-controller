@@ -101,6 +101,8 @@ export interface Process {
     engine?: string;
     /** Interpreter of the virtual environment; only set for adapters with `common.platform: "Python"` */
     pythonInterpreter?: string;
+    /** Start file of a Python adapter, `main` of its `package.json`; set together with `pythonInterpreter` */
+    pythonMain?: string;
     /** Timestamp of the last cleanup of the stored errors */
     lastCleanErrors?: number;
     /** Timestamp of the last start of the instance */

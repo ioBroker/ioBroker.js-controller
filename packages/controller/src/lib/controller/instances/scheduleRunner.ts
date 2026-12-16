@@ -123,7 +123,7 @@ export class ScheduleRunner {
                 proc.process = spawnPythonAdapter({
                     adapterName: instance.common.name,
                     adapterDir,
-                    main: instance.common.main,
+                    main: proc.pythonMain,
                     interpreter: proc.pythonInterpreter,
                     args,
                     env: buildPythonEnv(config, instance._id.split('.').pop() || '0', instance.common.loglevel),
@@ -313,7 +313,7 @@ export class ScheduleRunner {
                 proc.process = spawnPythonAdapter({
                     adapterName: instance.common.name,
                     adapterDir,
-                    main: instance.common.main,
+                    main: proc.pythonMain,
                     interpreter: proc.pythonInterpreter,
                     args,
                     env: buildPythonEnv(config, instance._id.split('.').pop() || '0', instance.common.loglevel),
