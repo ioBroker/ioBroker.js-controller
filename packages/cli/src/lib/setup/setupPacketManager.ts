@@ -29,10 +29,29 @@ export interface UpgradePacket {
     version?: string;
 }
 
+/** What an upgrade of several or all packages did */
+export interface UpgradeResult {
+    /** The packages that were to be upgraded, empty where the packet manager does not name them (full upgrade, yum) */
+    packages: string[];
+    /** The output of the packet manager */
+    output: string;
+}
+
 /** A Debian package name, optionally with the architecture, e.g. `libc6:i386` */
 const APT_PACKAGE_NAME = /^[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?$/;
 /** A Debian version, optionally with epoch and revision, e.g. `1:2.36-9+deb12u10` */
 const APT_PACKAGE_VERSION = /^[A-Za-z0-9.+~:-]+$/;
+
+/** Options of every apt-get call that changes packages, so that it runs without anybody there to answer */
+const APT_UNATTENDED_OPTIONS = [
+    // keep a locally changed configuration file, take the default of the package otherwise
+    '-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold',
+    // another apt, e.g. the automatic updates, is waited for up to 5 minutes
+    '-o DPkg::Lock::Timeout=300',
+];
+
+/** The output of an upgrade of the whole system can be long */
+const UPGRADE_MAX_BUFFER = 16 * 1024 * 1024;
 
 /**
  * Builds the command that upgrades exactly the given packets with apt-get.
@@ -63,14 +82,40 @@ export function aptUpgradeCommand(packets: UpgradePacket[], sudo: boolean): stri
     return [
         ...(sudo ? ['sudo'] : []),
         'apt-get install --only-upgrade -y -q',
-        // keep a locally changed configuration file, take the default of the package otherwise
-        '-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold',
-        // another apt, e.g. the automatic updates, is waited for up to 5 minutes
-        '-o DPkg::Lock::Timeout=300',
+        ...APT_UNATTENDED_OPTIONS,
         ...packets.map(p => (p.version ? `${p.name}=${p.version}` : p.name)),
         // whatever still asks reads the end of the input instead of waiting forever
         '</dev/null',
     ].join(' ');
+}
+
+/**
+ * Builds the command of a full upgrade with apt-get: every package of the system is upgraded, and packages are
+ * installed or removed where the new versions need it. Like {@link aptUpgradeCommand} it asks nothing, keeps a
+ * locally changed configuration file and waits for a running apt.
+ *
+ * @param sudo whether apt-get has to run with sudo
+ */
+export function aptFullUpgradeCommand(sudo: boolean): string {
+    return [...(sudo ? ['sudo'] : []), 'apt-get full-upgrade -y -q', ...APT_UNATTENDED_OPTIONS, '</dev/null'].join(' ');
+}
+
+/**
+ * The names of the packages in the output of `apt list --upgradeable`, e.g. `libc6` of
+ * `libc6/stable-security 2.36-9+deb12u10 amd64 [upgradable from: 2.36-9+deb12u9]`. Lines that name no package, e.g.
+ * a warning, are skipped, and so is a name that apt would not accept, as the names end up in a shell command.
+ *
+ * @param lines the lines as {@link PacketManager.listUpgradeablePackages} returns them
+ */
+export function aptUpgradeablePackageNames(lines: string[]): string[] {
+    const names = new Set<string>();
+    for (const line of lines) {
+        const name = /^([^/\s]+)\//.exec(line.trim())?.[1];
+        if (name && APT_PACKAGE_NAME.test(name)) {
+            names.add(name);
+        }
+    }
+    return [...names];
 }
 
 /**
@@ -333,11 +378,7 @@ export class PacketManager {
             const command = aptUpgradeCommand(packets, this.sudo);
             // package lists that are a few days old name versions which the mirror has deleted meanwhile (404)
             await this.update();
-            // no dialog of debconf: sudo drops the variable, there the closed input keeps debconf from waiting
-            await execAsync(command, {
-                env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' },
-                maxBuffer: 16 * 1024 * 1024,
-            });
+            await this.#runApt(command);
             return;
         }
 
@@ -348,6 +389,94 @@ export class PacketManager {
 
             await execAsync(`${(this.sudo ? 'sudo ' : '') + this.manager} ${upgradeCmd}`);
         }
+    }
+
+    /**
+     * Upgrade all packages for which updates are available, as {@link listUpgradeablePackages} lists them after the
+     * package lists were updated. With apt they are upgraded like {@link upgrade} does it: no package is removed, a
+     * new one is only installed where an upgraded one needs it. With yum, `yum upgrade` upgrades them.
+     *
+     * @returns the packages that were to be upgraded (only with apt) and the output of the packet manager
+     */
+    async upgradeAll(): Promise<UpgradeResult> {
+        await this.#assertMayChangePackages();
+
+        if (this.manager === 'yum') {
+            return { packages: [], output: await this.#runYumUpgrade() };
+        }
+
+        await this.update();
+        const packages = aptUpgradeablePackageNames(await this.listUpgradeablePackages());
+        if (!packages.length) {
+            return { packages, output: '' };
+        }
+        const output = await this.#runApt(
+            aptUpgradeCommand(
+                packages.map(name => ({ name })),
+                this.sudo,
+            ),
+        );
+        return { packages, output };
+    }
+
+    /**
+     * Upgrade the whole system: with apt `apt-get full-upgrade`, which also installs and removes packages where the
+     * new versions need it, with yum `yum upgrade`.
+     *
+     * @returns the output of the packet manager, no packages, as apt names them only in its output
+     */
+    async fullUpgrade(): Promise<UpgradeResult> {
+        await this.#assertMayChangePackages();
+
+        if (this.manager === 'yum') {
+            return { packages: [], output: await this.#runYumUpgrade() };
+        }
+
+        await this.update();
+        return { packages: [], output: await this.#runApt(aptFullUpgradeCommand(this.sudo)) };
+    }
+
+    /**
+     * Throws if no packet manager was found, or if the user of ioBroker may not run it as root
+     */
+    async #assertMayChangePackages(): Promise<void> {
+        await this.ready();
+
+        if (!this.manager) {
+            throw new Error('No supported packet manager (apt or yum) found');
+        }
+        if (!this.sudo && process.getuid?.() !== 0) {
+            throw new Error(
+                `The user of ioBroker may not run ${this.manager} as root ("sudo -n ${this.manager}" is not allowed), so the packages of the system cannot be upgraded from ioBroker`,
+            );
+        }
+    }
+
+    /**
+     * Runs a command of apt-get that changes packages
+     *
+     * @param command the command, from {@link aptUpgradeCommand} or {@link aptFullUpgradeCommand}
+     * @returns its output
+     */
+    async #runApt(command: string): Promise<string> {
+        // no dialog of debconf: sudo drops the variable, there the closed input keeps debconf from waiting
+        const { stdout } = await execAsync(command, {
+            env: { ...process.env, DEBIAN_FRONTEND: 'noninteractive' },
+            maxBuffer: UPGRADE_MAX_BUFFER,
+        });
+        return stdout || '';
+    }
+
+    /**
+     * Upgrades all packages with yum
+     *
+     * @returns its output
+     */
+    async #runYumUpgrade(): Promise<string> {
+        const { stdout } = await execAsync(`${this.sudo ? 'sudo ' : ''}yum upgrade -y`, {
+            maxBuffer: UPGRADE_MAX_BUFFER,
+        });
+        return stdout || '';
     }
 
     /**

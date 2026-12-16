@@ -86,6 +86,50 @@ export function getHostObjects(options: GetHostOptions): TaskObject[] {
         });
 
         objs.push({
+            _id: `${id}.rebootRequired`,
+            type: 'state',
+            common: {
+                name: 'System reboot required',
+                type: 'boolean',
+                read: true,
+                write: false,
+                desc: 'The system has to be restarted to finish updates, e.g. of the kernel. Only checked on Linux outside of Docker',
+                role: 'indicator',
+                def: false,
+            },
+            native: {},
+        });
+
+        objs.push({
+            _id: `${id}.rebootRequiredPackages`,
+            type: 'state',
+            common: {
+                name: 'Packages that require a system reboot',
+                type: 'array',
+                read: true,
+                write: false,
+                desc: 'JSON list of the packages (or "kernel <release>") that require the restart of the system',
+                role: 'list',
+                def: '[]',
+            },
+            native: {},
+        });
+
+        objs.push({
+            _id: `${id}.osUpgradeStatus`,
+            type: 'state',
+            common: {
+                name: 'Status of the last upgrade of the operating system',
+                type: 'string',
+                read: true,
+                write: false,
+                desc: 'JSON: status (running, done, error), full, start, end, packages, error and the last lines of the output of the packet manager, written by the host command upgradeOs',
+                role: 'json',
+            },
+            native: {},
+        });
+
+        objs.push({
             _id: `${id}.discoveredHosts`,
             type: 'state',
             common: {

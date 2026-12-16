@@ -403,6 +403,51 @@ If a package fails, the response will have a value of `false` for `success` and 
 
 Currently only upgrading of packages is supported. If you need a specific OS dependency for your adapter, you can specify it inside `io-package.json` with the field `osDependencies`.
 
+The packages with available updates are in the state `system.host.<hostName>.osPackageUpdates` (JSON list of the lines of `apt list --upgradeable`). They are checked when the repository is updated.
+
+#### Upgrade all packages or the whole system
+
+**Feature status:** New in 8.1.0
+
+**Feature Flag for detection:** `CONTROLLER_OS_UPGRADE`
+
+```typescript
+const result = await sendToHostAsync('system.host.test', 'upgradeOs', {
+    // false (default): upgrade all packages with updates, as `apt-get install --only-upgrade` does: no package is removed,
+    // a new one is only installed where an upgraded one needs it.
+    // true: `apt-get full-upgrade`, which also installs and removes packages where the new versions need it
+    full: false,
+});
+// { success: true, packages: ['libc6', ...], output: '<last lines of apt-get>', rebootRequired: true, rebootRequiredPackages: ['libc6'] }
+// or { success: false, error: '...' }
+```
+
+The controller answers when `apt-get` (or `yum upgrade` with yum) is done, which can take minutes. Meanwhile and afterwards, the state `system.host.<hostName>.osUpgradeStatus` (JSON) shows it: `status` (`running`, `done` or `error`), `full`, `start`, `end`, `packages`, `error` and the last lines of the output in `output`. So a page that was reloaded during the upgrade can still show how it ended. Only one upgrade runs at a time. The changes need the user of ioBroker to run `apt-get` as root without a password (`sudo -n apt-get`), as the ioBroker installer sets it up; in Docker the upgrade is refused, as the system comes with the image there.
+
+#### System reboot required
+
+The state `system.host.<hostName>.rebootRequired` is `true` if the system has to be restarted to finish updates, and `system.host.<hostName>.rebootRequiredPackages` lists what needs it (JSON). It is checked on Linux outside of Docker when the controller starts, when the repository is updated and after every upgrade of OS packages. It is required if
+
+- `/var/run/reboot-required` exists (Ubuntu, Debian with `update-notifier-common`), with the packages from `/var/run/reboot-required.pkgs`,
+- a newer kernel of the same flavour is installed in `/lib/modules` (e.g. `kernel 6.1.0-29-amd64` while `6.1.0-28-amd64` runs), or the image of the running kernel (`/boot/vmlinuz-<release>`, the `kernel*.img` of a Raspberry Pi) was written after the system was started, or
+- `needs-restarting -r` (yum/dnf) asks for it.
+
+When it becomes required, the notification `systemRebootRequired` is created; when it is no longer required, e.g. after the restart, the notification is removed.
+
+#### Restart the system
+
+**Feature status:** New in 8.1.0
+
+**Feature Flag for detection:** `CONTROLLER_OS_REBOOT`
+
+```typescript
+const result = await sendToHostAsync('system.host.test', 'rebootSystem', null);
+// { success: true } - the system restarts a second later
+// or { success: false, error: '...' }
+```
+
+This works on Linux outside of Docker, if the controller runs as root or the user of ioBroker may run `reboot` with `sudo` without a password (`sudo -n reboot`), as the ioBroker installer sets it up. The system stops ioBroker as on every shutdown.
+
 ### Custom installation logic
 
 **Feature status:** New in 5.0.0

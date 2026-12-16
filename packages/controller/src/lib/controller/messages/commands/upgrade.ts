@@ -258,11 +258,68 @@ const upgradeOsPackages: HostCommand<UpgradeCommandsDeps> = async (deps, msg) =>
         logger.warn(`${hostLogPrefix} Could not check for new OS updates after upgrade: ${e.message}`);
     }
 
+    try {
+        await systemChecks.checkRebootRequired();
+    } catch (e) {
+        logger.warn(`${hostLogPrefix} Could not check whether the system has to be restarted: ${e.message}`);
+    }
+
     if (restartRequired) {
         logger.info(`${hostLogPrefix} Restart js-controller because desired after package upgrade`);
         await wait(200);
         await deps.restartSelf();
     }
+};
+
+/**
+ * Upgrade the operating system: all packages with updates, or with `full: true` the whole system. Answers when the
+ * packet manager is done, with `success`, the upgraded `packages`, the last lines of its `output` and whether the
+ * system has to be restarted now (`rebootRequired`, `rebootRequiredPackages`); or with `success: false` and `error`.
+ *
+ * @param deps What this group of commands needs
+ * @param msg The received message
+ */
+const upgradeOs: HostCommand<UpgradeCommandsDeps> = async (deps, msg) => {
+    const { systemChecks, messages } = deps;
+    const full = msg.message?.full === true;
+
+    let answer: Record<string, unknown>;
+    try {
+        answer = { success: true, ...(await systemChecks.upgradeOs({ full, requestedBy: msg.from })) };
+    } catch (e) {
+        answer = { success: false, error: e.message };
+    }
+    if (msg.callback) {
+        messages.sendTo(msg.from, msg.command, answer, msg.callback);
+    }
+};
+
+/**
+ * Restart the system (Linux, not Docker). Answers first with `success: true`, or with `success: false` and `error`
+ * if the user of ioBroker may not do that here, then restarts it.
+ *
+ * @param deps What this group of commands needs
+ * @param msg The received message
+ */
+const rebootSystem: HostCommand<UpgradeCommandsDeps> = async (deps, msg) => {
+    const { logger, hostLogPrefix, systemChecks, messages } = deps;
+
+    try {
+        await systemChecks.checkMayReboot();
+    } catch (e) {
+        if (msg.callback) {
+            messages.sendTo(msg.from, msg.command, { success: false, error: e.message }, msg.callback);
+        }
+        return;
+    }
+
+    if (msg.callback) {
+        messages.sendTo(msg.from, msg.command, { success: true }, msg.callback);
+    }
+    logger.warn(`${hostLogPrefix} Restarting the system on request of ${msg.from}`);
+    // let the answer be sent
+    await wait(1_000);
+    systemChecks.rebootSystem();
 };
 
 /**
@@ -327,6 +384,8 @@ export function createUpgradeCommands(deps: UpgradeCommandsDeps): Record<string,
         rebuildAdapter: msg => rebuildAdapter(deps, msg),
         updateLicenses: msg => updateLicenses(deps, msg),
         upgradeOsPackages: msg => upgradeOsPackages(deps, msg),
+        upgradeOs: msg => upgradeOs(deps, msg),
+        rebootSystem: msg => rebootSystem(deps, msg),
         restartController: msg => restartController(deps, msg),
         sendToSentry: msg => sendToSentry(deps, msg),
     };

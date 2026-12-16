@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@GermanBluefox) Host command `upgradeOs` upgrades all OS packages with updates, or with `full: true` the whole system (`apt-get full-upgrade`), with its progress in `system.host.<host>.osUpgradeStatus`; host command `rebootSystem` restarts the system (Linux, not Docker); the states `rebootRequired` and `rebootRequiredPackages` of the host say whether the system has to be restarted, now also on Debian and Raspberry Pi OS (newer or rewritten kernel), and are checked on start and after every OS upgrade; the notification `systemRebootRequired` goes away after the restart. Features `CONTROLLER_OS_UPGRADE` and `CONTROLLER_OS_REBOOT`
 * (@GermanBluefox) Adapters can report what is wrong that only they know (a license that ends, a login that is rejected, a script that stopped, ...): `common.supportedMessages.health` and the message `getHealth` (`HealthRequest`, `HealthAnswer` and `HealthFinding` of `@iobroker/types`). admin shows and counts the findings in its system health
 
 ## 8.0.2 (2026-12-16)

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { execAsync, execFileAsync, type ExecAsyncError } from '@iobroker/js-controller-common-db/tools';
-import { aptUpgradeCommand, PacketManager } from './setupPacketManager.js';
+import {
+    aptFullUpgradeCommand,
+    aptUpgradeablePackageNames,
+    aptUpgradeCommand,
+    PacketManager,
+} from './setupPacketManager.js';
 
 describe('aptUpgradeCommand', () => {
     it('upgrades only the given packets, all in one call', () => {
@@ -47,6 +52,53 @@ describe('aptUpgradeCommand', () => {
         ]) {
             assert.throws(() => aptUpgradeCommand([{ name: 'openssl' }, packet], false), /Invalid package name/);
         }
+    });
+});
+
+describe('aptFullUpgradeCommand', () => {
+    it('upgrades the whole system and asks nothing', () => {
+        assert.equal(
+            aptFullUpgradeCommand(false),
+            'apt-get full-upgrade -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -o DPkg::Lock::Timeout=300 </dev/null',
+        );
+    });
+
+    it('runs with sudo when needed', () => {
+        assert.match(aptFullUpgradeCommand(true), /^sudo apt-get full-upgrade -y /);
+    });
+});
+
+describe('aptUpgradeablePackageNames', () => {
+    it('takes the names from the output of apt list --upgradeable', () => {
+        assert.deepEqual(
+            aptUpgradeablePackageNames([
+                'libc6/stable-security 2.36-9+deb12u10 amd64 [upgradable from: 2.36-9+deb12u9]',
+                'libc6/stable-security 2.36-9+deb12u10 i386 [upgradable from: 2.36-9+deb12u9]',
+                'raspi-firmware/stable 1:1.20250305-1 all [upgradable from: 1:1.20241126-1]',
+                'libstdc++6/stable 12.2.0-14+deb12u1 arm64 [upgradable from: 12.2.0-14]',
+                '',
+                'WARNING: apt does not have a stable CLI interface. Use with caution in scripts.',
+            ]),
+            ['libc6', 'raspi-firmware', 'libstdc++6'],
+        );
+    });
+
+    it('skips what apt would not take as a name, as the names end up in a shell command', () => {
+        assert.deepEqual(aptUpgradeablePackageNames(['$(reboot)/stable 1 all', 'Tzdata/stable 1 all']), []);
+    });
+});
+
+describe('upgrade of all packages', () => {
+    it('refuses if the user of ioBroker may not run the packet manager as root', async function () {
+        if (process.getuid?.() === 0) {
+            // root may, and the test would really upgrade the system
+            this.skip();
+        }
+        // a given manager skips the detection, so sudo is not available for it
+        const packetManager = new PacketManager({ logLevel: 0, manager: 'apt' });
+
+        await assert.rejects(packetManager.upgradeAll(), /may not run apt as root/);
+        await assert.rejects(packetManager.fullUpgrade(), /may not run apt as root/);
     });
 });
 

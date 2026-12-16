@@ -160,3 +160,117 @@ describe('host command upgradeAdapterWithWebserver', () => {
         });
     });
 });
+
+describe('host commands upgradeOs and rebootSystem', () => {
+    /**
+     * The commands on stand-ins
+     *
+     * @param systemChecks what the commands call of the system checks
+     */
+    function setupOs(systemChecks: Record<string, unknown>): {
+        commands: ReturnType<typeof createUpgradeCommands>;
+        sendTo: sinon.SinonStub;
+    } {
+        const sendTo = sinon.stub().resolves();
+        const deps = {
+            objects: {},
+            states: {},
+            messages: { sendTo },
+            systemChecks,
+            logger: silentLogger(),
+            hostLogPrefix: 'host.testhost',
+        } as unknown as UpgradeCommandsDeps;
+        return { commands: createUpgradeCommands(deps), sendTo };
+    }
+
+    function osRequest(command: string, message?: unknown): ioBroker.SendableMessage {
+        return { command, message, from: 'system.adapter.admin.0', callback: { id: 9 } } as ioBroker.SendableMessage;
+    }
+
+    afterEach(() => sinon.restore());
+
+    it('upgradeOs upgrades the listed packages by default and answers with the result', async () => {
+        const result = {
+            packages: ['libc6', 'tzdata'],
+            output: 'done',
+            rebootRequired: true,
+            rebootRequiredPackages: ['libc6'],
+        };
+        const upgradeOs = sinon.stub().resolves(result);
+        const { commands, sendTo } = setupOs({ upgradeOs });
+
+        await commands.upgradeOs(osRequest('upgradeOs', {}));
+
+        assert.deepEqual(upgradeOs.firstCall.args[0], { full: false, requestedBy: 'system.adapter.admin.0' });
+        assert.equal(sendTo.callCount, 1);
+        assert.equal(sendTo.firstCall.args[1], 'upgradeOs');
+        assert.deepEqual(sendTo.firstCall.args[2], { success: true, ...result });
+    });
+
+    it('upgradeOs does a full upgrade only if asked for with full: true', async () => {
+        const upgradeOs = sinon
+            .stub()
+            .resolves({ packages: [], output: '', rebootRequired: false, rebootRequiredPackages: [] });
+        const { commands } = setupOs({ upgradeOs });
+
+        await commands.upgradeOs(osRequest('upgradeOs', { full: true }));
+        await commands.upgradeOs(osRequest('upgradeOs', { full: 'yes' }));
+
+        assert.equal(upgradeOs.firstCall.args[0].full, true);
+        assert.equal(upgradeOs.secondCall.args[0].full, false);
+    });
+
+    it('upgradeOs answers with the error', async () => {
+        const { commands, sendTo } = setupOs({
+            upgradeOs: sinon.stub().rejects(new Error('An upgrade of the operating system is already running')),
+        });
+
+        await commands.upgradeOs(osRequest('upgradeOs'));
+
+        assert.deepEqual(sendTo.firstCall.args[2], {
+            success: false,
+            error: 'An upgrade of the operating system is already running',
+        });
+    });
+
+    it('rebootSystem answers with the error and does not restart if it may not', async () => {
+        const rebootSystem = sinon.stub();
+        const { commands, sendTo } = setupOs({
+            checkMayReboot: sinon.stub().rejects(new Error('The system can only be restarted from ioBroker on Linux')),
+            rebootSystem,
+        });
+
+        await commands.rebootSystem(osRequest('rebootSystem'));
+
+        assert.deepEqual(sendTo.firstCall.args[2], {
+            success: false,
+            error: 'The system can only be restarted from ioBroker on Linux',
+        });
+        assert.equal(rebootSystem.callCount, 0);
+    });
+
+    it('rebootSystem answers first and restarts the system afterwards', async () => {
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout'] });
+        const events: string[] = [];
+        const sendTo = sinon.stub().callsFake(() => {
+            events.push('answer');
+            return Promise.resolve();
+        });
+        const deps = {
+            messages: { sendTo },
+            systemChecks: {
+                checkMayReboot: () => Promise.resolve(),
+                rebootSystem: () => events.push('reboot'),
+            },
+            logger: silentLogger(),
+            hostLogPrefix: 'host.testhost',
+        } as unknown as UpgradeCommandsDeps;
+
+        const done = createUpgradeCommands(deps).rebootSystem(osRequest('rebootSystem'));
+        await clock.tickAsync(1_000);
+        await done;
+
+        assert.deepEqual(events, ['answer', 'reboot']);
+        assert.deepEqual(sendTo.firstCall.args[2], { success: true });
+    });
+});

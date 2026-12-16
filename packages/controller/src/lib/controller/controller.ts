@@ -794,6 +794,17 @@ export class Controller {
                         `${this.#hostLogPrefix} Cannot check the support of the operating system: ${e.message}`,
                     ),
                 );
+                // after a restart of the system the notification of a required restart goes away at once
+                this.#systemChecks!.checkRebootRequired().catch(e =>
+                    this.#logger.warn(
+                        `${this.#hostLogPrefix} Cannot check whether the system has to be restarted: ${e.message}`,
+                    ),
+                );
+                this.#systemChecks!.checkInterruptedOsUpgrade().catch(e =>
+                    this.#logger.warn(
+                        `${this.#hostLogPrefix} Cannot check the status of the last OS upgrade: ${e.message}`,
+                    ),
+                );
             }
         } else {
             this.#state.setConnected(true);
