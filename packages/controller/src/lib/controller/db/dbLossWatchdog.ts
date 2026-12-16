@@ -1,6 +1,47 @@
 /** Smallest `system.dbLossTimeout`: a probe is only answered after the first interval, so a timeout near it fires on a healthy DB */
 export const MIN_DB_LOSS_TIMEOUT_MS = 5_000;
 
+/** `system.dbLossTimeout` where the fence is on and both databases are Redis Sentinel, unless iobroker.json sets it */
+export const DEFAULT_DB_LOSS_TIMEOUT_MS = 60_000;
+
+/** The parts of iobroker.json the database loss check depends on */
+export interface DbLossConfig {
+    /** Objects database: its type, and its host, which is a list for Redis Sentinel */
+    objects?: { type?: string; host?: string | string[] };
+    /** States database: its type, and its host, which is a list for Redis Sentinel */
+    states?: { type?: string; host?: string | string[] };
+    /** `system.fence` and `system.dbLossTimeout` */
+    system?: { fence?: boolean; dbLossTimeout?: number };
+}
+
+/**
+ * The `system.dbLossTimeout` that applies. A value in iobroker.json wins, `0` turns the check off. Otherwise it is
+ * on with {@link DEFAULT_DB_LOSS_TIMEOUT_MS} where the fence is on by its own rule (`system.fence`, else more than
+ * one host) and both databases are Redis Sentinel (`host` is a list). With a single Redis server, JSONL or file a
+ * host cannot tell whether it is cut off or whether the database or its host hangs; in the second case nobody can
+ * take over, so stopping the instances on all other hosts would only make the outage bigger.
+ *
+ * @param config iobroker.json
+ * @param hostCount number of hosts in the objects database
+ * @returns the timeout in ms (0: off) and whether it is the default
+ */
+export function resolveDbLossTimeout(
+    config: DbLossConfig,
+    hostCount: number,
+): { timeoutMs: number; isDefault: boolean } {
+    const configured = config.system?.dbLossTimeout;
+    if (typeof configured === 'number') {
+        return { timeoutMs: configured, isDefault: false };
+    }
+    const fence = config.system?.fence ?? hostCount > 1;
+    const sentinel = (db?: { type?: string; host?: string | string[] }): boolean =>
+        db?.type === 'redis' && Array.isArray(db.host);
+    if (!fence || !sentinel(config.objects) || !sentinel(config.states)) {
+        return { timeoutMs: 0, isDefault: false };
+    }
+    return { timeoutMs: DEFAULT_DB_LOSS_TIMEOUT_MS, isDefault: true };
+}
+
 /** Everything the watchdog needs to do its work */
 export interface DbLossWatchdogOptions {
     /** Time in ms a database may stay without answer before `onLoss` is called */

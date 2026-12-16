@@ -44,7 +44,7 @@ import type { HostCommandGroupDeps } from '@/lib/controller/messages/commands/in
 import { DiagInfoCollector } from '@/lib/controller/host/diagInfoCollector.js';
 import { HostMetaManager } from '@/lib/controller/host/hostMetaManager.js';
 import { HostStatusReporter } from '@/lib/controller/host/hostStatusReporter.js';
-import { DbLossWatchdog, MIN_DB_LOSS_TIMEOUT_MS } from '@/lib/controller/db/dbLossWatchdog.js';
+import { DbLossWatchdog, MIN_DB_LOSS_TIMEOUT_MS, resolveDbLossTimeout } from '@/lib/controller/db/dbLossWatchdog.js';
 import { IpManager } from '@/lib/controller/host/ipManager.js';
 import { MultihostManager } from '@/lib/controller/host/multihostManager.js';
 import { HostPairing } from '@/lib/controller/host/hostPairing.js';
@@ -804,16 +804,48 @@ export class Controller {
                 await this.#instances!.getInstances();
             }
         }
-        this.#startDbLossWatchdog();
+        await this.#startDbLossWatchdog();
     }
 
     /**
-     * Watch both databases if `system.dbLossTimeout` is set: a partition in which no packet arrives never closes the
-     * sockets, so the disconnect handling would not run and the instances would keep driving their devices
+     * Number of hosts, for the default of `system.dbLossTimeout`. If they cannot be counted, the check stays on,
+     * as the fence of the adapters does
      */
-    #startDbLossWatchdog(): void {
-        const timeoutMs = this.#config.system?.dbLossTimeout;
-        if (!timeoutMs || this.#isCompactGroupController || this.#state.isStopping) {
+    async #countHosts(): Promise<number> {
+        try {
+            const hosts = await this.#objects!.getObjectView('system', 'host', {
+                startkey: 'system.host.',
+                endkey: 'system.host.\u9999',
+            });
+            return hosts.rows.length;
+        } catch (e) {
+            this.#logger.warn(
+                `${this.#hostLogPrefix} Cannot count the hosts, the database loss check stays on: ${e.message}`,
+            );
+            return 2;
+        }
+    }
+
+    /**
+     * Watch both databases if `system.dbLossTimeout` is set, or by default where the fence is on and both databases
+     * are Redis Sentinel: a partition in which no packet arrives never closes the sockets, so the disconnect handling would
+     * not run and the instances would keep driving their devices
+     */
+    async #startDbLossWatchdog(): Promise<void> {
+        if (this.#isCompactGroupController || this.#state.isStopping) {
+            return;
+        }
+        if (this.#dbLossWatchdog) {
+            // after a reconnect: same timeout, the hosts are not counted again
+            this.#dbLossWatchdog.start();
+            return;
+        }
+        const configured = this.#config.system?.dbLossTimeout;
+        const { timeoutMs, isDefault } = resolveDbLossTimeout(
+            this.#config,
+            typeof configured === 'number' ? 0 : await this.#countHosts(),
+        );
+        if (!timeoutMs) {
             return;
         }
         if (timeoutMs < MIN_DB_LOSS_TIMEOUT_MS) {
@@ -823,7 +855,15 @@ export class Controller {
             );
             return;
         }
-        this.#dbLossWatchdog ??= new DbLossWatchdog({
+        if (isDefault) {
+            this.#logger.info(
+                `${this.#hostLogPrefix} Stopping all instances if a database does not answer for ${timeoutMs / 1_000} s (default of system.dbLossTimeout where the fence is on and the databases are Redis Sentinel). Set system.dbLossTimeout to 0 in iobroker.json to turn this off`,
+            );
+        }
+        const setting = isDefault
+            ? `default of system.dbLossTimeout, set it to 0 in iobroker.json to turn this off`
+            : 'system.dbLossTimeout';
+        this.#dbLossWatchdog = new DbLossWatchdog({
             timeoutMs,
             probes: [
                 // not getState, which answers null on a failed read as well
@@ -832,7 +872,7 @@ export class Controller {
             ],
             onLoss: silentMs => {
                 this.#logger.warn(
-                    `${this.#hostLogPrefix} A database did not answer for ${Math.round(silentMs / 1_000)} s (system.dbLossTimeout), stopping all instances`,
+                    `${this.#hostLogPrefix} A database did not answer for ${Math.round(silentMs / 1_000)} s (${setting}), stopping all instances`,
                 );
                 this.#handleDisconnect().catch(e =>
                     this.#logger.error(`${this.#hostLogPrefix} Cannot handle the lost database: ${e.message}`),
