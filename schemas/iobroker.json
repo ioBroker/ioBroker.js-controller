@@ -421,6 +421,10 @@
             ],
             "additionalProperties": false
           }
+        },
+        "failoverDetector": {
+          "type": "boolean",
+          "description": "Sentinel only: follow a master switch announced by the Sentinels, also when the old master hangs. Default: true"
         }
       },
       "required": [

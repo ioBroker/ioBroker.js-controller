@@ -5,6 +5,7 @@
 -->
 ## __WORK IN PROGRESS__
 * (@GermanBluefox) **Breaking** for Python adapters: the start file of a Python adapter is `main` of its `package.json` now, as for every other adapter, and no longer `common.main` of `io-package.json`, which is deprecated. There is no fallback to `common.main`, and the `io-package.json` schema rejects it for `common.platform: "Python"`; no Python adapter was in the repository yet. A missing or malformed `main` is logged when the instance is started. `doc/PYTHON.md` describes what blocking the event loop of a Python adapter does to its heartbeat and stop
+* (@AlanSRU) Redis Sentinel: the objects and states clients follow a master switch announced by the Sentinels (ioredis `failoverDetector`). Before, a client stayed on a master that hangs without closing its connections, although the Sentinels had promoted another one; it can be turned off with `failoverDetector: false` in the connection options in `iobroker.json`
 * (@arsalankhan786777) Fixed the upgrade of an adapter with web server (admin) failing with `PEM routines::no start line` and leaving the adapter disabled if the certificates in `system.certificates` are file paths (#3760)
 * (@GermanBluefox) Host command `upgradeAdapterWithWebserver` installs from a `.tgz` file on the host (`url`), e.g. admin from an uploaded file; feature `CONTROLLER_UPGRADE_FROM_FILE`
 * (@GermanBluefox) Fixed the progress page of an adapter upgrade (admin) losing its final answer and starting the adapter twice
