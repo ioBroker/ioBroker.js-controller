@@ -8,7 +8,21 @@ runs:
     - name: Install Redis and Redis Sentinel
       shell: bash
       run: |
-        curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
-        echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
-        sudo apt-get update -q
-        sudo apt-get install -y redis-server redis-sentinel
+        # The current Redis comes from packages.redis.io. If that repository does not answer
+        # (it returned 403 for every request in December 2026), the Redis of the distribution
+        # is installed instead, so that the tests and the releases do not stop on it.
+        install_from_redis_io() {
+          curl -fsSL --retry 3 --retry-delay 5 https://packages.redis.io/gpg -o "$RUNNER_TEMP/redis.gpg" || return 1
+          sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg "$RUNNER_TEMP/redis.gpg" || return 1
+          echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
+          sudo apt-get update -q || return 1
+          sudo apt-get install -y redis-server redis-sentinel || return 1
+        }
+
+        if ! install_from_redis_io; then
+          echo "::warning::packages.redis.io is not available, installing Redis of $(lsb_release -ds) instead"
+          sudo rm -f /etc/apt/sources.list.d/redis.list /usr/share/keyrings/redis-archive-keyring.gpg
+          sudo apt-get update -q
+          sudo apt-get install -y redis-server redis-sentinel
+        fi
+        redis-server --version
