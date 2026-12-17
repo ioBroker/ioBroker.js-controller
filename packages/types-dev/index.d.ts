@@ -93,7 +93,8 @@ declare global {
             | 'CONTROLLER_STATE_USAGES'
             | 'CONTROLLER_UPGRADE_FROM_FILE'
             | 'CONTROLLER_OS_UPGRADE'
-            | 'CONTROLLER_OS_REBOOT';
+            | 'CONTROLLER_OS_REBOOT'
+            | 'CONTROLLER_DOCKER_UPDATE';
 
         // #region Used resources
         // ---------------------------------------------------------------------------------------------------
@@ -682,6 +683,8 @@ declare global {
                 | 'osUnsupported'
                 | 'osOutdated'
                 | 'dockerUpdate'
+                | 'dockerImageUpdated'
+                | 'dockerImageUpdateFailed'
                 | 'packageUpdates'
                 | 'securityIssues'
                 | 'databaseErrors'

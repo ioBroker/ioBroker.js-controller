@@ -37,6 +37,7 @@ const SUPPORTED_FEATURES_INTERNAL = [
     'CONTROLLER_UPGRADE_FROM_FILE', // sendToHost('upgradeAdapterWithWebserver', { ..., url }) installs the adapter from a `.tgz` file on the host instead of a version of the repository, e.g. admin itself from a file uploaded to admin. Since `js-controller` 8.1
     'CONTROLLER_OS_UPGRADE', // sendToHost('upgradeOs', { full }) upgrades all OS packages with updates, or with `full: true` the whole system (`apt-get full-upgrade`); progress in `system.host.<host>.osUpgradeStatus`, a required restart of the system in `system.host.<host>.rebootRequired` and `rebootRequiredPackages`. Since `js-controller` 8.1
     'CONTROLLER_OS_REBOOT', // sendToHost('rebootSystem') restarts the system of the host (Linux, not Docker) if the user of ioBroker may run `reboot`. Since `js-controller` 8.1
+    'CONTROLLER_DOCKER_UPDATE', // sendToHost('updateDockerImage', { backup }) updates the Docker container of the host to the newest image of its tag through iob-docker-agent, sendToHost('checkDockerImage') looks for one; the agent in `system.host.<host>.dockerAgent`, the progress in `dockerUpdateStatus`. Since `js-controller` 8.1
 ] as const;
 
 export const SUPPORTED_FEATURES = [...SUPPORTED_FEATURES_INTERNAL];

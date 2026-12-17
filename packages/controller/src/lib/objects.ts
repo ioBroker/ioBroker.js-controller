@@ -481,6 +481,37 @@ export function getHostObjects(options: GetHostOptions): TaskObject[] {
         });
     }
 
+    if (tools.isDocker()) {
+        objs.push({
+            _id: `${id}.dockerAgent`,
+            type: 'state',
+            common: {
+                name: 'Docker agent',
+                type: 'string',
+                read: true,
+                write: false,
+                desc: 'JSON of agent.json of iob-docker-agent: its version, when it was seen, the image of the container and whether a newer one is available. Empty if no agent serves the container',
+                role: 'json',
+                def: '',
+            },
+            native: {},
+        });
+
+        objs.push({
+            _id: `${id}.dockerUpdateStatus`,
+            type: 'state',
+            common: {
+                name: 'Status of the last update of the Docker container',
+                type: 'string',
+                read: true,
+                write: false,
+                desc: 'JSON: requestId, state (backup, requested, pulling, recreating, starting, done, upToDate, rolledBack, failed), message, start, end, from, to and the last lines of what the agent did; written by the host command updateDockerImage and by iob-docker-agent',
+                role: 'json',
+            },
+            native: {},
+        });
+    }
+
     if (tools.getDockerInformation().isOfficial) {
         objs.push({
             _id: `${id}.availableDockerBuild`,

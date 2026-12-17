@@ -49,6 +49,7 @@ import { IpManager } from '@/lib/controller/host/ipManager.js';
 import { MultihostManager } from '@/lib/controller/host/multihostManager.js';
 import { HostPairing } from '@/lib/controller/host/hostPairing.js';
 import { SystemChecks } from '@/lib/controller/host/systemChecks.js';
+import { DockerAgentClient, getDockerAgentMailboxDir, runCliBackup } from '@/lib/controller/host/dockerAgent.js';
 import { PrimaryHostState } from '@/lib/controller/host/primaryHostState.js';
 import { AuditLogManager } from '@/lib/controller/host/auditLogManager.js';
 import { StateUsagesCollector } from '@/lib/controller/host/stateUsagesCollector.js';
@@ -140,6 +141,8 @@ export class Controller {
     #diag?: DiagInfoCollector;
     /** Checks the system for available updates and problems */
     #systemChecks?: SystemChecks;
+    /** The client of iob-docker-agent; only in Docker on Linux */
+    #dockerAgent?: DockerAgentClient;
     /** Starts and stops the multihost discovery server */
     #multihost?: MultihostManager;
     #pairing?: HostPairing;
@@ -286,12 +289,25 @@ export class Controller {
             hostMeta: this.#hostMeta,
         });
 
+        if (process.platform === 'linux' && tools.isDocker()) {
+            const controllerDir = this.#controllerDir;
+            this.#dockerAgent = new DockerAgentClient({
+                states,
+                notificationHandler,
+                mailboxDir: getDockerAgentMailboxDir(controllerDir),
+                controllerVersion: this.#version,
+                runBackup: () => runCliBackup(controllerDir),
+                ...identity,
+            });
+        }
+
         this.#systemChecks = new SystemChecks({
             objects,
             states,
             notificationHandler,
             autoUpgradeManager: this.#autoUpgradeManager!,
             blocklistManager: this.#blocklistManager!,
+            dockerAgent: this.#dockerAgent,
             ...identity,
         });
 
@@ -463,6 +479,7 @@ export class Controller {
                 messages,
                 instances,
                 systemChecks: this.#systemChecks,
+                dockerAgent: this.#dockerAgent,
                 pluginHandler: this.#pluginHandler!,
                 uploadAdapter: task => this.#uploadAdapter(task),
                 restartSelf: () => this.#restartSelf(),
@@ -805,6 +822,14 @@ export class Controller {
                         `${this.#hostLogPrefix} Cannot check the status of the last OS upgrade: ${e.message}`,
                     ),
                 );
+                // tells iob-docker-agent that js-controller has started: after an update, the new container works
+                this.#dockerAgent
+                    ?.start()
+                    .catch(e =>
+                        this.#logger.warn(
+                            `${this.#hostLogPrefix} Cannot open the mailbox of the Docker agent: ${e.message}`,
+                        ),
+                    );
             }
         } else {
             this.#state.setConnected(true);
@@ -1012,6 +1037,7 @@ export class Controller {
         this.#ips?.close();
         this.#status?.close();
         this.#dbLossWatchdog?.stop();
+        this.#dockerAgent?.stop();
 
         if (this.#state.isStopping) {
             return;

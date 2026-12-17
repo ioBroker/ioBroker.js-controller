@@ -1319,6 +1319,70 @@
           "limit": 1
         },
         {
+          "category": "dockerImageUpdated",
+          "name": {
+            "en": "Docker container updated",
+            "de": "Docker-Container aktualisiert",
+            "ru": "Контейнер Docker обновлён",
+            "pt": "Contentor Docker atualizado",
+            "nl": "Docker-container bijgewerkt",
+            "fr": "Conteneur Docker mis à jour",
+            "it": "Container Docker aggiornato",
+            "es": "Contenedor Docker actualizado",
+            "pl": "Kontener Docker zaktualizowany",
+            "uk": "Контейнер Docker оновлено",
+            "zh-cn": "Docker 容器已更新"
+          },
+          "severity": "info",
+          "description": {
+            "en": "The Docker container of this host was updated to the newest image of its tag by iob-docker-agent.",
+            "de": "Der Docker-Container dieses Hosts wurde von iob-docker-agent auf das neueste Image seines Tags aktualisiert.",
+            "ru": "Контейнер Docker этого хоста был обновлён агентом iob-docker-agent до новейшего образа своего тега.",
+            "pt": "O contentor Docker deste anfitrião foi atualizado pelo iob-docker-agent para a imagem mais recente da sua tag.",
+            "nl": "De Docker-container van deze host is door iob-docker-agent bijgewerkt naar het nieuwste image van zijn tag.",
+            "fr": "Le conteneur Docker de cet hôte a été mis à jour par iob-docker-agent vers l'image la plus récente de son tag.",
+            "it": "Il container Docker di questo host è stato aggiornato da iob-docker-agent all'immagine più recente del suo tag.",
+            "es": "iob-docker-agent ha actualizado el contenedor Docker de este host a la imagen más reciente de su etiqueta.",
+            "pl": "Kontener Docker tego hosta został zaktualizowany przez iob-docker-agent do najnowszego obrazu swojego tagu.",
+            "uk": "Контейнер Docker цього хоста оновлено агентом iob-docker-agent до найновішого образу його тегу.",
+            "zh-cn": "iob-docker-agent 已将此主机的 Docker 容器更新为其标签的最新映像。"
+          },
+          "regex": [],
+          "limit": 1
+        },
+        {
+          "category": "dockerImageUpdateFailed",
+          "name": {
+            "en": "Docker container could not be updated",
+            "de": "Docker-Container konnte nicht aktualisiert werden",
+            "ru": "Не удалось обновить контейнер Docker",
+            "pt": "Não foi possível atualizar o contentor Docker",
+            "nl": "Docker-container kon niet worden bijgewerkt",
+            "fr": "Le conteneur Docker n'a pas pu être mis à jour",
+            "it": "Impossibile aggiornare il container Docker",
+            "es": "No se ha podido actualizar el contenedor Docker",
+            "pl": "Nie można zaktualizować kontenera Docker",
+            "uk": "Не вдалося оновити контейнер Docker",
+            "zh-cn": "无法更新 Docker 容器"
+          },
+          "severity": "alert",
+          "description": {
+            "en": "The update of the Docker container failed. If the new container did not start, the old one runs again. The reason is named, iob-docker-agent logs the details.",
+            "de": "Die Aktualisierung des Docker-Containers ist fehlgeschlagen. Wenn der neue Container nicht startete, läuft wieder der alte. Der Grund wird genannt, iob-docker-agent protokolliert die Details.",
+            "ru": "Не удалось обновить контейнер Docker. Если новый контейнер не запустился, снова работает старый. Причина указана, подробности в журнале iob-docker-agent.",
+            "pt": "A atualização do contentor Docker falhou. Se o novo contentor não arrancou, o antigo volta a funcionar. O motivo é indicado; o iob-docker-agent regista os detalhes.",
+            "nl": "Het bijwerken van de Docker-container is mislukt. Als de nieuwe container niet startte, draait de oude weer. De reden wordt genoemd, iob-docker-agent logt de details.",
+            "fr": "La mise à jour du conteneur Docker a échoué. Si le nouveau conteneur n'a pas démarré, l'ancien fonctionne à nouveau. La raison est indiquée, iob-docker-agent en consigne les détails.",
+            "it": "L'aggiornamento del container Docker non è riuscito. Se il nuovo container non si è avviato, il vecchio funziona di nuovo. Il motivo è indicato, iob-docker-agent ne registra i dettagli.",
+            "es": "La actualización del contenedor Docker ha fallado. Si el nuevo contenedor no arrancó, el antiguo vuelve a funcionar. Se indica el motivo; iob-docker-agent registra los detalles.",
+            "pl": "Aktualizacja kontenera Docker nie powiodła się. Jeśli nowy kontener się nie uruchomił, ponownie działa stary. Przyczyna jest podana, szczegóły zapisuje iob-docker-agent.",
+            "uk": "Не вдалося оновити контейнер Docker. Якщо новий контейнер не запустився, знову працює старий. Причину вказано, подробиці записує iob-docker-agent.",
+            "zh-cn": "Docker 容器更新失败。如果新容器未能启动，旧容器将重新运行。已列出原因，iob-docker-agent 会记录详细信息。"
+          },
+          "regex": [],
+          "limit": 1
+        },
+        {
           "category": "systemRebootRequired",
           "name": {
             "en": "System reboot required",
