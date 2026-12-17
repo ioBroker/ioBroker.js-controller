@@ -448,6 +448,29 @@ const result = await sendToHostAsync('system.host.test', 'rebootSystem', null);
 
 This works on Linux outside of Docker, if the controller runs as root or the user of ioBroker may run `reboot` with `sudo` without a password (`sudo -n reboot`), as the ioBroker installer sets it up. The system stops ioBroker as on every shutdown.
 
+#### Update the Docker container
+
+**Feature status:** New in 8.1.0
+
+**Feature Flag for detection:** `CONTROLLER_DOCKER_UPDATE`
+
+A container cannot replace its own image. [iob-docker-agent](https://github.com/ioBroker/iob-docker-agent) does it from outside: it runs in a container of its own with the Docker socket on the Docker host and updates the ioBroker container to the newest image of its tag when the controller asks for it, and starts the old container again if ioBroker does not come up in the new one.
+
+The controller and the agent talk through files in `iobroker-data/docker-agent`, which the controller creates in Docker and which the agent reads and writes through the Docker API; no port is opened. The controller writes `controller.json` when it starts: after an update, that tells the agent that the new container works.
+
+```typescript
+// the agent: its version, the image of the container and whether a newer one is there; empty without agent
+const agent = JSON.parse((await getStateAsync('system.host.test.dockerAgent'))?.val || 'null');
+
+const result = await sendToHostAsync('system.host.test', 'updateDockerImage', { backup: true });
+// { success: true, requestId: '...' } - at once; the container restarts during the update
+// or { success: false, error: 'No iob-docker-agent serves this container. ...' }
+
+await sendToHostAsync('system.host.test', 'checkDockerImage', null); // look for a newer image now
+```
+
+With `backup: true` the controller makes a backup with `iobroker backup` first. The state `system.host.<hostName>.dockerUpdateStatus` (JSON) shows the progress: `state` is `backup` and `requested` while the controller prepares, then `pulling`, `recreating` and `starting` of the agent, and in the end `done`, `upToDate`, `rolledBack` or `failed` with the reason in `message`, the images in `from` and `to` and the last lines of the agent in `log`. As the controller is restarted with the container, a page shows the end after it connected again. The notifications `dockerImageUpdated` and `dockerImageUpdateFailed` report the result; while an agent serves the container, it reports a newer image of the tag in `dockerUpdate`, instead of the comparison with Docker Hub.
+
 ### Custom installation logic
 
 **Feature status:** New in 5.0.0

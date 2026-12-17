@@ -11,6 +11,7 @@ import type { InstanceManager } from '@/lib/controller/instances/instanceManager
 import type { MessageBus } from '@/lib/controller/messages/messageBus.js';
 import type { PluginHandler } from '@iobroker/plugin-base';
 import type { SystemChecks } from '@/lib/controller/host/systemChecks.js';
+import type { DockerAgentClient } from '@/lib/controller/host/dockerAgent.js';
 import type { HostCommand, HostCommandHandler } from '@/lib/controller/messages/hostMessageHandler.js';
 
 /** Everything the host commands for upgrades, rebuilds and restarts need */
@@ -25,6 +26,8 @@ export interface UpgradeCommandsDeps {
     instances: InstanceManager;
     /** Checks the system for available updates and problems */
     systemChecks: SystemChecks;
+    /** The client of iob-docker-agent; only in Docker */
+    dockerAgent?: Pick<DockerAgentClient, 'requestUpdate' | 'requestCheck'>;
     /** Handles the plugins of this host */
     pluginHandler: InstanceType<typeof PluginHandler>;
     /** The logger of this controller */
@@ -323,6 +326,57 @@ const rebootSystem: HostCommand<UpgradeCommandsDeps> = async (deps, msg) => {
 };
 
 /**
+ * Update this Docker container to the newest image of its tag, through iob-docker-agent on the Docker host. With
+ * `backup: true` a backup is made first. Answers at once with `success` and the `requestId`, or with `success: false`
+ * and `error`; how far it is shows `system.host.<host>.dockerUpdateStatus`. The container restarts during the update.
+ *
+ * @param deps What this group of commands needs
+ * @param msg The received message
+ */
+const updateDockerImage: HostCommand<UpgradeCommandsDeps> = async (deps, msg) => {
+    const { dockerAgent, messages } = deps;
+    let answer: Record<string, unknown>;
+    try {
+        if (!dockerAgent) {
+            throw new Error('This host does not run in Docker');
+        }
+        const requestId = await dockerAgent.requestUpdate({
+            backup: msg.message?.backup === true,
+            requestedBy: msg.from,
+        });
+        answer = { success: true, requestId };
+    } catch (e) {
+        answer = { success: false, error: e.message };
+    }
+    if (msg.callback) {
+        messages.sendTo(msg.from, msg.command, answer, msg.callback);
+    }
+};
+
+/**
+ * Ask iob-docker-agent to look for a newer image of this container now. Answers with `success` and the `requestId`;
+ * the result comes in `system.host.<host>.dockerAgent`
+ *
+ * @param deps What this group of commands needs
+ * @param msg The received message
+ */
+const checkDockerImage: HostCommand<UpgradeCommandsDeps> = async (deps, msg) => {
+    const { dockerAgent, messages } = deps;
+    let answer: Record<string, unknown>;
+    try {
+        if (!dockerAgent) {
+            throw new Error('This host does not run in Docker');
+        }
+        answer = { success: true, requestId: await dockerAgent.requestCheck(msg.from) };
+    } catch (e) {
+        answer = { success: false, error: e.message };
+    }
+    if (msg.callback) {
+        messages.sendTo(msg.from, msg.command, answer, msg.callback);
+    }
+};
+
+/**
  * Restart the js-controller
  *
  * @param deps What this group of commands needs
@@ -386,6 +440,8 @@ export function createUpgradeCommands(deps: UpgradeCommandsDeps): Record<string,
         upgradeOsPackages: msg => upgradeOsPackages(deps, msg),
         upgradeOs: msg => upgradeOs(deps, msg),
         rebootSystem: msg => rebootSystem(deps, msg),
+        updateDockerImage: msg => updateDockerImage(deps, msg),
+        checkDockerImage: msg => checkDockerImage(deps, msg),
         restartController: msg => restartController(deps, msg),
         sendToSentry: msg => sendToSentry(deps, msg),
     };

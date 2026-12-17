@@ -391,6 +391,8 @@ export interface SystemChecksOptions {
     detectRebootRequired?: () => Promise<RebootRequirement | null>;
     /** Creates the packet manager to list and upgrade the packages of the system; replaceable for tests */
     createPacketManager?: () => OsPacketManager;
+    /** The client of iob-docker-agent, in Docker: while an agent serves the container, it reports newer images */
+    dockerAgent?: { isAgentAvailable(): boolean };
 }
 
 /**
@@ -408,6 +410,7 @@ export class SystemChecks {
     readonly #blocklistManager: BlocklistManager;
     readonly #detectRebootRequired: () => Promise<RebootRequirement | null>;
     readonly #createPacketManager: () => OsPacketManager;
+    readonly #dockerAgent: { isAgentAvailable(): boolean } | undefined;
 
     /** If an upgrade of the operating system runs: only one at a time */
     #osUpgradeRunning = false;
@@ -427,6 +430,7 @@ export class SystemChecks {
         this.#blocklistManager = options.blocklistManager;
         this.#detectRebootRequired = options.detectRebootRequired ?? detectSystemRebootRequired;
         this.#createPacketManager = options.createPacketManager ?? (() => new PacketManager());
+        this.#dockerAgent = options.dockerAgent;
     }
 
     /**
@@ -463,7 +467,8 @@ export class SystemChecks {
 
         const dockerInfo = tools.getDockerInformation();
 
-        if (!dockerInfo.isOfficial) {
+        // an agent knows exactly whether the tag of the container has a newer image, see DockerAgentClient
+        if (!dockerInfo.isOfficial || this.#dockerAgent?.isAgentAvailable()) {
             return;
         }
 

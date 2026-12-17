@@ -274,3 +274,65 @@ describe('host commands upgradeOs and rebootSystem', () => {
         assert.deepEqual(sendTo.firstCall.args[2], { success: true });
     });
 });
+
+describe('host commands updateDockerImage and checkDockerImage', () => {
+    function setupDocker(dockerAgent?: Record<string, unknown>): {
+        commands: ReturnType<typeof createUpgradeCommands>;
+        sendTo: sinon.SinonStub;
+    } {
+        const sendTo = sinon.stub().resolves();
+        const deps = {
+            objects: {},
+            states: {},
+            messages: { sendTo },
+            systemChecks: {},
+            dockerAgent,
+            logger: silentLogger(),
+            hostLogPrefix: 'host.testhost',
+        } as unknown as UpgradeCommandsDeps;
+        return { commands: createUpgradeCommands(deps), sendTo };
+    }
+
+    function dockerRequest(command: string, message?: unknown): ioBroker.SendableMessage {
+        return { command, message, from: 'system.adapter.admin.0', callback: { id: 11 } } as ioBroker.SendableMessage;
+    }
+
+    it('updateDockerImage asks the agent, with a backup only if asked for, and answers with the request ID', async () => {
+        const requestUpdate = sinon.stub().resolves('req-1');
+        const { commands, sendTo } = setupDocker({ requestUpdate });
+
+        await commands.updateDockerImage(dockerRequest('updateDockerImage', { backup: true }));
+        await commands.updateDockerImage(dockerRequest('updateDockerImage', { backup: 'yes' }));
+
+        assert.deepEqual(requestUpdate.firstCall.args[0], { backup: true, requestedBy: 'system.adapter.admin.0' });
+        assert.equal(requestUpdate.secondCall.args[0].backup, false);
+        assert.deepEqual(sendTo.firstCall.args[2], { success: true, requestId: 'req-1' });
+    });
+
+    it('updateDockerImage answers with the error of the agent client', async () => {
+        const { commands, sendTo } = setupDocker({
+            requestUpdate: sinon.stub().rejects(new Error('An update of the container runs already')),
+        });
+        await commands.updateDockerImage(dockerRequest('updateDockerImage'));
+        assert.deepEqual(sendTo.firstCall.args[2], {
+            success: false,
+            error: 'An update of the container runs already',
+        });
+    });
+
+    it('updateDockerImage and checkDockerImage refuse outside of Docker', async () => {
+        const { commands, sendTo } = setupDocker();
+        await commands.updateDockerImage(dockerRequest('updateDockerImage'));
+        await commands.checkDockerImage(dockerRequest('checkDockerImage'));
+        assert.deepEqual(sendTo.firstCall.args[2], { success: false, error: 'This host does not run in Docker' });
+        assert.deepEqual(sendTo.secondCall.args[2], { success: false, error: 'This host does not run in Docker' });
+    });
+
+    it('checkDockerImage asks the agent to look for a newer image', async () => {
+        const requestCheck = sinon.stub().resolves('req-2');
+        const { commands, sendTo } = setupDocker({ requestCheck });
+        await commands.checkDockerImage(dockerRequest('checkDockerImage'));
+        assert.equal(requestCheck.firstCall.args[0], 'system.adapter.admin.0');
+        assert.deepEqual(sendTo.firstCall.args[2], { success: true, requestId: 'req-2' });
+    });
+});
