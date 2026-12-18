@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/db-objects-redis",
     "type": "module",
-    "version": "8.0.3-alpha.0-20261216-14988f49e",
+    "version": "8.0.3-alpha.1-20261218-b25784de8",
     "engines": {
         "node": ">=22.22.2"
     },

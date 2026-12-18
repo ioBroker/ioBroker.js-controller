@@ -8,7 +8,7 @@
 
 > **StateChangeHandler** = (`id`, `obj`) => `void` \| `Promise`\<`void`\>
 
-Defined in: [types-dev/index.d.ts:705](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L705)
+Defined in: [types-dev/index.d.ts:710](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/index.d.ts#L710)
 
 ## Parameters
 

@@ -6,7 +6,7 @@
 
 # Interface: ScriptCommon
 
-Defined in: [types-dev/objects.d.ts:469](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L469)
+Defined in: [types-dev/objects.d.ts:469](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L469)
 
 ## Extends
 
@@ -18,7 +18,7 @@ Defined in: [types-dev/objects.d.ts:469](https://github.com/ioBroker/ioBroker.js
 
 > `optional` **color?**: `string`
 
-Defined in: [types-dev/objects.d.ts:183](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L183)
+Defined in: [types-dev/objects.d.ts:183](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L183)
 
 Color attribute used in UI
 
@@ -32,7 +32,7 @@ Color attribute used in UI
 
 > `optional` **compiled?**: `string`
 
-Defined in: [types-dev/objects.d.ts:495](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L495)
+Defined in: [types-dev/objects.d.ts:495](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L495)
 
 If the script uses a compiled language like TypeScript, this contains the compilation output
 
@@ -42,7 +42,7 @@ If the script uses a compiled language like TypeScript, this contains the compil
 
 > `optional` **custom?**: `undefined`
 
-Defined in: [types-dev/objects.d.ts:500](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L500)
+Defined in: [types-dev/objects.d.ts:500](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L500)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: [types-dev/objects.d.ts:500](https://github.com/ioBroker/ioBroker.js
 
 > **debug**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:488](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L488)
+Defined in: [types-dev/objects.d.ts:488](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L488)
 
 ***
 
@@ -58,7 +58,7 @@ Defined in: [types-dev/objects.d.ts:488](https://github.com/ioBroker/ioBroker.js
 
 > `optional` **declarations?**: `string`
 
-Defined in: [types-dev/objects.d.ts:497](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L497)
+Defined in: [types-dev/objects.d.ts:497](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L497)
 
 If the script uses a compiled language like TypeScript, this contains the generated declarations (global scripts only)
 
@@ -68,7 +68,7 @@ If the script uses a compiled language like TypeScript, this contains the genera
 
 > `optional` **desc?**: [`StringOrTranslated`](../type-aliases/StringOrTranslated.md)
 
-Defined in: [types-dev/objects.d.ts:175](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L175)
+Defined in: [types-dev/objects.d.ts:175](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L175)
 
 Description of this object
 
@@ -82,7 +82,7 @@ Description of this object
 
 > `optional` **dontDelete?**: `true`
 
-Defined in: [types-dev/objects.d.ts:178](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L178)
+Defined in: [types-dev/objects.d.ts:178](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L178)
 
 When set to true, this object may not be deleted
 
@@ -96,7 +96,7 @@ When set to true, this object may not be deleted
 
 > **enabled**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:491](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L491)
+Defined in: [types-dev/objects.d.ts:491](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L491)
 
 Whether this script should be executed
 
@@ -106,7 +106,7 @@ Whether this script should be executed
 
 > **engine**: `string`
 
-Defined in: [types-dev/objects.d.ts:485](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L485)
+Defined in: [types-dev/objects.d.ts:485](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L485)
 
 The instance id of the instance that executes this script
 
@@ -116,7 +116,7 @@ The instance id of the instance that executes this script
 
 > **engineType**: `"TypeScript/ts"` \| `"Blockly"` \| `"Rules"` \| `"FBD"` \| `"Javascript/js"` \| `"Python/py"` \| `` `${string}/${string}` `` & `object`
 
-Defined in: [types-dev/objects.d.ts:475](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L475)
+Defined in: [types-dev/objects.d.ts:475](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L475)
 
 Defines the type of the script, e.g., TypeScript/ts, Javascript/js or Blockly.
 Engines of other languages use `<Language>/<extension>`, e.g. Python/py
@@ -127,7 +127,7 @@ Engines of other languages use `<Language>/<extension>`, e.g. Python/py
 
 > `optional` **expert?**: `true`
 
-Defined in: [types-dev/objects.d.ts:181](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L181)
+Defined in: [types-dev/objects.d.ts:181](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L181)
 
 When set to true, this object is only visible when the expert mode is turned on in admin
 
@@ -141,7 +141,7 @@ When set to true, this object is only visible when the expert mode is turned on 
 
 > `optional` **icon?**: `string`
 
-Defined in: [types-dev/objects.d.ts:188](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L188)
+Defined in: [types-dev/objects.d.ts:188](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L188)
 
 Icon for this object
 
@@ -155,7 +155,7 @@ Icon for this object
 
 > **name**: `string`
 
-Defined in: [types-dev/objects.d.ts:470](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L470)
+Defined in: [types-dev/objects.d.ts:470](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L470)
 
 The name of this object as a simple string or an object with translations
 
@@ -169,7 +169,7 @@ The name of this object as a simple string or an object with translations
 
 > `optional` **role?**: `string`
 
-Defined in: [types-dev/objects.d.ts:190](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L190)
+Defined in: [types-dev/objects.d.ts:190](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L190)
 
 role of the object
 
@@ -183,7 +183,7 @@ role of the object
 
 > **source**: `string`
 
-Defined in: [types-dev/objects.d.ts:487](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L487)
+Defined in: [types-dev/objects.d.ts:487](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L487)
 
 The source code of this script
 
@@ -193,7 +193,7 @@ The source code of this script
 
 > `optional` **sourceHash?**: `string`
 
-Defined in: [types-dev/objects.d.ts:493](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L493)
+Defined in: [types-dev/objects.d.ts:493](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L493)
 
 Is used to determine whether a script has changed and needs to be recompiled
 
@@ -203,4 +203,4 @@ Is used to determine whether a script has changed and needs to be recompiled
 
 > **verbose**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:489](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L489)
+Defined in: [types-dev/objects.d.ts:489](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L489)

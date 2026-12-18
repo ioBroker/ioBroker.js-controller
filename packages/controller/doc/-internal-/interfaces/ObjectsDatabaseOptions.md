@@ -6,7 +6,7 @@
 
 # Interface: ObjectsDatabaseOptions
 
-Defined in: [types-dev/config.d.ts:139](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L139)
+Defined in: [types-dev/config.d.ts:139](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L139)
 
 Configuration of the objects database connection
 
@@ -20,7 +20,7 @@ Configuration of the objects database connection
 
 > **backup**: [`DatabaseBackupOptions`](DatabaseBackupOptions.md)
 
-Defined in: [types-dev/config.d.ts:133](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L133)
+Defined in: [types-dev/config.d.ts:133](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L133)
 
 Backup configuration for the database
 
@@ -34,7 +34,7 @@ Backup configuration for the database
 
 > **connectTimeout**: `number`
 
-Defined in: [types-dev/config.d.ts:125](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L125)
+Defined in: [types-dev/config.d.ts:125](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L125)
 
 Maximum time in milliseconds to wait for a connection to be established
 
@@ -48,7 +48,7 @@ Maximum time in milliseconds to wait for a connection to be established
 
 > `optional` **dataDir?**: `string`
 
-Defined in: [types-dev/config.d.ts:129](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L129)
+Defined in: [types-dev/config.d.ts:129](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L129)
 
 Directory where the database files are stored, relative to the controller dir
 
@@ -62,7 +62,7 @@ Directory where the database files are stored, relative to the controller dir
 
 > **host**: `string` \| `string`[]
 
-Defined in: [types-dev/config.d.ts:121](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L121)
+Defined in: [types-dev/config.d.ts:121](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L121)
 
 Host name(s) or IP address(es) of the database server
 
@@ -76,7 +76,7 @@ Host name(s) or IP address(es) of the database server
 
 > **jsonlOptions**: [`JsonlOptions`](JsonlOptions.md)
 
-Defined in: [types-dev/config.d.ts:135](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L135)
+Defined in: [types-dev/config.d.ts:135](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L135)
 
 Options specific to the JSONL database backend
 
@@ -90,7 +90,7 @@ Options specific to the JSONL database backend
 
 > **noFileCache**: `boolean`
 
-Defined in: [types-dev/config.d.ts:141](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L141)
+Defined in: [types-dev/config.d.ts:141](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L141)
 
 Disable the in-memory file cache for objects
 
@@ -100,7 +100,7 @@ Disable the in-memory file cache for objects
 
 > **options**: [`DatabaseConnectionOptions`](DatabaseConnectionOptions.md)
 
-Defined in: [types-dev/config.d.ts:131](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L131)
+Defined in: [types-dev/config.d.ts:131](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L131)
 
 Low-level connection options passed to the database driver
 
@@ -114,7 +114,7 @@ Low-level connection options passed to the database driver
 
 > **port**: `number` \| `number`[]
 
-Defined in: [types-dev/config.d.ts:123](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L123)
+Defined in: [types-dev/config.d.ts:123](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L123)
 
 Port(s) of the database server
 
@@ -128,7 +128,7 @@ Port(s) of the database server
 
 > `optional` **sentinelName?**: `string`
 
-Defined in: [types-dev/config.d.ts:119](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L119)
+Defined in: [types-dev/config.d.ts:119](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L119)
 
 Name of the sentinel master to connect to
 
@@ -142,7 +142,7 @@ Name of the sentinel master to connect to
 
 > **type**: `"file"` \| `"jsonl"` \| `"redis"`
 
-Defined in: [types-dev/config.d.ts:117](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L117)
+Defined in: [types-dev/config.d.ts:117](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L117)
 
 Possible values: 'file' - [port 9001], 'jsonl' - [port 9001], 'redis' - [port 6379 or 26379 for sentinel].
 
@@ -156,7 +156,7 @@ Possible values: 'file' - [port 9001], 'jsonl' - [port 9001], 'redis' - [port 63
 
 > **writeFileInterval**: `number`
 
-Defined in: [types-dev/config.d.ts:127](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/config.d.ts#L127)
+Defined in: [types-dev/config.d.ts:127](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/config.d.ts#L127)
 
 Interval in milliseconds between flushing the in-memory database to file
 
