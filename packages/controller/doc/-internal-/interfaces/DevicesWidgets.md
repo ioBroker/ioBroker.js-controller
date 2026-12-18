@@ -6,7 +6,7 @@
 
 # Interface: DevicesWidgets
 
-Defined in: [types-dev/objects.d.ts:717](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L717)
+Defined in: [types-dev/objects.d.ts:717](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L717)
 
 This structure defines the widgets for "devices" adapter
 
@@ -16,7 +16,7 @@ This structure defines the widgets for "devices" adapter
 
 > **components**: `object`[]
 
-Defined in: [types-dev/objects.d.ts:731](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L731)
+Defined in: [types-dev/objects.d.ts:731](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L731)
 
 Description of the components (widgets). It could be multiple widgets in one adapter
 
@@ -50,7 +50,7 @@ Name of the class
 
 > `optional` **iconsManifest?**: `string`
 
-Defined in: [types-dev/objects.d.ts:729](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L729)
+Defined in: [types-dev/objects.d.ts:729](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L729)
 
 Link to the file (icons.json) with specific icons in form
 ```ts
@@ -66,7 +66,7 @@ Link to the file (icons.json) with specific icons in form
 
 > `optional` **services?**: `string`[]
 
-Defined in: [types-dev/objects.d.ts:746](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L746)
+Defined in: [types-dev/objects.d.ts:746](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L746)
 
 Background components, exported by the `Components` module of the plugin like the widgets. The devices app renders each of
 them once, next to the category and whichever category is shown, with the widgets of this adapter in all categories that the
@@ -78,6 +78,6 @@ user may see. For what must not stop with its category, e.g. a phone that has to
 
 > `optional` **url?**: `string`
 
-Defined in: [types-dev/objects.d.ts:719](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L719)
+Defined in: [types-dev/objects.d.ts:719](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L719)
 
 Link to the file with components relatively to `admin/dm-widgets` in admin or `${adapterName}` in web. Default is customDevices.js

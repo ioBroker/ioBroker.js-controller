@@ -8,7 +8,7 @@
 
 > **GetKeysCallback** = (`err?`, `list?`) => `void`
 
-Defined in: [types-dev/index.d.ts:858](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L858)
+Defined in: [types-dev/index.d.ts:863](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/index.d.ts#L863)
 
 ## Parameters
 

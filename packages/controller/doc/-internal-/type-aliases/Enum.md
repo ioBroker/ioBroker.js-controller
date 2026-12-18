@@ -8,4 +8,4 @@
 
 > **Enum** = `` `enum.${string}` ``
 
-Defined in: [types-dev/objects.d.ts:79](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/objects.d.ts#L79)
+Defined in: [types-dev/objects.d.ts:79](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/objects.d.ts#L79)

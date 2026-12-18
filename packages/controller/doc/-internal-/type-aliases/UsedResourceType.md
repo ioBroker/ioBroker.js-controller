@@ -8,6 +8,6 @@
 
 > **UsedResourceType** = keyof [`UsedResourceDataMap`](../interfaces/UsedResourceDataMap.md)
 
-Defined in: [types-dev/index.d.ts:187](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L187)
+Defined in: [types-dev/index.d.ts:190](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/index.d.ts#L190)
 
 Kind of an exclusive resource that can be occupied by only one instance at a time

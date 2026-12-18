@@ -8,4 +8,4 @@
 
 > **Interval** = [`Branded`](Branded.md)\<`number`, `"Interval"`\> \| `null`
 
-Defined in: [types-dev/index.d.ts:893](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L893)
+Defined in: [types-dev/index.d.ts:898](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/index.d.ts#L898)

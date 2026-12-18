@@ -8,7 +8,7 @@
 
 > **UsedResourceData**\<`T`\> = [`UsedResourceDataMap`](../interfaces/UsedResourceDataMap.md)\[`T`\]
 
-Defined in: [types-dev/index.d.ts:190](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L190)
+Defined in: [types-dev/index.d.ts:193](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/index.d.ts#L193)
 
 The type-specific payload for a given resource type (without bookkeeping fields)
 

@@ -8,7 +8,7 @@
 
 > **ReadyHandler** = () => `void` \| `Promise`\<`void`\>
 
-Defined in: [types-dev/index.d.ts:703](https://github.com/ioBroker/ioBroker.js-controller/blob/14988f49e1c357147861d4e7bbbedb0d95cabe69/packages/types-dev/index.d.ts#L703)
+Defined in: [types-dev/index.d.ts:708](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/types-dev/index.d.ts#L708)
 
 ## Returns
 
