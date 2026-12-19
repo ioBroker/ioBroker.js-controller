@@ -8,7 +8,7 @@
 
 > **LogFunction** = (`msg`) => `void`
 
-Defined in: [adapter/src/lib/adapter/log.ts:1](https://github.com/ioBroker/ioBroker.js-controller/blob/b25784de813f5f8ffeb9e0674fad7b91ad6774cc/packages/adapter/src/lib/adapter/log.ts#L1)
+Defined in: [adapter/src/lib/adapter/log.ts:1](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/adapter/src/lib/adapter/log.ts#L1)
 
 ## Parameters
 
