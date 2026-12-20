@@ -387,6 +387,36 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         });
     });
 
+    it(`${testName}should rename directory without affecting siblings with same prefix`, async () => {
+        const objId = 'vis-2.0';
+        await context.adapter.setForeignObject(objId, {
+            type: 'meta',
+            common: {
+                name: 'Files and more',
+                type: 'meta.user',
+            },
+            native: {},
+        });
+
+        await context.adapter.writeFileAsync(objId, 'demo/a.json', '{"a":1}');
+        await context.adapter.writeFileAsync(objId, 'demo-next/b.json', '{"b":2}');
+
+        await context.adapter.renameAsync(objId, 'demo', 'demo-old');
+
+        let { file } = await context.adapter.readFileAsync(objId, 'demo-old/a.json');
+        assert.strictEqual(file.toString(), '{"a":1}');
+        ({ file } = await context.adapter.readFileAsync(objId, 'demo-next/b.json'));
+        assert.strictEqual(file.toString(), '{"b":2}');
+        assert.strictEqual(await context.adapter.fileExists(objId, 'demo-old-next/b.json'), false);
+
+        // rename the sibling to the freed name, as in the reported scenario
+        await context.adapter.renameAsync(objId, 'demo-next', 'demo');
+        ({ file } = await context.adapter.readFileAsync(objId, 'demo/b.json'));
+        assert.strictEqual(file.toString(), '{"b":2}');
+        ({ file } = await context.adapter.readFileAsync(objId, 'demo-old/a.json'));
+        assert.strictEqual(file.toString(), '{"a":1}');
+    });
+
     it(`${testName}should touch file`, done => {
         const objects = context.objects;
         objects.readDir(testId, 'myFileA', null, (err, files) => {
