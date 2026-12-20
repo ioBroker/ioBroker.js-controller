@@ -6,7 +6,7 @@
 
 # Interface: GetHistoryOptions
 
-Defined in: [types-dev/index.d.ts:596](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L596)
+Defined in: [types-dev/index.d.ts:596](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L596)
 
 ## Properties
 
@@ -14,7 +14,7 @@ Defined in: [types-dev/index.d.ts:596](https://github.com/ioBroker/ioBroker.js-c
 
 > `optional` **ack?**: `boolean`
 
-Defined in: [types-dev/index.d.ts:609](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L609)
+Defined in: [types-dev/index.d.ts:609](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L609)
 
 if `ack` field should be included in answer
 
@@ -24,7 +24,7 @@ if `ack` field should be included in answer
 
 > `optional` **addId?**: `boolean`
 
-Defined in: [types-dev/index.d.ts:613](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L613)
+Defined in: [types-dev/index.d.ts:613](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L613)
 
 if `id` field should be included in answer
 
@@ -34,7 +34,7 @@ if `id` field should be included in answer
 
 > `optional` **aggregate?**: `"max"` \| `"min"` \| `"count"` \| `"none"` \| `"onchange"` \| `"minmax"` \| `"average"` \| `"total"` \| `"percentile"` \| `"quantile"` \| `"integral"` \| `"integralTotal"`
 
-Defined in: [types-dev/index.d.ts:623](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L623)
+Defined in: [types-dev/index.d.ts:623](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L623)
 
 aggregate method (Default: 'average')
 
@@ -44,7 +44,7 @@ aggregate method (Default: 'average')
 
 > `optional` **count?**: `number`
 
-Defined in: [types-dev/index.d.ts:605](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L605)
+Defined in: [types-dev/index.d.ts:605](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L605)
 
 number of values if aggregate is 'onchange' or number of intervals if other aggregate method. Count will be ignored if step is set, else default is 500 if not set
 
@@ -54,7 +54,7 @@ number of values if aggregate is 'onchange' or number of intervals if other aggr
 
 > `optional` **end?**: `number`
 
-Defined in: [types-dev/index.d.ts:601](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L601)
+Defined in: [types-dev/index.d.ts:601](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L601)
 
 End time in ms. If not defined, it is "now"
 
@@ -64,7 +64,7 @@ End time in ms. If not defined, it is "now"
 
 > `optional` **from?**: `boolean`
 
-Defined in: [types-dev/index.d.ts:607](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L607)
+Defined in: [types-dev/index.d.ts:607](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L607)
 
 if `from` field should be included in answer
 
@@ -74,7 +74,7 @@ if `from` field should be included in answer
 
 > `optional` **ignoreNull?**: `boolean` \| `0`
 
-Defined in: [types-dev/index.d.ts:619](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L619)
+Defined in: [types-dev/index.d.ts:619](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L619)
 
 if null values should be included (false), replaced by last not null value (true) or replaced with 0 (0)
 
@@ -84,7 +84,7 @@ if null values should be included (false), replaced by last not null value (true
 
 > `optional` **instance?**: `string`
 
-Defined in: [types-dev/index.d.ts:597](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L597)
+Defined in: [types-dev/index.d.ts:597](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L597)
 
 ***
 
@@ -92,7 +92,7 @@ Defined in: [types-dev/index.d.ts:597](https://github.com/ioBroker/ioBroker.js-c
 
 > `optional` **integralInterpolation?**: `"none"` \| `"linear"`
 
-Defined in: [types-dev/index.d.ts:647](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L647)
+Defined in: [types-dev/index.d.ts:647](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L647)
 
 when using aggregate method `integral` defines the interpolation method (defaults to `none`).
 
@@ -102,7 +102,7 @@ when using aggregate method `integral` defines the interpolation method (default
 
 > `optional` **integralUnit?**: `number`
 
-Defined in: [types-dev/index.d.ts:645](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L645)
+Defined in: [types-dev/index.d.ts:645](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L645)
 
 when using aggregate method `integral` defines the unit in seconds (defaults to 60 seconds). E.g., to get integral in hours for Wh or such, set to 3600.
 
@@ -112,7 +112,7 @@ when using aggregate method `integral` defines the unit in seconds (defaults to 
 
 > `optional` **limit?**: `number`
 
-Defined in: [types-dev/index.d.ts:615](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L615)
+Defined in: [types-dev/index.d.ts:615](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L615)
 
 do not return more entries than limit
 
@@ -122,7 +122,7 @@ do not return more entries than limit
 
 > `optional` **percentile?**: `number`
 
-Defined in: [types-dev/index.d.ts:641](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L641)
+Defined in: [types-dev/index.d.ts:641](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L641)
 
 when using aggregate method `percentile` defines the percentile level (0..100)(defaults to 50)
 
@@ -132,7 +132,7 @@ when using aggregate method `percentile` defines the percentile level (0..100)(d
 
 > `optional` **q?**: `boolean`
 
-Defined in: [types-dev/index.d.ts:611](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L611)
+Defined in: [types-dev/index.d.ts:611](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L611)
 
 if `q` field should be included in answer
 
@@ -142,7 +142,7 @@ if `q` field should be included in answer
 
 > `optional` **quantile?**: `number`
 
-Defined in: [types-dev/index.d.ts:643](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L643)
+Defined in: [types-dev/index.d.ts:643](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L643)
 
 when using aggregate method `quantile` defines the quantile level (0..1)(defaults to 0.5)
 
@@ -152,7 +152,7 @@ when using aggregate method `quantile` defines the quantile level (0..1)(default
 
 > `optional` **removeBorderValues?**: `boolean`
 
-Defined in: [types-dev/index.d.ts:639](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L639)
+Defined in: [types-dev/index.d.ts:639](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L639)
 
 By default, the additional border values are returned to optimize charting. Set this option to true if this is not wanted (e.g., for script data processing)
 
@@ -162,7 +162,7 @@ By default, the additional border values are returned to optimize charting. Set 
 
 > `optional` **returnNewestEntries?**: `boolean`
 
-Defined in: [types-dev/index.d.ts:637](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L637)
+Defined in: [types-dev/index.d.ts:637](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L637)
 
 Returned data is normally sorted ascending by date, this option lets you return the newest instead of the oldest values if the number of returned points is limited
 
@@ -172,7 +172,7 @@ Returned data is normally sorted ascending by date, this option lets you return 
 
 > `optional` **round?**: `number`
 
-Defined in: [types-dev/index.d.ts:617](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L617)
+Defined in: [types-dev/index.d.ts:617](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L617)
 
 round result to number of digits after decimal point
 
@@ -182,7 +182,7 @@ round result to number of digits after decimal point
 
 > `optional` **sessionId?**: `number`
 
-Defined in: [types-dev/index.d.ts:621](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L621)
+Defined in: [types-dev/index.d.ts:621](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L621)
 
 This number will be returned in answer, so the client can assign the request for it
 
@@ -192,7 +192,7 @@ This number will be returned in answer, so the client can assign the request for
 
 > `optional` **start?**: `number`
 
-Defined in: [types-dev/index.d.ts:599](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L599)
+Defined in: [types-dev/index.d.ts:599](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L599)
 
 Start time in ms
 
@@ -202,7 +202,7 @@ Start time in ms
 
 > `optional` **step?**: `number`
 
-Defined in: [types-dev/index.d.ts:603](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L603)
+Defined in: [types-dev/index.d.ts:603](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L603)
 
 Step in ms of intervals. Used in aggregate (max, min, average, total, ...)
 
@@ -212,6 +212,6 @@ Step in ms of intervals. Used in aggregate (max, min, average, total, ...)
 
 > `optional` **user?**: `` `system.user.${string}` ``
 
-Defined in: [types-dev/index.d.ts:649](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L649)
+Defined in: [types-dev/index.d.ts:649](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L649)
 
 If user is set, it will be checked if this user may read the variable

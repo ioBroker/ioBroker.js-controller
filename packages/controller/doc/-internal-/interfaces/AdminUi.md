@@ -6,7 +6,7 @@
 
 # Interface: AdminUi
 
-Defined in: [types-dev/objects.d.ts:346](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L346)
+Defined in: [types-dev/objects.d.ts:346](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L346)
 
 ## Properties
 
@@ -14,7 +14,7 @@ Defined in: [types-dev/objects.d.ts:346](https://github.com/ioBroker/ioBroker.js
 
 > **config**: `"json"` \| `"none"` \| `"materialize"` \| `"html"`
 
-Defined in: [types-dev/objects.d.ts:348](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L348)
+Defined in: [types-dev/objects.d.ts:348](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L348)
 
 UI type of config page inside admin UI
 
@@ -24,7 +24,7 @@ UI type of config page inside admin UI
 
 > `optional` **custom?**: `"json"`
 
-Defined in: [types-dev/objects.d.ts:350](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L350)
+Defined in: [types-dev/objects.d.ts:350](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L350)
 
 UI type of custom tab inside admin UI
 
@@ -34,6 +34,6 @@ UI type of custom tab inside admin UI
 
 > `optional` **tab?**: `"json"` \| `"materialize"` \| `"html"`
 
-Defined in: [types-dev/objects.d.ts:352](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L352)
+Defined in: [types-dev/objects.d.ts:352](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L352)
 
 UI type of tab inside admin UI
