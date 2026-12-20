@@ -8,4 +8,4 @@
 
 > **Plugin** = `Record`\<`string`, `any`\>
 
-Defined in: [types-dev/index.d.ts:585](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/index.d.ts#L585)
+Defined in: [types-dev/index.d.ts:585](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/index.d.ts#L585)

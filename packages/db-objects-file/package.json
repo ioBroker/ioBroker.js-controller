@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/db-objects-file",
     "type": "module",
-    "version": "8.0.3-alpha.2-20261219-5476660e4",
+    "version": "8.0.3-alpha.3-20261220-3d9e6cb04",
     "engines": {
         "node": ">=22.22.2"
     },

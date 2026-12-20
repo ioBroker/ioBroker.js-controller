@@ -6,7 +6,7 @@
 
 # Interface: RepositoryInformation
 
-Defined in: [types-dev/objects.d.ts:1425](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1425)
+Defined in: [types-dev/objects.d.ts:1425](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1425)
 
 ## Properties
 
@@ -14,7 +14,7 @@ Defined in: [types-dev/objects.d.ts:1425](https://github.com/ioBroker/ioBroker.j
 
 > `optional` **adapterCount?**: `number`
 
-Defined in: [types-dev/objects.d.ts:1449](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1449)
+Defined in: [types-dev/objects.d.ts:1449](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1449)
 
 Number of adapters in the content
 
@@ -24,7 +24,7 @@ Number of adapters in the content
 
 > `optional` **blockedVersions?**: `Record`\<`string`, `string`[]\>
 
-Defined in: [types-dev/objects.d.ts:1451](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1451)
+Defined in: [types-dev/objects.d.ts:1451](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1451)
 
 `blockedVersions` of the adapters in the content that have any, by adapter name
 
@@ -34,7 +34,7 @@ Defined in: [types-dev/objects.d.ts:1451](https://github.com/ioBroker/ioBroker.j
 
 > `optional` **file?**: `string`
 
-Defined in: [types-dev/objects.d.ts:1445](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1445)
+Defined in: [types-dev/objects.d.ts:1445](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1445)
 
 Name of the file of `system.repositories.files` with the content of the repository, as gzipped JSON
 (`RepositoryJson`), e.g. `beta.json.gz`. Missing as long as the repository was not downloaded
@@ -45,7 +45,7 @@ Name of the file of `system.repositories.files` with the content of the reposito
 
 > `optional` **hash?**: `string`
 
-Defined in: [types-dev/objects.d.ts:1436](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1436)
+Defined in: [types-dev/objects.d.ts:1436](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1436)
 
 Hash of the content as the repository server announced it
 
@@ -55,7 +55,7 @@ Hash of the content as the repository server announced it
 
 > **json**: [`RepositoryJson`](RepositoryJson.md) \| `null`
 
-Defined in: [types-dev/objects.d.ts:1434](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1434)
+Defined in: [types-dev/objects.d.ts:1434](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1434)
 
 The content of the repository up to js-controller 7.
 
@@ -70,7 +70,7 @@ or ask the host with `getRepository`. Only an object that was not migrated yet s
 
 > **link**: `string`
 
-Defined in: [types-dev/objects.d.ts:1427](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1427)
+Defined in: [types-dev/objects.d.ts:1427](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1427)
 
 Url to the repository
 
@@ -80,7 +80,7 @@ Url to the repository
 
 > `optional` **repoInfo?**: [`RepoInfo`](RepoInfo.md)
 
-Defined in: [types-dev/objects.d.ts:1447](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1447)
+Defined in: [types-dev/objects.d.ts:1447](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1447)
 
 `_repoInfo` of the content, with `repoReadTime` set when the host checked the repository the last time
 
@@ -90,7 +90,7 @@ Defined in: [types-dev/objects.d.ts:1447](https://github.com/ioBroker/ioBroker.j
 
 > `optional` **stable?**: `boolean`
 
-Defined in: [types-dev/objects.d.ts:1440](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1440)
+Defined in: [types-dev/objects.d.ts:1440](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1440)
 
 If this repository stable
 
@@ -100,6 +100,6 @@ If this repository stable
 
 > `optional` **time?**: `string`
 
-Defined in: [types-dev/objects.d.ts:1438](https://github.com/ioBroker/ioBroker.js-controller/blob/5476660e460b204a21e0f1007aeecaa7a5af92ae/packages/types-dev/objects.d.ts#L1438)
+Defined in: [types-dev/objects.d.ts:1438](https://github.com/ioBroker/ioBroker.js-controller/blob/3d9e6cb046b8144b94377df0ad218493a8ed3b63/packages/types-dev/objects.d.ts#L1438)
 
 When the content was downloaded the last time, as ISO string
