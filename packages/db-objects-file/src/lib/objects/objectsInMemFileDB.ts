@@ -879,6 +879,12 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         if (newName[0] === '/') {
             newName = newName.substring(1);
         }
+        if (oldName.endsWith('/')) {
+            oldName = oldName.substring(0, oldName.length - 1);
+        }
+        if (newName.endsWith('/')) {
+            newName = newName.substring(0, newName.length - 1);
+        }
 
         this._loadFileSettings(id);
 
@@ -888,18 +894,21 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             throw new Error(utils.ERRORS.ERROR_NOT_FOUND);
         }
 
+        // only the entry itself and its descendants, not siblings with the same prefix (e.g. "demo-next")
+        const isAffected = (name: string): boolean => name === oldName || name.startsWith(`${oldName}/`);
+
         Object.keys(this.fileOptions[id]).forEach(name => {
             const type = this.fileOptions[id][name];
-            if (name.startsWith(oldName)) {
+            if (isAffected(name)) {
                 delete this.fileOptions[id][name];
-                this.fileOptions[id][name.replace(oldName, newName)] = type;
+                this.fileOptions[id][newName + name.substring(oldName.length)] = type;
             }
         });
         Object.keys(this.files[id]).forEach(name => {
             const data = this.files[id][name];
-            if (name.startsWith(oldName)) {
+            if (isAffected(name)) {
                 delete this.files[id][name];
-                this.files[id][name.replace(oldName, newName)] = data;
+                this.files[id][newName + name.substring(oldName.length)] = data;
             }
         });
         this._saveFileSettings(id, true);
