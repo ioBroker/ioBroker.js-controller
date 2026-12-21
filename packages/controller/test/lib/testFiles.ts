@@ -404,17 +404,17 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         await context.adapter.renameAsync(objId, 'demo', 'demo-old');
 
         let { file } = await context.adapter.readFileAsync(objId, 'demo-old/a.json');
-        assert.strictEqual(file.toString(), '{"a":1}');
+        assert.strictEqual(file?.toString(), '{"a":1}');
         ({ file } = await context.adapter.readFileAsync(objId, 'demo-next/b.json'));
-        assert.strictEqual(file.toString(), '{"b":2}');
+        assert.strictEqual(file?.toString(), '{"b":2}');
         assert.strictEqual(await context.adapter.fileExists(objId, 'demo-old-next/b.json'), false);
 
         // rename the sibling to the freed name, as in the reported scenario
         await context.adapter.renameAsync(objId, 'demo-next', 'demo');
         ({ file } = await context.adapter.readFileAsync(objId, 'demo/b.json'));
-        assert.strictEqual(file.toString(), '{"b":2}');
+        assert.strictEqual(file?.toString(), '{"b":2}');
         ({ file } = await context.adapter.readFileAsync(objId, 'demo-old/a.json'));
-        assert.strictEqual(file.toString(), '{"a":1}');
+        assert.strictEqual(file?.toString(), '{"a":1}');
     });
 
     it(`${testName}should touch file`, done => {
