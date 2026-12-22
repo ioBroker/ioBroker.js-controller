@@ -676,6 +676,9 @@ export class InstanceManager {
      */
     async #cleanAutoSubscribe(instance: string, autoInstance: ioBroker.ObjectIDs.Instance): Promise<void> {
         const { states, logger, hostLogPrefix, statistics } = this.#options;
+        if (this.#options.state.isStopping) {
+            return;
+        }
 
         statistics.countInput();
         const state = await states.getState(`${autoInstance}.subscribes`);
@@ -723,10 +726,16 @@ export class InstanceManager {
      * hiccup. A subscription which stays behind is corrected the next time the subscribing instance writes its
      * list; a skipped restart would keep the adapter down until the next object change.
      *
+     * Does nothing while the controller is stopping: all instances end anyway, and the databases may already be
+     * closing.
+     *
      * @param instanceID The full instance id (e.g. "system.adapter.admin.0")
      */
     async cleanAutoSubscribes(instanceID: ioBroker.ObjectIDs.Instance): Promise<void> {
-        const { objects, logger, hostLogPrefix } = this.#options;
+        const { objects, logger, hostLogPrefix, state } = this.#options;
+        if (state.isStopping) {
+            return;
+        }
         const instance = instanceID.substring(15); // get name.0
 
         let res;
@@ -737,7 +746,8 @@ export class InstanceManager {
                 endkey: `${SYSTEM_ADAPTER_PREFIX}${HIGHEST_UNICODE_SYMBOL}`,
             });
         } catch (e) {
-            logger.warn(
+            // the stop may have begun in the meantime and closed the databases
+            logger[state.isStopping ? 'debug' : 'warn'](
                 `${hostLogPrefix} Cannot read the instances to clean the subscribes of ${instanceID}: ${e.message}`,
             );
             return;
@@ -750,7 +760,9 @@ export class InstanceManager {
                 .map(row =>
                     // one instance whose subscribes cannot be read or written must not stop the others either
                     this.#cleanAutoSubscribe(instance, row.id).catch(e =>
-                        logger.warn(`${hostLogPrefix} Cannot clean the subscribes of ${row.id}: ${e.message}`),
+                        logger[state.isStopping ? 'debug' : 'warn'](
+                            `${hostLogPrefix} Cannot clean the subscribes of ${row.id}: ${e.message}`,
+                        ),
                     ),
                 ),
         );

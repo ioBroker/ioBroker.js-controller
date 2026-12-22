@@ -133,6 +133,26 @@ describe('createInstanceExitHandler cleanup', () => {
         assert.equal(instances.storePids.called, true);
     });
 
+    it('does not clean the auto subscribes while the host is stopping', async () => {
+        const instances = fakeInstances({ [INSTANCE_ID]: { config: instanceObject(), stopping: true } });
+
+        await runExit({ instances, ctx: { state: testState({ stopping: true }) }, code: 0 });
+
+        assert.equal(instances.setInstanceOfflineStates.calledOnce, true);
+        assert.equal(instances.cleanAutoSubscribes.called, false);
+    });
+
+    it('does not log an error if the instance cannot be set offline while the host is stopping', async () => {
+        const logger = { ...testIdentity().logger, error: sinon.stub(), debug: sinon.stub() };
+        const instances = fakeInstances({ [INSTANCE_ID]: { config: instanceObject(), stopping: true } });
+        instances.setInstanceOfflineStates = sinon.stub().rejects(new Error('DB closed'));
+
+        await runExit({ instances, ctx: { state: testState({ stopping: true }), logger }, code: 0 });
+
+        assert.equal(logger.error.called, false);
+        assert.equal(logger.debug.calledWithMatch(/DB closed/), true);
+    });
+
     it('resolves a pending stop request and clears its kill timer', async () => {
         const resolve = sinon.stub();
         const timeout = setTimeout(() => {}, 60_000);
