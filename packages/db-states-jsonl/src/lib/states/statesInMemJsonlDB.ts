@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 
 import { StatesInMemoryFileDB } from '@iobroker/db-states-file';
-import type { FileDbSettings } from '@iobroker/db-base';
+import type { FileDbSettings, SubscriptionClient } from '@iobroker/db-base';
 import { JsonlDB, type JsonlDBOptions } from '@alcalzone/jsonl-db';
 import { tools } from '@iobroker/js-controller-common-db';
 
@@ -95,17 +95,7 @@ function normalizeJsonlOptions(
  * This class inherits the InMemoryFileDB class and adds all relevant logic for states
  * including the available methods for use by js-controller directly
  */
-export class StatesInMemoryJsonlDB<
-    THandler extends {
-        _subscribe?: Record<
-            string,
-            {
-                pattern: string;
-                regex: RegExp;
-            }[]
-        >;
-    },
-> extends StatesInMemoryFileDB<THandler> {
+export class StatesInMemoryJsonlDB<THandler extends SubscriptionClient> extends StatesInMemoryFileDB<THandler> {
     private readonly _db: JsonlDB<ioBroker.State | Record<string, string>>;
     private _backupInterval: NodeJS.Timeout | undefined;
 

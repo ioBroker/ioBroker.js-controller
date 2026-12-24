@@ -15,7 +15,14 @@ import crypto from 'node:crypto';
 
 import { objectsUtils as utils } from '@iobroker/db-objects-redis';
 import { getLocalAddress } from '@iobroker/js-controller-common-db/tools';
-import { RedisHandler, type ConnectionOptions, type FileDbSettings, type MetaObject, tools } from '@iobroker/db-base';
+import {
+    RedisHandler,
+    type ConnectionOptions,
+    type FileDbSettings,
+    type MetaObject,
+    type SubscriptionClient,
+    tools,
+} from '@iobroker/db-base';
 import { EXIT_CODES } from '@iobroker/js-controller-common-db';
 
 import { ObjectsInMemoryJsonlDB } from './objectsInMemJsonlDB.js';
@@ -40,15 +47,7 @@ import { ObjectsInMemoryJsonlDB } from './objectsInMemJsonlDB.js';
 //    host: localhost
 // };
 //
-type RedisHandlerInternal = RedisHandler & {
-    _subscribe?: Record<
-        string,
-        {
-            pattern: string;
-            regex: RegExp;
-        }[]
-    >;
-};
+type RedisHandlerInternal = RedisHandler & SubscriptionClient;
 /**
  * This class inherits statesInMemoryJsonlDB class and adds redis communication layer
  * to access the methods via redis protocol
@@ -204,24 +203,24 @@ export class ObjectsInMemoryServer extends ObjectsInMemoryJsonlDB<RedisHandlerIn
         }
         const s = client._subscribe[type];
 
-        const found = s.find(sub => sub.regex.test(id));
+        const pattern = s.findMatch(id);
 
-        if (found) {
+        if (pattern !== undefined) {
             if (type === 'meta') {
                 this.log.silly(`${this.namespace} Redis Publish Meta ${id}=${JSON.stringify(obj)}`);
-                const sendPattern = this.namespaceMeta + found.pattern;
+                const sendPattern = this.namespaceMeta + pattern;
                 const sendId = this.namespaceMeta + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, obj]);
             } else if (type === 'files') {
                 const objString = serialize();
                 this.log.silly(`${this.namespace} Redis Publish File ${id}=${objString}`);
-                const sendPattern = this.namespaceFile + found.pattern;
+                const sendPattern = this.namespaceFile + pattern;
                 const sendId = this.namespaceFile + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, objString]);
             } else {
                 const objString = serialize();
                 this.log.silly(`${this.namespace} Redis Publish Object ${id}=${objString}`);
-                const sendPattern = (type === 'objects' ? '' : this.namespaceObjects) + found.pattern;
+                const sendPattern = (type === 'objects' ? '' : this.namespaceObjects) + pattern;
                 const sendId = (type === 'objects' ? this.namespaceObj : this.namespaceObjects) + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, objString]);
             }

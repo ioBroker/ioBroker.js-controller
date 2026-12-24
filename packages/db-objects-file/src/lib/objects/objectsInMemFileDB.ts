@@ -10,7 +10,7 @@
 
 import fs from 'fs-extra';
 import path from 'node:path';
-import { InMemoryFileDB, type FileDbSettings, type MetaObject } from '@iobroker/db-base';
+import { InMemoryFileDB, type FileDbSettings, type MetaObject, type SubscriptionClient } from '@iobroker/db-base';
 import { tools } from '@iobroker/db-base';
 import { objectsUtils as utils } from '@iobroker/db-objects-redis';
 import deepClone from 'deep-clone';
@@ -41,15 +41,6 @@ interface FileAccessOptions {
     noFileCache?: boolean;
     /** Whether directory listings should be filtered by the user's permissions */
     filter?: boolean;
-}
-
-interface Subscription {
-    pattern: string;
-    regex: RegExp;
-}
-
-interface SubscriptionClient {
-    _subscribe?: Record<string, Subscription[]>;
 }
 
 /** Metadata stored alongside a file */

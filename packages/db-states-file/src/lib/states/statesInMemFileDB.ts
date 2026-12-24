@@ -8,7 +8,7 @@
  */
 /// <reference types="@iobroker/types-dev" />
 
-import { InMemoryFileDB, tools, type FileDbSettings } from '@iobroker/db-base';
+import { InMemoryFileDB, tools, type FileDbSettings, type SubscriptionClient } from '@iobroker/db-base';
 
 // settings = {
 //    change:    function (id, state) {},
@@ -35,17 +35,10 @@ import { InMemoryFileDB, tools, type FileDbSettings } from '@iobroker/db-base';
  * This class inherits InMemoryFileDB class and adds all relevant logic for states
  * including the available methods for use by js-controller directly
  */
-export class StatesInMemoryFileDB<
-    THandler extends {
-        _subscribe?: Record<
-            string,
-            {
-                pattern: string;
-                regex: RegExp;
-            }[]
-        >;
-    },
-> extends InMemoryFileDB<ioBroker.State | ioBroker.Session, THandler> {
+export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends InMemoryFileDB<
+    ioBroker.State | ioBroker.Session,
+    THandler
+> {
     private readonly META_ID: string = '**META**';
     private session: Record<string, ioBroker.Session> = {};
     protected stateExpires: Record<string, NodeJS.Timeout> = {};
