@@ -4,7 +4,7 @@ import { EXIT_CODES } from '@iobroker/js-controller-common';
 import { EventEmitter } from 'node:events';
 import { createInstanceExitHandler, handleProcessEnd } from '@/lib/controller/instances/instanceExitHandler.js';
 import type { InstanceExitHandlerOptions } from '@/lib/controller/instances/instanceExitHandler.js';
-import { testIdentity, testState, testStatistics } from '@/lib/controller/testing.test-utils.js';
+import { silentLogger, testIdentity, testState, testStatistics } from '@/lib/controller/testing.test-utils.js';
 import type { Process } from '@/lib/controller/types.js';
 
 const INSTANCE_ID = 'system.adapter.hm-rpc.0' as ioBroker.ObjectIDs.Instance;
@@ -143,14 +143,16 @@ describe('createInstanceExitHandler cleanup', () => {
     });
 
     it('does not log an error if the instance cannot be set offline while the host is stopping', async () => {
-        const logger = { ...testIdentity().logger, error: sinon.stub(), debug: sinon.stub() };
+        const error = sinon.stub();
+        const debug = sinon.stub();
+        const logger = silentLogger({ error, debug });
         const instances = fakeInstances({ [INSTANCE_ID]: { config: instanceObject(), stopping: true } });
         instances.setInstanceOfflineStates = sinon.stub().rejects(new Error('DB closed'));
 
         await runExit({ instances, ctx: { state: testState({ stopping: true }), logger }, code: 0 });
 
-        assert.equal(logger.error.called, false);
-        assert.equal(logger.debug.calledWithMatch(/DB closed/), true);
+        assert.equal(error.called, false);
+        assert.equal(debug.calledWithMatch(/DB closed/), true);
     });
 
     it('resolves a pending stop request and clears its kill timer', async () => {
