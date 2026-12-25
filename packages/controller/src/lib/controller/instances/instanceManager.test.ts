@@ -344,6 +344,39 @@ describe('InstanceManager.setInstanceOfflineStates', () => {
         assert.equal(setState.firstCall.args[0], 'system.adapter.hm-rpc.0.alive');
         assert.equal(delState.called, false);
     });
+
+    it('does not ask the objects database while stopping, but still resets alive and connected', async () => {
+        const objectExists = sinon.stub().rejects(new Error('Connection is closed.'));
+        const setState = sinon.stub().resolves();
+        const { manager } = createManager({
+            objects: { objectExists } as any,
+            states: { setState, getState: sinon.stub().resolves(null) } as any,
+            state: testState({ stopping: true }),
+        });
+
+        await manager.setInstanceOfflineStates('system.adapter.hm-rpc.0');
+
+        assert.equal(objectExists.called, false);
+        assert.equal(setState.callCount, 2);
+        assert.equal(setState.firstCall.args[0], 'system.adapter.hm-rpc.0.alive');
+        assert.equal(setState.firstCall.args[1].val, false);
+        assert.equal(setState.secondCall.args[0], 'system.adapter.hm-rpc.0.connected');
+        assert.equal(setState.secondCall.args[1].val, false);
+    });
+});
+
+describe('InstanceManager.cleanAutoSubscribes', () => {
+    it('does not read the instances while stopping', async () => {
+        const getObjectViewAsync = sinon.stub().resolves({ rows: [] });
+        const { manager } = createManager({
+            objects: { getObjectViewAsync } as any,
+            state: testState({ stopping: true }),
+        });
+
+        await manager.cleanAutoSubscribes('system.adapter.hm-rpc.0');
+
+        assert.equal(getObjectViewAsync.called, false);
+    });
 });
 
 describe('InstanceManager.stopInstance', () => {

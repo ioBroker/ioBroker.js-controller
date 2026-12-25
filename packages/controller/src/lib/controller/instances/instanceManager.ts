@@ -564,10 +564,18 @@ export class InstanceManager {
      * Whether the object of an instance is gone. It asks the database and not `procs`, because the object change
      * handler may have removed the entry already: it does not wait for the end of an instance it had to kill.
      *
+     * Does not ask the database while the controller is stopping, because the databases may already be closing.
+     *
      * @param id id of the instance
-     * @returns false if this cannot be told, so that a database problem cannot look like a deleted instance
+     * @returns false if this cannot be told, so that a database problem cannot look like a deleted instance, and
+     * always false while the controller is stopping
      */
     async #isInstanceDeleted(id: ioBroker.ObjectIDs.Instance): Promise<boolean> {
+        // the databases may already be closing, and the database client logs a failed call as error itself
+        if (this.#options.state.isStopping) {
+            return false;
+        }
+
         try {
             return !(await this.#options.objects.objectExists(id));
         } catch {
