@@ -146,13 +146,72 @@ export interface FileDbSettings<TObject> {
     namespaceMeta?: string;
 }
 
-interface Subscription {
-    pattern: string;
-    regex: RegExp;
+/**
+ * The subscriptions of one client for one type (e.g. objects or states).
+ * Patterns without wildcard are looked up directly, so the cost of a publish does not depend on their number
+ */
+export class SubscriptionList {
+    /** Patterns without `*`, they match only the identical ID */
+    private readonly exactPatterns = new Set<string>();
+    /** Patterns with `*` and their regex */
+    private readonly wildcardPatterns = new Map<string, RegExp>();
+
+    /**
+     * Add a pattern, does nothing if it is already subscribed
+     *
+     * @param pattern The pattern to subscribe to
+     * @throws if the pattern is not a valid ID pattern
+     */
+    add(pattern: string): void {
+        if (this.exactPatterns.has(pattern) || this.wildcardPatterns.has(pattern)) {
+            return;
+        }
+
+        // also validates the pattern, thus needed for exact patterns too
+        const regex = tools.pattern2RegEx(pattern);
+
+        if (pattern.includes('*')) {
+            this.wildcardPatterns.set(pattern, new RegExp(regex));
+        } else {
+            this.exactPatterns.add(pattern);
+        }
+    }
+
+    /**
+     * Remove a pattern
+     *
+     * @param pattern The pattern to unsubscribe from
+     */
+    delete(pattern: string): void {
+        this.exactPatterns.delete(pattern);
+        this.wildcardPatterns.delete(pattern);
+    }
+
+    /**
+     * Find a subscribed pattern that matches the given ID, an exact one is preferred
+     *
+     * @param id The ID to check
+     * @returns the matching pattern (compare with `undefined`, a pattern can be an empty string) or undefined
+     */
+    findMatch(id: string): string | undefined {
+        if (this.exactPatterns.has(id)) {
+            return id;
+        }
+
+        for (const [pattern, regex] of this.wildcardPatterns) {
+            if (regex.test(id)) {
+                return pattern;
+            }
+        }
+
+        return undefined;
+    }
 }
 
-interface SubscriptionClient {
-    _subscribe?: Record<string, Subscription[]>;
+/** A client with its subscriptions per type */
+export interface SubscriptionClient {
+    /** Subscriptions by type (e.g. objects or states), attached by `handleSubscribe` */
+    _subscribe?: Record<string, SubscriptionList>;
 }
 
 /**
@@ -359,22 +418,14 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
      */
     handleSubscribe(client: SubscriptionClient, type: string, pattern: string | string[]): void {
         client._subscribe ||= {};
-        client._subscribe[type] ||= [];
+        client._subscribe[type] ||= new SubscriptionList();
 
         const s = client._subscribe[type];
 
         if (pattern instanceof Array) {
-            pattern.forEach(pattern => {
-                if (s.find(sub => sub.pattern === pattern)) {
-                    return;
-                }
-
-                s.push({ pattern, regex: new RegExp(tools.pattern2RegEx(pattern)) });
-            });
+            pattern.forEach(p => s.add(p));
         } else {
-            if (!s.find(sub => sub.pattern === pattern)) {
-                s.push({ pattern, regex: new RegExp(tools.pattern2RegEx(pattern)) });
-            }
+            s.add(pattern);
         }
     }
 
@@ -394,19 +445,10 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
     ): void | Promise<void> {
         const s = client?._subscribe?.[type];
         if (s) {
-            const removeEntry = (p: string): void => {
-                const index = s.findIndex(sub => sub.pattern === p);
-                if (index > -1) {
-                    s.splice(index, 1);
-                }
-            };
-
             if (pattern instanceof Array) {
-                pattern.forEach(p => {
-                    removeEntry(p);
-                });
+                pattern.forEach(p => s.delete(p));
             } else {
-                removeEntry(pattern);
+                s.delete(pattern);
             }
         }
 
@@ -661,18 +703,9 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
         }
 
         // local subscriptions
-        if (
-            this.change &&
-            this.callbackSubscriptionClient._subscribe &&
-            this.callbackSubscriptionClient._subscribe[type]
-        ) {
-            for (const entry of this.callbackSubscriptionClient._subscribe[type]) {
-                if (entry.regex.test(id)) {
-                    // @ts-expect-error we have checked 3 lines above
-                    setImmediate(() => this.change(id, obj));
-                    break;
-                }
-            }
+        if (this.change && this.callbackSubscriptionClient._subscribe?.[type]?.findMatch(id) !== undefined) {
+            // @ts-expect-error we have checked 1 line above
+            setImmediate(() => this.change(id, obj));
         }
 
         return publishCount;
