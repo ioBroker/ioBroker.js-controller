@@ -18,6 +18,7 @@ import { CLILogs } from '@/lib/cli/cliLogs.js';
 import { CLIProcess } from '@/lib/cli/cliProcess.js';
 import { CLIMessage } from '@/lib/cli/cliMessage.js';
 import { CLIMove } from '@/lib/cli/cliMove.js';
+import { CLIRedundancy } from '@/lib/cli/cliRedundancy.js';
 import { CLIPlugin } from '@/lib/cli/cliPlugin.js';
 import { error as CLIError } from '@/lib/cli/messages.js';
 import type { CLICommandContext, CLICommandOptions, ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
@@ -182,6 +183,34 @@ function initYargs(): ReturnType<typeof yargs> {
                 type: 'boolean',
                 alias: 'f',
             },
+        })
+        .command('redundancy', 'Two hosts that work as one system', yargs => {
+            yargs
+                .command(
+                    'setup',
+                    'Make this host a part of a redundant pair. Shows the command for the other host afterwards',
+                    {
+                        shared: {
+                            describe: 'Address the devices use, e.g. 192.168.1.10. No other device may have it',
+                            type: 'string',
+                        },
+                        partner: { describe: 'Address of the other host', type: 'string' },
+                        address: { describe: 'Address of this host, if it has several ones', type: 'string' },
+                        router: { describe: 'Address of the router, if it is not the default one', type: 'string' },
+                        direct: { describe: 'Address of this host on the direct line', type: 'string' },
+                        'direct-partner': {
+                            describe: 'Address of the other host on the direct line',
+                            type: 'string',
+                        },
+                        join: { describe: 'This host gets the data of the other one', type: 'boolean' },
+                        key: { describe: 'Key of the pair, only to join', type: 'string' },
+                        hostname: { describe: 'Common name of both hosts, only to join', type: 'string' },
+                    },
+                )
+                .command('service', 'Print the systemd service of the redundancy agent', {})
+                .command('status', 'Show the state of the pair', {})
+                .command('move', 'Make the other host the master', {})
+                .command('disable', 'Let this host work alone again', {});
         })
         .command('update [<repositoryUrl>]', 'Update repository and list adapters', {
             updatable: {
@@ -700,6 +729,12 @@ async function processCommand(
         case 'move': {
             const moveCommand = new CLIMove(commandOptions);
             moveCommand.execute(args);
+            break;
+        }
+
+        case 'redundancy': {
+            const redundancyCommand = new CLIRedundancy(commandOptions);
+            redundancyCommand.execute(args);
             break;
         }
 

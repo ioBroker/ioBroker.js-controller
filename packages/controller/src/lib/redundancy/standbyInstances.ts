@@ -84,6 +84,13 @@ export class StandbyInstances {
         this.#timer ??= setInterval(() => void this.#update(), UPDATE_INTERVAL);
     }
 
+    /** Try to start the instances that do not run without waiting, e.g. as their adapter has just been installed */
+    retry(): void {
+        for (const entry of this.#instances.values()) {
+            entry.startAt = 0;
+        }
+    }
+
     /** This host is the master now. The instances can control their devices, the controller takes them over */
     activate(): void {
         this.#stopTimer();

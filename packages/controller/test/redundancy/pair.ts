@@ -89,6 +89,17 @@ export class Pair {
     }
 
     /**
+     * Run a command of ioBroker on a host
+     *
+     * @param host the host
+     * @param args the command with its arguments
+     */
+    runCli(host: HostName, ...args: string[]): Promise<string> {
+        const cli = '/opt/iobroker/node_modules/iobroker.js-controller/iobroker.js';
+        return docker('exec', '--user', 'node', container(host), 'node', cli, ...args);
+    }
+
+    /**
      * Switch a host off without a warning
      *
      * @param host the host

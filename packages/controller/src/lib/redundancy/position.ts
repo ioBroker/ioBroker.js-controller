@@ -42,6 +42,9 @@ export function isSamePosition(a: PairPosition, b: PairPosition): boolean {
     return CHANNELS.every(channel => hasReached(a[channel], b[channel]) && a[channel].seq === b[channel].seq);
 }
 
+/** Epoch of a host that has not got the data of its partner yet, and has none of its own that counts */
+export const NO_DATA_EPOCH = -1;
+
 /**
  * Epoch of the data. It is the older one, if a copy was interrupted between two channels
  *

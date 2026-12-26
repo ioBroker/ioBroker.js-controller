@@ -11,6 +11,7 @@ import {
     readFrames,
     writeFrame,
     type MasterMessage,
+    type SlaveInfo,
     type SlaveMessage,
 } from './frames.js';
 import { getTlsOptions } from './security.js';
@@ -183,6 +184,7 @@ export class ReplicationServer {
     /** Those who wait until the slave has a change */
     #waiting: { name: Channel; seq: number; resolve: () => void; reject: (e: Error) => void }[] = [];
     #timer: NodeJS.Timeout | null = null;
+    #slaveInfo: SlaveInfo | null = null;
 
     /**
      * @param options the options
@@ -199,6 +201,24 @@ export class ReplicationServer {
         return Object.fromEntries(
             [...this.#senders].flatMap(([name, { acknowledged }]) => (acknowledged ? [[name, acknowledged]] : [])),
         );
+    }
+
+    /** What the slave says about itself, null if it is not connected */
+    get slaveInfo(): SlaveInfo | null {
+        return this.#slaveInfo;
+    }
+
+    /** Number of changes the slave does not have yet, null if it is not connected or needs a whole copy */
+    get behind(): number | null {
+        let sum = 0;
+        for (const { name, log } of Object.values(this.#options.channels)) {
+            const acknowledged = this.#senders.get(name)?.acknowledged;
+            if (acknowledged?.epochId !== log.position.epochId) {
+                return null;
+            }
+            sum += log.position.seq - acknowledged.seq;
+        }
+        return sum;
     }
 
     /**
@@ -301,6 +321,12 @@ export class ReplicationServer {
         let sender: Sender | null = null;
         let isRefused = false;
         for await (const [message] of readFrames<SlaveMessage>(socket)) {
+            if (message.type === 'info') {
+                if (sender) {
+                    this.#slaveInfo = message.info;
+                }
+                continue;
+            }
             if (sender) {
                 const current = sender;
                 await keepAlive.handle(() => current.receive(message));
@@ -334,6 +360,9 @@ export class ReplicationServer {
             socket.on('close', () => {
                 if (this.#senders.get(channel.name) === current) {
                     this.#senders.delete(channel.name);
+                    if (channel.name === 'objects') {
+                        this.#slaveInfo = null;
+                    }
                 }
                 current.wakeUp();
             });

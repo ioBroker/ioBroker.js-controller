@@ -1,11 +1,11 @@
 import { ChangeLog, type ChangePosition, type ChangeRecord } from '@iobroker/db-base';
 import { Election, type Heartbeat } from './election.js';
-import type { PairPosition } from './position.js';
+import { NO_DATA_EPOCH, type PairPosition } from './position.js';
 
 /** Milliseconds between two heartbeats */
 export const HEARTBEAT_INTERVAL = 200;
 /** The address is given to the network interface only for this time, so it goes away if the host hangs */
-const ADDRESS_LIFETIME = 1_000;
+const ADDRESS_LIFETIME = 2_500;
 /** Two masters are noticed as soon as they can hear each other, so it can take one heartbeat and its way */
 export const MAX_CONFLICT = 2 * HEARTBEAT_INTERVAL + 50;
 /** If they do not hear each other, one of them finds the shared address in use */
@@ -67,6 +67,8 @@ export class SimulatedHost {
     clockRate: number;
     /** Time in which the clock did not run, because the whole virtual machine was paused */
     clockPaused = 0;
+    /** It joins the pair without data of its own */
+    isCopy = false;
     isOn = false;
     /** The process does not run for some time. With `clock` the whole machine does not, and does not notice it */
     hanging: { since: number; machine: boolean } | null = null;
@@ -387,7 +389,11 @@ export class Simulation {
                 session: `${host.name}${host.starts}`,
                 priority: this.#priority[host.name],
                 random: this.random,
-                getPosition: () => toPairPosition(process.log.position),
+                getPosition: () => {
+                    const { position } = process.log;
+                    const hasData = position.epoch || !host.isCopy;
+                    return toPairPosition(hasData ? position : { ...position, epoch: NO_DATA_EPOCH });
+                },
                 onRole: (role, reason, epoch) => this.#onRole(host, role, reason, epoch),
             }),
         };

@@ -1,0 +1,254 @@
+import type { Client as StatesClient } from '@iobroker/db-states-redis';
+import type { NotificationHandler } from '@iobroker/js-controller-common';
+import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
+import type { TaskObject } from '@/lib/objects.js';
+import type { PairStatus } from './agent/messages.js';
+import type { SlaveInfo } from './replication/frames.js';
+
+/** Milliseconds between two reports */
+const REPORT_INTERVAL = 1_000;
+/** Milliseconds without a slave that could take over until the user has to know it. A restart is faster */
+const MISSING_SLAVE_TIME = 5 * 60_000;
+
+/** What the reporter needs to know about the pair */
+export interface ReportedPair {
+    /** Last report of the agent */
+    status: PairStatus | null;
+    /** What the slave says about itself, null if it is not connected */
+    slaveInfo: SlaveInfo | null;
+    /** Number of changes of objects, states and files the slave does not have yet, null if it is not connected */
+    behind: number | null;
+    /** Why this host has become the master, if it was the slave and the former master has failed */
+    takeoverReason: string | null;
+}
+
+/** Options of the {@link PairStatusReporter} */
+export interface PairStatusReporterOptions {
+    /** The pair */
+    pair: ReportedPair;
+    /** Address of this host in the main network */
+    address: string;
+    /** Address of the other host in the main network */
+    partner: string;
+    /** Version of js-controller of this host */
+    version: string;
+    /** The states database */
+    states: Pick<StatesClient, 'setState' | 'subscribe'>;
+    /** ID of the host object */
+    hostObjectPrefix: ioBroker.ObjectIDs.Host;
+    /** Tells the user what is wrong */
+    notificationHandler: Pick<NotificationHandler, 'addMessage' | 'clearNotifications'>;
+    /** Give the role to the other host */
+    move: () => Promise<void>;
+    /** Logger */
+    logger: Pick<InternalLogger, 'info' | 'warn' | 'error'>;
+    /** Prefix of all log messages */
+    logPrefix: string;
+}
+
+/**
+ * Get the objects for the states of a pair
+ *
+ * @param id ID of the host object
+ */
+export function getPairObjects(id: string): TaskObject[] {
+    const create = (name: string, common: Pick<ioBroker.StateCommon, 'name' | 'type' | 'role' | 'desc'>): TaskObject =>
+        ({
+            _id: `${id}.redundancy.${name}`,
+            type: 'state',
+            common: { read: true, write: false, ...common },
+            native: {},
+        }) as TaskObject;
+    const indicator = { type: 'boolean', role: 'indicator' } as const;
+    return [
+        create('master', { name: 'Address of the master', type: 'string', role: 'info.ip' }),
+        create('synchronized', {
+            ...indicator,
+            name: 'The other host can take over',
+            desc: 'It is running, sees the router and has all data',
+        }),
+        create('partner', { ...indicator, role: 'indicator.reachable', name: 'The other host answers' }),
+        create('mainNetwork', { ...indicator, name: 'The other host answers in the main network' }),
+        create('directLine', { ...indicator, name: 'The other host answers on the direct line' }),
+        create('router', { ...indicator, name: 'This host sees the router' }),
+        create('behind', {
+            name: 'Changes the other host does not have yet',
+            desc: 'null if it is not connected',
+            type: 'number',
+            role: 'value',
+        }),
+        create('problems', {
+            name: 'What does not work on the other host',
+            desc: 'JSON object with the reasons per instance',
+            type: 'string',
+            role: 'json',
+        }),
+        {
+            _id: `${id}.redundancy.move`,
+            type: 'state',
+            common: {
+                name: 'Give the role of the master to the other host',
+                type: 'boolean',
+                role: 'button',
+                read: false,
+                write: true,
+            },
+            native: {},
+        },
+    ];
+}
+
+/** Shows the state of the pair in states of the master, and tells the user if something is wrong */
+export class PairStatusReporter {
+    readonly #options: PairStatusReporterOptions;
+    readonly #reported = new Map<string, ioBroker.StateValue>();
+    #timer: NodeJS.Timeout | null = null;
+    #missingSince: number | null = null;
+    #isMissingReported = false;
+
+    /**
+     * @param options the options
+     */
+    constructor(options: PairStatusReporterOptions) {
+        this.#options = options;
+    }
+
+    /** Start to report. This host is the master */
+    start(): void {
+        const { states, hostObjectPrefix, logger, logPrefix, pair, address, partner } = this.#options;
+        states
+            .subscribe(`${hostObjectPrefix}.redundancy.move`)
+            .catch(e => logger.error(`${logPrefix} Cannot subscribe to redundancy.move: ${e.message}`));
+        if (pair.takeoverReason) {
+            this.#notify(`${address} has replaced ${partner} as the master: ${pair.takeoverReason}`);
+        }
+        this.#report();
+        this.#timer = setInterval(() => this.#report(), REPORT_INTERVAL);
+    }
+
+    /** Stop to report */
+    stop(): void {
+        if (this.#timer) {
+            clearInterval(this.#timer);
+            this.#timer = null;
+        }
+    }
+
+    /** Whether the other host could take over right now */
+    get isRedundant(): boolean {
+        const { status } = this.#options.pair;
+        return !!status?.canPartnerTakeOver && status.partner?.role === 'slave';
+    }
+
+    /**
+     * Give the role of the master to the other host
+     *
+     * @param onAccepted called before this host stops
+     * @throws {Error} if the other host is not ready
+     */
+    async move(onAccepted?: () => void): Promise<void> {
+        const { logger, logPrefix, partner, move } = this.#options;
+        if (!this.isRedundant) {
+            throw new Error(`The other host ${partner} is not ready to be the master`);
+        }
+        logger.info(`${logPrefix} The user gives the role of the master to ${partner}`);
+        onAccepted?.();
+        await move();
+    }
+
+    /**
+     * The user has pressed the button
+     *
+     * @param state the new state
+     */
+    async handleMoveState(state: ioBroker.State | null | undefined): Promise<void> {
+        const { logger, logPrefix } = this.#options;
+        if (state?.val && !state.ack) {
+            await this.move().catch(e => logger.warn(`${logPrefix} Cannot move the role: ${e.message}`));
+        }
+    }
+
+    #report(): void {
+        const { pair, address } = this.#options;
+        const { status, slaveInfo, behind } = pair;
+        const problems = this.#getProblems();
+        this.#write('master', address);
+        this.#write('synchronized', this.isRedundant);
+        this.#write('partner', !!status?.partner);
+        this.#write('mainNetwork', !!status?.paths.main);
+        this.#write('directLine', !!status?.paths.direct);
+        this.#write('router', !!status?.isRouterVisible);
+        this.#write('behind', behind);
+        this.#write('problems', JSON.stringify(slaveInfo ? problems : {}));
+        this.#checkSlave();
+    }
+
+    /** What does not work on the other host */
+    #getProblems(): Record<string, string> {
+        const { pair, version } = this.#options;
+        const { slaveInfo } = pair;
+        return {
+            ...(slaveInfo &&
+                slaveInfo.version !== version && {
+                    'js-controller': `The other host has version ${slaveInfo.version}, this one ${version}`,
+                }),
+            ...slaveInfo?.problems,
+        };
+    }
+
+    /** Tell the user if there was no slave for some time. Nobody would notice it before the master fails */
+    #checkSlave(): void {
+        const { partner, hostObjectPrefix, notificationHandler, logger, logPrefix } = this.#options;
+        if (this.isRedundant) {
+            this.#missingSince = null;
+            if (this.#isMissingReported) {
+                this.#isMissingReported = false;
+                logger.info(`${logPrefix} The other host ${partner} can take over again`);
+                notificationHandler
+                    .clearNotifications('system', 'redundancy', hostObjectPrefix)
+                    .catch(e => logger.error(`${logPrefix} Cannot clear the notification: ${e.message}`));
+            }
+            return;
+        }
+        this.#missingSince ??= performance.now();
+        if (!this.#isMissingReported && performance.now() - this.#missingSince >= MISSING_SLAVE_TIME) {
+            this.#isMissingReported = true;
+            const { status } = this.#options.pair;
+            const reason = !status?.partner
+                ? 'It does not answer'
+                : !status.partner.isRouterVisible
+                  ? 'It does not see the router'
+                  : 'It does not have all data';
+            const message = `The other host ${partner} cannot take over if this one fails: ${reason}`;
+            logger.warn(`${logPrefix} ${message}`);
+            this.#notify(message);
+        }
+    }
+
+    #notify(message: string): void {
+        const { notificationHandler, hostObjectPrefix, logger, logPrefix } = this.#options;
+        notificationHandler
+            .addMessage({ scope: 'system', category: 'redundancy', message, instance: hostObjectPrefix })
+            .catch(e => logger.error(`${logPrefix} Cannot add a notification: ${e.message}`));
+    }
+
+    /**
+     * Write a state if it has changed
+     *
+     * @param name name of the state
+     * @param val the new value
+     */
+    #write(name: string, val: ioBroker.StateValue): void {
+        if (this.#reported.get(name) === val) {
+            return;
+        }
+        this.#reported.set(name, val);
+        const { states, hostObjectPrefix, logger, logPrefix } = this.#options;
+        states
+            .setState(`${hostObjectPrefix}.redundancy.${name}`, { val, ack: true, from: hostObjectPrefix })
+            .catch(e => {
+                this.#reported.delete(name);
+                logger.warn(`${logPrefix} Cannot write redundancy.${name}: ${e.message}`);
+            });
+    }
+}

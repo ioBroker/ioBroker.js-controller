@@ -11,7 +11,7 @@ services:
     <<: *host
     environment:
       HOST_NAME: a
-      PRIORITY: 1
+      PAIR_KEY: &key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
     networks:
       main: { ipv4_address: 172.30.0.11 }
       direct: { ipv4_address: 172.31.0.11 }
@@ -19,7 +19,7 @@ services:
     <<: *host
     environment:
       HOST_NAME: b
-      PRIORITY: 0
+      PAIR_KEY: *key
     networks:
       main: { ipv4_address: 172.30.0.12 }
       direct: { ipv4_address: 172.31.0.12 }

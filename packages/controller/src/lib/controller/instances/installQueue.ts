@@ -147,13 +147,13 @@ export class InstallQueue {
         const installArgs = [];
         const installOptions = { windowsHide: true };
 
-        if (codeOnly) {
+        if (codeOnly || task.isUpdate) {
             installArgs.push(
                 ...getCodeOnlyInstallArgs({
                     adapterName: task.id.split('.')[2],
                     version: task.version,
                     installedFrom: task.installedFrom,
-                    isInstalled: codeOnly.isInstalled,
+                    isInstalled: codeOnly?.isInstalled ?? true,
                     // two tries with installed location, afterward we try the normal npm version install
                     useInstalledFrom: proc.downloadRetry < 3,
                 }),
@@ -175,7 +175,7 @@ export class InstallQueue {
         }
 
         // the code of a web extension is installed from installedFrom only if another host can reach it
-        const usesInstalledFrom = codeOnly ? installArgs[0] === 'url' : proc.downloadRetry < 3 && !!task.installedFrom;
+        const usesInstalledFrom = codeOnly || task.isUpdate ? installArgs[0] === 'url' : proc.downloadRetry < 3 && !!task.installedFrom;
         logger.info(
             `${hostLogPrefix} ${tools.appName.toLowerCase()} ${installArgs.join(' ')}${
                 task.rebuild ? '' : ` using ${usesInstalledFrom ? 'installedFrom' : 'installedVersion'}`

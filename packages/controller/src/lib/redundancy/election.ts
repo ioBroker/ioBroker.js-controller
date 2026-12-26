@@ -1,4 +1,5 @@
 import {
+    NO_DATA_EPOCH,
     comparePositions,
     getEpoch,
     isSamePosition,
@@ -16,6 +17,12 @@ import {
  * - `slave`: follows the master
  */
 export type RedundancyRole = 'starting' | 'master' | 'slave';
+
+/**
+ * The network interface of a host that hangs keeps the shared address for some time. How long after the takeover time the
+ * slave only asks again, in ms
+ */
+const ADDRESS_EXPIRY_TIME = 1_500;
 
 /** The two connections between the hosts */
 export type HeartbeatPath = 'main' | 'direct';
@@ -329,6 +336,10 @@ export class Election {
             return;
         }
 
+        if (now - this.#receivedAt < this.#takeoverTime + ADDRESS_EXPIRY_TIME) {
+            // the master may be hanging, then its address disappears in a moment. The next tick asks again
+            return;
+        }
         // a sign of life: the master works, only its heartbeats do not arrive
         this.#aliveAt = now;
         this.#waitSince = now;
@@ -527,6 +538,9 @@ export class Election {
             return;
         }
 
+        if (getEpoch(position) === NO_DATA_EPOCH) {
+            return;
+        }
         // Nobody is the master. The partner decides the same way, so it has to know the data of this host first
         const echoed = now - this.#echoedAt < this.#leaseTime && this.#echoedAt >= this.#claimSince;
         if (echoed && this.#isBetterThan(partner, position)) {
@@ -578,7 +592,7 @@ export class Election {
      * @param now the current time
      */
     #mayStartAlone(now: number): boolean {
-        if (now - this.#aliveAt < this.#takeoverTime) {
+        if (now - this.#aliveAt < this.#takeoverTime || getEpoch(this.#getPosition()) === NO_DATA_EPOCH) {
             return false;
         }
         // The partner may come back together with the router, so there has to be time to hear it

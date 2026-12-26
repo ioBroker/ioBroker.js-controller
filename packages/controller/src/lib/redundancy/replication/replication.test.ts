@@ -190,6 +190,7 @@ for (const [type, Objects, States] of [
                 key,
                 logger,
                 logPrefix: 'slave',
+                getInfo: () => ({ version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' } }),
             });
             clients.push(client);
             client.start();
@@ -492,6 +493,26 @@ for (const [type, Objects, States] of [
             canSlaveTakeOver = false;
             await late;
             await set('later');
+        });
+
+        it('knows what the slave says about itself and how much it is missing', async () => {
+            const [a, b] = [await openHost('a'), await openHost('b')];
+            await serve(a);
+            assert.equal(server.slaveInfo, null);
+            assert.equal(server.behind, null);
+
+            const client = follow(b);
+            await until(() => server.behind === 0);
+            assert.deepEqual(server.slaveInfo, { version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' } });
+            cable.isPulled = true;
+            change(a, 1);
+            assert.ok(server.behind! > 0);
+
+            await client.close();
+            cable.isPulled = false;
+            cable.cut();
+            await until(() => server.slaveInfo === null);
+            assert.equal(server.behind, null);
         });
 
         it('does not confirm an object if this host is not the master anymore', async () => {

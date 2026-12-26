@@ -1,3 +1,5 @@
+import path from 'node:path';
+import fs from 'fs-extra';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { tools } from '@iobroker/js-controller-common';
 import { getConfig } from '@/lib/controller/config.js';
@@ -26,6 +28,7 @@ export async function waitUntilMaster(): Promise<RedundancyManager | null> {
         logger: { silly: () => {}, debug: () => {}, ...pickLevels(setupLogger) },
         closeLogger: () => setupLogger.close?.(),
         logPrefix,
+        version: fs.readJSONSync(path.join(tools.getControllerDir(), 'package.json')).version,
     });
 
     const stop = (): void => {

@@ -1,0 +1,197 @@
+import fs from 'fs-extra';
+import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
+import {
+    createPairSettings,
+    getAgentService,
+    getJoinCommand,
+    getLocalNetwork,
+    type PairArguments,
+} from '@/lib/setup/setupRedundancy.js';
+import { sendToHostFromCli } from './cliTools.js';
+import { CLICommand, type CLICommandOptions } from './cliCommand.js';
+import * as CLI from './messages.js';
+
+/** How long the host may take to answer */
+const ANSWER_TIMEOUT_MS = 10_000;
+/** The commands that install the agent as a service */
+const SERVICE_FILE = '/etc/systemd/system/iobroker-redundancy.service';
+
+/** Command iobroker redundancy ... */
+export class CLIRedundancy extends CLICommand {
+    /** @param options The CLI options */
+    constructor(options: CLICommandOptions) {
+        super(options);
+    }
+
+    /**
+     * Set up a redundant pair, show its state or move the role of the master
+     *
+     * @param args the command
+     */
+    execute(args: string[]): void {
+        const { callback, showHelp } = this.options;
+        const commands: Record<string, () => void> = {
+            setup: () => this.#setup(),
+            service: () => {
+                process.stdout.write(getAgentService(tools.getControllerDir(), process.execPath));
+                callback();
+            },
+            disable: () => this.#disable(),
+            status: () => this.#showStatus(),
+            move: () => this.#move(),
+        };
+        const command = commands[args[0]];
+        if (!command) {
+            CLI.error.unknownCommand('redundancy', args[0]);
+            showHelp();
+            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        command();
+    }
+
+    /** Write the settings of this host, and show what to do on the other one */
+    #setup(): void {
+        const { callback, hostname } = this.options;
+        if (process.platform !== 'linux') {
+            console.error('A redundant pair only works on Linux yet.');
+            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        const file = tools.getConfigFileName();
+        const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
+        let settings;
+        try {
+            settings = createPairSettings(this.options as PairArguments, getLocalNetwork());
+        } catch (e) {
+            console.error(`Cannot set up the pair: ${e.message}`);
+            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        const name = (hostname as string | undefined) ?? tools.getHostName();
+        config.system.hostname = name;
+        config.redundancy = settings;
+        fs.writeFileSync(file, JSON.stringify(config, null, 2));
+
+        const { main, sharedAddress, router } = settings;
+        console.log(`This host ${main.address} works together with ${main.partner} now, both have the name "${name}".`);
+        console.log(`The devices use the address ${sharedAddress}, the router is ${router}.`);
+        console.log('');
+        console.log('Install the agent on this host and restart ioBroker:');
+        console.log(`    iobroker redundancy service | sudo tee ${SERVICE_FILE}`);
+        console.log('    sudo systemctl daemon-reload');
+        console.log('    sudo systemctl enable --now iobroker-redundancy');
+        console.log('    iobroker restart');
+        if (settings.copy) {
+            console.log('');
+            console.log('This host gets all objects, states and files of the other one. Its own ones are replaced.');
+        } else {
+            console.log('');
+            console.log('Then run this on the other host. It contains the key of the pair, so keep it secret:');
+            console.log(`    ${getJoinCommand(settings, name)}`);
+        }
+        callback();
+    }
+
+    /** This host works alone again */
+    #disable(): void {
+        const { callback } = this.options;
+        const file = tools.getConfigFileName();
+        const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
+        if (config.redundancy) {
+            config.redundancy.enabled = false;
+            fs.writeFileSync(file, JSON.stringify(config, null, 2));
+        }
+        console.log('This host does not belong to a redundant pair anymore. Now stop the agent and restart ioBroker:');
+        console.log('    sudo systemctl disable --now iobroker-redundancy');
+        console.log('    iobroker restart');
+        console.log('Do not run ioBroker on both hosts at the same time, they would both control the devices.');
+        callback();
+    }
+
+    /**
+     * Get the settings of this host
+     *
+     * @returns the settings, or null after telling the user that it works alone
+     */
+    #getSettings(): NonNullable<ioBroker.IoBrokerJson['redundancy']> | null {
+        const { redundancy } = fs.readJSONSync(tools.getConfigFileName()) as ioBroker.IoBrokerJson;
+        if (!redundancy?.enabled) {
+            console.error('This host does not belong to a redundant pair.');
+            this.options.callback(EXIT_CODES.INVALID_ARGUMENTS);
+            return null;
+        }
+        return redundancy;
+    }
+
+    #showStatus(): void {
+        const { callback, dbConnect } = this.options;
+        const settings = this.#getSettings();
+        if (!settings) {
+            return;
+        }
+        dbConnect(async ({ states }) => {
+            try {
+                const prefix = `system.host.${tools.getHostName()}.redundancy`;
+                const get = async (name: string): Promise<ioBroker.StateValue | undefined> =>
+                    (await states.getState(`${prefix}.${name}`))?.val;
+                const master = await get('master');
+                const { address, partner } = settings.main;
+                const yesNo = (value: unknown): string => (value ? 'yes' : 'NO');
+
+                console.log(`Shared address:              ${settings.sharedAddress}`);
+                console.log(`Master:                      ${master}`);
+                console.log(`Slave:                       ${master === address ? partner : address}`);
+                console.log(`This host:                   ${address}, ${master === address ? 'master' : 'slave'}`);
+                console.log(`The slave can take over:     ${yesNo(await get('synchronized'))}`);
+                console.log(`The slave answers:           ${yesNo(await get('partner'))}`);
+                console.log(`  in the main network:       ${yesNo(await get('mainNetwork'))}`);
+                console.log(
+                    `  on the direct line:        ${settings.direct ? yesNo(await get('directLine')) : 'not configured'}`,
+                );
+                console.log(`The master sees the router:  ${yesNo(await get('router'))}`);
+                console.log(`Changes still to copy:       ${(await get('behind')) ?? 'everything'}`);
+                const problems = Object.entries(JSON.parse(((await get('problems')) as string) || '{}'));
+                for (const [id, reason] of problems) {
+                    console.log(`Problem on the slave:        ${id}: ${reason as string}`);
+                }
+                callback();
+            } catch (e) {
+                CLI.error.unknown(e.message);
+                callback(EXIT_CODES.UNKNOWN_ERROR);
+            }
+        });
+    }
+
+    #move(): void {
+        const { callback, dbConnect } = this.options;
+        const settings = this.#getSettings();
+        if (!settings) {
+            return;
+        }
+        dbConnect(async ({ states }) => {
+            try {
+                const host = `system.host.${tools.getHostName()}`;
+                const master = (await states.getState(`${host}.redundancy.master`))?.val;
+                const { address, partner } = settings.main;
+                if (master !== address) {
+                    console.error(`This host is the slave. Run this command on the master ${master as string}.`);
+                    return void callback(EXIT_CODES.INVALID_ARGUMENTS);
+                }
+                const answer = await sendToHostFromCli<{ error?: string }>(
+                    states,
+                    host,
+                    'redundancyMove',
+                    null,
+                    ANSWER_TIMEOUT_MS,
+                );
+                if (!answer || answer.error) {
+                    console.error(`Cannot move the role: ${answer?.error ?? 'js-controller does not answer'}`);
+                    return void callback(EXIT_CODES.UNKNOWN_ERROR);
+                }
+                console.log(`${partner} becomes the master now, and this host stops all instances.`);
+                callback();
+            } catch (e) {
+                CLI.error.unknown(e.message);
+                callback(EXIT_CODES.UNKNOWN_ERROR);
+            }
+        });
+    }
+}

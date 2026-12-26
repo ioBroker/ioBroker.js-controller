@@ -251,6 +251,11 @@ export interface RedundancySettings {
     /** Seconds to wait for the other host at the start before this one works alone. Absent: 30 */
     startWaitTime?: number;
     /**
+     * The databases of this host are worthless until it has got the ones of the other host, so it cannot become the
+     * master before. For a host that joins an existing system. Has no effect afterwards. Absent: false
+     */
+    copy?: boolean;
+    /**
      * Milliseconds between the starts of two instances after this host has become the master. A host that works alone
      * starts one every 4 seconds, which would take minutes. Absent: 500
      */

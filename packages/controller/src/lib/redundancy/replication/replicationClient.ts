@@ -5,13 +5,23 @@ import type { ChangePosition } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { CHANNELS, type Channel } from '@/lib/redundancy/position.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
-import { KeepAlive, PROTOCOL_VERSION, SILENCE_TIMEOUT, readFrames, writeFrame, type MasterMessage } from './frames.js';
+import {
+    KeepAlive,
+    PROTOCOL_VERSION,
+    SILENCE_TIMEOUT,
+    readFrames,
+    writeFrame,
+    type MasterMessage,
+    type SlaveInfo,
+} from './frames.js';
 import { getTlsOptions } from './security.js';
 
 /** Pause before the next attempt to connect, in ms */
 const RECONNECT_INTERVAL = 500;
 /** How long to try one address, in ms */
 const CONNECT_TIMEOUT = 2_000;
+/** Pause between two reports about this host, in ms */
+const INFO_INTERVAL = 5_000;
 /** Contents of files that are requested at the same time */
 const MAX_REQUESTS = 8;
 
@@ -39,6 +49,8 @@ export interface ReplicationClientOptions {
     logPrefix: string;
     /** Called after every change of a position */
     onProgress?: () => void;
+    /** Get what the master shows about this host */
+    getInfo?: () => SlaveInfo;
 }
 
 /** What happens on the slave during one connection for one channel */
@@ -46,6 +58,7 @@ class Session {
     readonly #socket: tls.TLSSocket;
     readonly #channel: ReplicationChannel;
     readonly #options: ReplicationClientOptions;
+    #infoTimer: NodeJS.Timeout | null = null;
     /** The whole copy that is just being received */
     #copy: {
         receiver: SnapshotReceiver;
@@ -71,6 +84,14 @@ class Session {
         writeFrame(socket, { type: 'hello', version: PROTOCOL_VERSION, channel: name, position: log.position });
         // if nothing is missing, the master will not send anything
         this.#acknowledge();
+        if (name === 'objects' && options.getInfo) {
+            this.#sendInfo();
+            this.#infoTimer = setInterval(() => this.#sendInfo(), INFO_INTERVAL);
+        }
+    }
+
+    #sendInfo(): void {
+        writeFrame(this.#socket, { type: 'info', info: this.#options.getInfo!() });
     }
 
     /**
@@ -114,6 +135,9 @@ class Session {
 
     /** Remove what was received of a whole copy that is not complete */
     async close(): Promise<void> {
+        if (this.#infoTimer) {
+            clearInterval(this.#infoTimer);
+        }
         await this.#copy?.receiver.close();
         this.#copy = null;
     }

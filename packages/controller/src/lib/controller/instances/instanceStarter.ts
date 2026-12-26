@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import cp from 'node:child_process';
 import decache from 'decache';
+import semver from 'semver';
 import { createRequire } from 'node:module';
 import { isInstalledFromNpm, tools } from '@iobroker/js-controller-common';
 import { SYSTEM_HOST_PREFIX } from '@iobroker/js-controller-common-db/constants';
@@ -260,6 +261,21 @@ export class InstanceStarter {
         try {
             // check if the io-package content is uploaded to the database
             const ioPack = fs.readJSONSync(path.join(adapterDir, 'io-package.json'));
+
+            // An upload of the older version would undo the update that was done on the other host of the pair
+            if (this.#options.standby && semver.lt(ioPack.common.version, instance.common.version)) {
+                logger.warn(
+                    `${hostLogPrefix} startInstance ${id}: this host still has version ${ioPack.common.version} of the adapter, the other one had ${instance.common.version}. Updating it before the start`,
+                );
+                instances.installQueue.push({
+                    id,
+                    isUpdate: true,
+                    version: instance.common.version,
+                    installedFrom: instance.common.installedFrom,
+                    wakeUp,
+                });
+                return;
+            }
 
             if (ioPack.common.version !== instance.common.version) {
                 logger.warn(`${hostLogPrefix} Detected missing upload of adapter "${name}" - starting upload now.`);

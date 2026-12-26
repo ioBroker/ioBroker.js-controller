@@ -10,6 +10,14 @@ export const PING_INTERVAL = 1_000;
 /** A connection on which nothing arrives for this time is dead, e.g. as the cable was pulled, in ms */
 export const SILENCE_TIMEOUT = 4_000;
 
+/** What the master shows about the slave */
+export interface SlaveInfo {
+    /** Version of js-controller */
+    version: string;
+    /** What does not work there, with the reasons per instance */
+    problems: Record<string, string>;
+}
+
 /** Messages of the slave */
 export type SlaveMessage =
     /** First message of a connection */
@@ -18,6 +26,8 @@ export type SlaveMessage =
     | { type: 'ack'; position: ChangePosition }
     /** The slave needs the content of a file for its whole copy */
     | { type: 'get'; id: string; name: string }
+    /** Sent regularly on the connection for the objects */
+    | { type: 'info'; info: SlaveInfo }
     | { type: 'ping' };
 
 /** Messages of the master */

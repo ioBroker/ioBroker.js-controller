@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import { DEFAULT_DISK_WARNING_LEVEL } from '@/lib/utils.js';
 import { tools } from '@iobroker/js-controller-common-db';
+import { getPairObjects } from '@/lib/redundancy/pairStatusReporter.js';
 
 interface GetHostOptions {
     /** The host base id */
@@ -29,6 +30,10 @@ export function getHostObjects(options: GetHostOptions): TaskObject[] {
     const objs: TaskObject[] = [];
 
     if (!isCompactGroupController) {
+        if (config.redundancy?.enabled) {
+            objs.push(...getPairObjects(id));
+        }
+
         objs.push({
             _id: `${id}.compactModeEnabled`,
             type: 'state',

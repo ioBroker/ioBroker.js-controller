@@ -54,6 +54,7 @@ import { PrimaryHostState } from '@/lib/controller/host/primaryHostState.js';
 import { AuditLogManager } from '@/lib/controller/host/auditLogManager.js';
 import { StateUsagesCollector } from '@/lib/controller/host/stateUsagesCollector.js';
 import type { ControllerLogger, RepoRequester, UploadTask } from '@/lib/controller/types.js';
+import { PairStatusReporter } from '@/lib/redundancy/pairStatusReporter.js';
 import type { RedundancyManager } from '@/lib/redundancy/redundancyManager.js';
 
 /** Options to create a controller */
@@ -98,6 +99,7 @@ export class Controller {
     readonly #uptimeStart = Date.now();
     /** Keeps the other host of a redundant pair up to date */
     readonly #redundancy: RedundancyManager | null;
+    #pairStatus: PairStatusReporter | null = null;
 
     // ------------------------------------------------------------------------------------------------ runtime state
     /** The lifecycle state that the managers observe */
@@ -367,6 +369,21 @@ export class Controller {
 
         this.#instances = new InstanceManager(instanceOptions);
 
+        if (this.#redundancy) {
+            this.#pairStatus = new PairStatusReporter({
+                pair: this.#redundancy,
+                address: this.#config.redundancy!.main.address,
+                partner: this.#config.redundancy!.main.partner,
+                version: this.#version,
+                states,
+                notificationHandler,
+                move: () => this.#restartSelf(),
+                logger: this.#logger,
+                logPrefix: this.#hostLogPrefix,
+                hostObjectPrefix: this.#hostObjectPrefix,
+            });
+        }
+
         this.#auditLog = new AuditLogManager({
             objects,
             config: this.#config,
@@ -478,6 +495,7 @@ export class Controller {
                 logger,
                 hostLogPrefix,
             },
+            redundancy: { pairStatus: this.#pairStatus ?? undefined, messages },
             shell: { config: this.#config, messages, logger, hostLogPrefix },
             stateUsages: {
                 objects,
@@ -520,6 +538,7 @@ export class Controller {
             messages: this.#messages,
             messageHandler: this.#messageHandler,
             status: this.#status,
+            pairStatus: this.#pairStatus ?? undefined,
             pluginHandler: this.#pluginHandler!,
             statistics: this.#statistics,
             logRedirect: (isActive, id, reason) => this.#logRedirect(isActive, id, reason),
@@ -826,6 +845,7 @@ export class Controller {
                 await this.#hostMeta!.checkHost();
                 await this.#multihost!.startMultihost(this.#config);
                 await this.#hostMeta!.setMeta();
+                this.#pairStatus?.start();
                 // after setMeta, because the UUID which is announced is created there
                 await this.#pairing!.start();
                 // before the instances start: what happened while the controller was not running is logged first
@@ -1077,6 +1097,7 @@ export class Controller {
 
         this.#ips?.close();
         this.#status?.close();
+        this.#pairStatus?.stop();
         this.#dbLossWatchdog?.stop();
         this.#dockerAgent?.stop();
 

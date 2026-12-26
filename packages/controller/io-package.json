@@ -1509,6 +1509,38 @@
           },
           "regex": [],
           "limit": 1
+        },
+        {
+          "category": "redundancy",
+          "name": {
+            "en": "Problems of the redundant pair",
+            "de": "Probleme des redundanten Paars",
+            "ru": "Проблемы резервированной пары",
+            "pt": "Problemas do par redundante",
+            "nl": "Problemen van het redundante paar",
+            "fr": "Problèmes de la paire redondante",
+            "it": "Problemi della coppia ridondante",
+            "es": "Problemas del par redundante",
+            "pl": "Problemy pary redundantnej",
+            "uk": "Проблеми резервованої пари",
+            "zh-cn": "冗余主机对的问题"
+          },
+          "severity": "alert",
+          "description": {
+            "en": "This system runs on two hosts, and one of them has failed or could not take over if the other one fails. Please check both hosts, their network and the log.",
+            "de": "Dieses System läuft auf zwei Hosts. Einer davon ist ausgefallen oder könnte den anderen bei einem Ausfall nicht ersetzen. Bitte beide Hosts, ihr Netzwerk und das Protokoll prüfen.",
+            "ru": "Эта система работает на двух хостах. Один из них отказал или не сможет заменить другой при отказе. Проверьте оба хоста, их сеть и журнал.",
+            "pt": "Este sistema funciona em dois hosts. Um deles falhou ou não poderia substituir o outro em caso de falha. Verifique os dois hosts, a rede deles e o log.",
+            "nl": "Dit systeem draait op twee hosts. Een ervan is uitgevallen of zou de andere bij uitval niet kunnen vervangen. Controleer beide hosts, hun netwerk en het logboek.",
+            "fr": "Ce système fonctionne sur deux hôtes. L'un d'eux est en panne ou ne pourrait pas remplacer l'autre en cas de panne. Veuillez vérifier les deux hôtes, leur réseau et le journal.",
+            "it": "Questo sistema funziona su due host. Uno di essi è guasto o non potrebbe sostituire l'altro in caso di guasto. Controllare entrambi gli host, la loro rete e il registro.",
+            "es": "Este sistema funciona en dos hosts. Uno de ellos ha fallado o no podría sustituir al otro si este falla. Compruebe ambos hosts, su red y el registro.",
+            "pl": "Ten system działa na dwóch hostach. Jeden z nich uległ awarii albo nie mógłby zastąpić drugiego w razie awarii. Sprawdź oba hosty, ich sieć i dziennik.",
+            "uk": "Ця система працює на двох хостах. Один із них відмовив або не зможе замінити інший у разі відмови. Перевірте обидва хости, їхню мережу та журнал.",
+            "zh-cn": "该系统运行在两台主机上。其中一台已发生故障，或者在另一台发生故障时无法接管。请检查两台主机、它们的网络和日志。"
+          },
+          "regex": [],
+          "limit": 5
         }
       ]
     }

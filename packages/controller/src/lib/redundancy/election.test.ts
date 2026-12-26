@@ -123,6 +123,22 @@ describe('Election of the master', () => {
     });
 
     describe('start', () => {
+        simulate('never makes a new host without data the master', (sim, A, B) => {
+            // it would win otherwise, as it has the higher priority
+            A.isCopy = true;
+            sim.powerOn(A);
+            sim.run(sim.random() * 2 * MINUTE);
+            assert.equal(sim.master, null);
+            sim.powerOn(B);
+            sim.runUntil(() => isHealthy(sim), MINUTE);
+            assert.equal(sim.master, B);
+            sim.run(5_000);
+
+            // from now on it is a host like the other one
+            sim.powerOff(B);
+            sim.runUntil(() => sim.master === A, 5_000);
+        });
+
         simulate('makes one of two hosts the master if both start together', sim => {
             startPair(sim);
             assert.equal(sim.longestOverlap, 0);

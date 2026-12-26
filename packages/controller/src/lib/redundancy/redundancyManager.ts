@@ -1,5 +1,6 @@
 import net from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
+import type { ChangePosition } from '@iobroker/db-base';
 import type { ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
 import type { StatesInMemoryFileDB } from '@iobroker/db-states-file';
 import { tools } from '@iobroker/js-controller-common';
@@ -14,8 +15,10 @@ import {
     type PairStatus,
 } from './agent/messages.js';
 import type { RedundancyConfig } from './config.js';
-import { positionToString, type Channel, type PairPosition } from './position.js';
+import { AdapterPackages } from './adapterPackages.js';
+import { NO_DATA_EPOCH, positionToString, type Channel, type PairPosition } from './position.js';
 import { createChannels, type ReplicationChannel } from './replication/channels.js';
+import type { SlaveInfo } from './replication/frames.js';
 import { ReplicationClient } from './replication/replicationClient.js';
 import { ReplicationServer } from './replication/replicationServer.js';
 import { StandbyInstances, createInstanceSource } from './standbyInstances.js';
@@ -58,6 +61,8 @@ export interface RedundancyManagerOptions {
     closeLogger?: () => void;
     /** Prefix of all log messages */
     logPrefix: string;
+    /** Version of js-controller */
+    version: string;
     /** Path of the socket of the agent */
     socketPath?: string;
 }
@@ -94,6 +99,9 @@ export class RedundancyManager {
     #agentAliveAt = 0;
     #lostTimer: NodeJS.Timeout | null = null;
     #standby!: StandbyInstances;
+    #packages!: AdapterPackages;
+    #takeoverReason: string | null = null;
+    #formerRole: string | null = null;
 
     /** Called once if this host is not the master anymore. The instances must stop at once */
     onLost: ((reason: string) => void) | null = null;
@@ -129,10 +137,33 @@ export class RedundancyManager {
         return this.#standby;
     }
 
+    /** What the slave says about itself, null if it is not connected */
+    get slaveInfo(): SlaveInfo | null {
+        return this.#server.slaveInfo;
+    }
+
+    /** Number of changes the slave does not have yet, null if it is not connected */
+    get behind(): number | null {
+        return this.#server.behind;
+    }
+
+    /** What does not work on this host while it is the slave, with the reasons per instance or adapter */
+    get #problems(): Record<string, string> {
+        return { ...this.#standby.errors, ...this.#packages.problems };
+    }
+
+    /** Why this host has become the master, if it was the slave and the former master has failed */
+    get takeoverReason(): string | null {
+        return this.#takeoverReason;
+    }
+
     /** Where the databases of this host stand */
     get position(): PairPosition {
+        const { isCopy } = this.#options.config;
+        const get = ({ log: { position } }: ReplicationChannel): ChangePosition =>
+            isCopy && !position.epoch ? { ...position, epoch: NO_DATA_EPOCH } : position;
         const { objects, states, files } = this.#channels;
-        return { objects: objects.log.position, states: states.log.position, files: files.log.position };
+        return { objects: get(objects), states: get(states), files: get(files) };
     }
 
     /** Open the databases and take part in the pair */
@@ -153,13 +184,15 @@ export class RedundancyManager {
             logPrefix,
         });
         objects.waitForCopy = () => this.#server.waitForCopy('objects');
-        this.#standby = new StandbyInstances({
+        const followerOptions = {
             source: createInstanceSource(objects, () => this.#channels.objects.log.position),
             hostname: tools.getHostName(),
             isSynchronized: () => this.#role?.role === 'slave' && !!this.status?.isSynchronized,
             logger,
             logPrefix,
-        });
+        };
+        this.#standby = new StandbyInstances(followerOptions);
+        this.#packages = new AdapterPackages({ ...followerOptions, onInstalled: () => this.#standby.retry() });
         await this.#listen(config.main.address);
         if (config.direct) {
             await this.#listen(config.direct.address);
@@ -216,6 +249,7 @@ export class RedundancyManager {
         this.#timers.forEach(timer => clearInterval(timer));
         this.#lostTimer && clearTimeout(this.#lostTimer);
         this.#reportTimer && clearTimeout(this.#reportTimer);
+        this.#packages?.stop();
         await this.#standby?.stop();
         this.#agent?.destroy();
         await this.#queue;
@@ -319,6 +353,10 @@ export class RedundancyManager {
             return;
         }
         logger.info(`${logPrefix} This host is ${role === 'starting' ? 'not the master' : `the ${role}`}: ${reason}`);
+        // if the user has moved the role, the former master still answers
+        const isTakeover = role === 'master' && this.#formerRole === 'slave' && !this.status?.partner;
+        this.#takeoverReason = isTakeover ? reason : null;
+        this.#formerRole = role;
         if (this.#lostTimer) {
             clearTimeout(this.#lostTimer);
             this.#lostTimer = null;
@@ -335,6 +373,7 @@ export class RedundancyManager {
             this.#setReadOnly(false);
             this.#clearAlive();
             this.#standby.activate();
+            this.#packages.stop();
             this.#report();
             this.#wasMaster = true;
             this.#resolveMaster();
@@ -363,9 +402,11 @@ export class RedundancyManager {
                 logger,
                 logPrefix,
                 onProgress: () => this.#reportSoon(),
+                getInfo: () => ({ version: this.#options.version, problems: this.#problems }),
             });
             this.#client.start();
             this.#standby.start();
+            this.#packages.start();
         }
     }
 

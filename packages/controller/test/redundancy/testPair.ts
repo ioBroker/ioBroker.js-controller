@@ -202,6 +202,21 @@ describe('Redundant pair in containers', function () {
     });
 
     check(
+        'user moves the role',
+        async () => {
+            const status = await pair.runCli(master, 'redundancy', 'status');
+            assert.match(status, /The slave can take over: +yes/);
+            assert.match(status, new RegExp(`This host: +172\\.30\\.0\\.1[12], master`));
+            assert.match(await pair.runCli(slave, 'redundancy', 'status'), /This host: +172\.30\.0\.1[12], slave/);
+            await assert.rejects(pair.runCli(slave, 'redundancy', 'move'), /Run this command on the master/);
+
+            await pair.runCli(master, 'redundancy', 'move');
+            await waitForSlave();
+        },
+        'other',
+    );
+
+    check(
         'controller of the master is stopped, e.g. for an update',
         async () => {
             await pair.kill(master, 'TERM', '^iobroker.js-controller');

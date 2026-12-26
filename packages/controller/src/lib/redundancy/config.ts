@@ -23,6 +23,8 @@ export interface RedundancyConfig {
     priority: number;
     /** Milliseconds to wait for the other host at the start */
     startWaitTime: number;
+    /** This host cannot become the master before it has the data of the other one */
+    isCopy: boolean;
 }
 
 /** Port if none is configured */
@@ -90,5 +92,6 @@ export function getRedundancyConfig(
         port: redundancy.port ?? DEFAULT_PORT,
         priority: redundancy.priority ?? 0,
         startWaitTime: (redundancy.startWaitTime ?? DEFAULT_START_WAIT_TIME) * 1_000,
+        isCopy: !!redundancy.copy,
     };
 }
