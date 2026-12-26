@@ -10,6 +10,7 @@ import { isAdapterEsmModule } from '@iobroker/js-controller-common-db/tools';
 import { cleanErrors, determineRebuildArgsFromLog } from '@/lib/controller/helpers.js';
 import { checkVersions } from '@/lib/controller/dependencyChecker.js';
 import { createInstanceExitHandler, handleProcessEnd } from '@/lib/controller/instances/instanceExitHandler.js';
+import { getProcessArguments } from '@/lib/controller/instances/processArguments.js';
 import { forwardPythonAdapterOutput } from '@/lib/controller/instances/pythonOutput.js';
 import {
     buildPythonEnv,
@@ -102,6 +103,7 @@ export type InstanceStarterOptions = Pick<
     | 'state'
     | 'uploadAdapter'
     | 'requestRebuild'
+    | 'standby'
 > & {
     /** The instances of this host */
     instances: InstanceManager;
@@ -159,6 +161,21 @@ export class InstanceStarter {
      * @param wakeUp Whether the instance is being started because of a wake-up (scheduled or message) event
      */
     async startInstance(id: ioBroker.ObjectIDs.Instance, wakeUp = false): Promise<void> {
+        try {
+            await this.#startInstance(id, wakeUp);
+        } finally {
+            // It was running while this host was the slave, but something speaks against its start. Nobody would stop it
+            this.#options.standby?.discard(id);
+        }
+    }
+
+    /**
+     * Check everything an instance needs and start it
+     *
+     * @param id ID of the instance
+     * @param wakeUp Whether the instance is being started because of a wake-up (scheduled or message) event
+     */
+    async #startInstance(id: ioBroker.ObjectIDs.Instance, wakeUp: boolean): Promise<void> {
         const { config, logger, hostLogPrefix, hostname, ioPackage, instances, state } = this.#options;
         const { objects, notificationHandler, blocklistManager } = this.#options;
         const { procs } = instances;
@@ -228,25 +245,10 @@ export class InstanceStarter {
             return;
         }
 
-        const loglevel = instance.common.loglevel || 'info';
         const instanceNo = instance._id.split('.').pop() || '0';
-        /** Args passed to the actual adapter code */
-        const args =
-            instance?._id && instance.common
-                ? ['--instance', instanceNo, '--loglevel', loglevel]
-                : ['--instance', '0', '--loglevel', 'info'];
-
-        /** Args passed to Node.js */
-        const execArgv: string[] = [];
-
-        // define memory limit for adapter
-        if (instance.common.memoryLimitMB && Math.round(instance.common.memoryLimitMB)) {
-            execArgv.push(`--max-old-space-size=${Math.round(instance.common.memoryLimitMB)}`);
-        }
+        const { args, execArgv } = getProcessArguments(instance);
 
         if (Array.isArray(instance.common.nodeProcessParams) && instance.common.nodeProcessParams.length) {
-            execArgv.push(...instance.common.nodeProcessParams);
-
             if (instance.common.compact) {
                 instance.common.compact = false;
                 logger.warn(
@@ -573,8 +575,18 @@ export class InstanceStarter {
             }`,
         );
 
-        // If system has compact mode enabled and adapter supports it and instance has it enabled
-        if (config.system.compact && instance.common.compact && instance.common.runAsCompactMode) {
+        const standbyProcess = this.#options.standby?.take(id);
+        if (standbyProcess) {
+            // It was already running while this host was the slave of a redundant pair, `sigKill` would stop it
+            proc.process = standbyProcess;
+            proc.startedInCompactMode = false;
+            proc.startedAsCompactGroup = false;
+        } else if (
+            // If system has compact mode enabled and adapter supports it and instance has it enabled
+            config.system.compact &&
+            instance.common.compact &&
+            instance.common.runAsCompactMode
+        ) {
             // compact group = 0 is executed by main js.controller, all others as own processes
             if (
                 (!isCompactGroupController && instance.common.compactGroup === 0) ||

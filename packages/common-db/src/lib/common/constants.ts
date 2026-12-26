@@ -12,3 +12,13 @@ export const SYSTEM_CONFIG_ID = 'system.config';
 export const HIGHEST_UNICODE_SYMBOL = '\u9999';
 /** Default limit for generating a warning if exceeding the number of objects per instance */
 export const DEFAULT_OBJECTS_WARN_LIMIT = 5_000;
+/** Environment variable of an instance on the slave of a redundant pair, its value is `slave` */
+export const REDUNDANCY_ROLE_ENV = 'IOB_REDUNDANCY_ROLE';
+/** Type of the IPC message that tells such an instance its new role: `{ type, role }` */
+export const REDUNDANCY_ROLE_MESSAGE = 'redundancyRole';
+/**
+ * Until when this host is the master, as a 64-bit number with the nanoseconds of `process.hrtime`, which is the same in
+ * all processes. The redundancy agent renews it all the time. If the host was hanging and another one is the master
+ * now, it is too old, before anybody could have told the instances
+ */
+export const REDUNDANCY_LEASE_FILE = '/run/iobroker-redundancy/lease';

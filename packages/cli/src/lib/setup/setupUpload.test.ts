@@ -224,3 +224,33 @@ describe('Upload.upgradeAdapterObjects keeps the previous installation (#3645)',
         assert.equal('previousInstalledFrom' in common, false);
     });
 });
+
+describe('Upload.updateRedundancy', () => {
+    const upload = new Upload({ objects: {} as ObjectsRedisClient, states: {} as StatesRedisClient });
+
+    it('takes what the adapter can do and keeps what the user has set', () => {
+        assert.deepEqual(
+            upload.updateRedundancy(
+                {
+                    supportedModes: ['cold', 'warm'],
+                    mode: 'warm',
+                    hostSpecific: ['old'],
+                    hosts: { '192.168.1.11': { port: '/dev/a' } },
+                },
+                { supportedModes: ['cold', 'warm', 'hot'], mode: 'cold', hostSpecific: ['port'] },
+            ),
+            {
+                supportedModes: ['cold', 'warm', 'hot'],
+                mode: 'warm',
+                hostSpecific: ['port'],
+                hosts: { '192.168.1.11': { port: '/dev/a' } },
+            },
+        );
+        assert.deepEqual(upload.updateRedundancy({ mode: 'none', host: '192.168.1.11' }, undefined), {
+            mode: 'none',
+            host: '192.168.1.11',
+        });
+        assert.deepEqual(upload.updateRedundancy(undefined, { mode: 'cold' }), { mode: 'cold' });
+        assert.equal(upload.updateRedundancy(undefined, undefined), undefined);
+    });
+});

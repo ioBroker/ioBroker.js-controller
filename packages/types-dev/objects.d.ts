@@ -343,6 +343,39 @@ declare global {
 
         type InstanceMode = 'none' | 'daemon' | 'schedule' | 'once' | 'extension';
 
+        /**
+         * What an instance does on the slave of a redundant pair:
+         * - `cold`: it is not started before the slave becomes the master. Works with every adapter
+         * - `warm`: it runs and has loaded its data, but has no connections to devices
+         * - `hot`: it runs and has its connections, but does not send anything
+         * - `none`: it only runs on one of the two hosts, e.g. as only this one has the device
+         */
+        type RedundancyMode = 'cold' | 'warm' | 'hot' | 'none';
+
+        /** What an adapter needs to work in a redundant pair of hosts, see `doc/redundancy.md` */
+        interface AdapterRedundancy {
+            /**
+             * What the adapter is prepared for. `cold` and `none` always work. An adapter with `warm` or `hot` has to
+             * check `adapter.redundancy.active` before it sends anything. Absent: `['cold', 'none']`
+             */
+            supportedModes?: RedundancyMode[];
+            /** Mode of new instances. Absent: `cold` */
+            mode?: RedundancyMode;
+            /** Attributes of `native` that can be different on both hosts, e.g. the path of a serial port */
+            hostSpecific?: string[];
+        }
+
+        /** How an instance works in a redundant pair of hosts. An update of the adapter keeps what the user has set */
+        interface InstanceRedundancy extends AdapterRedundancy {
+            /** Address of the only host the instance runs on, for the mode `none` */
+            host?: string;
+            /**
+             * Values for `native` that are only used on one host, per address of the host, e.g.
+             * `{ "192.168.1.11": { "serialPort": "/dev/serial/by-id/..." } }`
+             */
+            hosts?: Record<string, Record<string, unknown>>;
+        }
+
         interface AdminUi {
             /** UI type of config page inside admin UI */
             config: 'html' | 'json' | 'materialize' | 'none';
@@ -383,6 +416,8 @@ declare global {
             installedFrom?: InstalledFrom;
             /** Arguments passed to the adapter process, this disables compact mode */
             nodeProcessParams?: string[];
+            /** How this instance works in a redundant pair of hosts */
+            redundancy?: InstanceRedundancy;
             /** If adapter can consume log messages, like admin, javascript or logparser */
             logTransporter?: boolean;
             /** Optional memory limit for this instance */
@@ -1023,6 +1058,8 @@ declare global {
             preserveSettings?: string | string[];
             /** Url of the ReadMe file */
             readme?: string;
+            /** What the adapter needs to work in a redundant pair of hosts */
+            redundancy?: AdapterRedundancy;
             /** Which adapters must be restarted after installing or updating this adapter. */
             restartAdapters?: string[];
             /** CRON schedule to restart mode `daemon` adapters */

@@ -16,7 +16,9 @@ http.createServer((req, res) => {
         } else if (req.url.startsWith('/report/')) {
             const since = Number(req.url.substring('/report/'.length));
             const isNew = ({ time }) => time >= since;
-            res.end(JSON.stringify({ commands: commands.filter(isNew), answers: answers.filter(isNew), objects }));
+            const get = number => commands.filter(isNew).filter(({ instance }) => instance === number);
+            const [normal, prepared, bound] = [0, 1, 2].map(get);
+            res.end(JSON.stringify({ commands: normal, prepared, bound, answers: answers.filter(isNew), objects }));
             return;
         }
         res.end();

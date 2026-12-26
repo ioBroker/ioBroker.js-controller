@@ -11,12 +11,14 @@ import { ScheduleRunner } from '@/lib/controller/instances/scheduleRunner.js';
 import { UsedResourcesManager } from '@/lib/controller/instances/usedResourcesManager.js';
 import { WebExtensionProvider } from '@/lib/controller/instances/webExtensionProvider.js';
 import { isPythonAdapter } from '@/lib/pythonRuntime.js';
+import { isAllowedOnThisHost } from '@/lib/redundancy/instanceMode.js';
 import type { NotificationHandler } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { BlocklistManager } from '@/lib/blocklistManager.js';
 import type { MessageBus } from '@/lib/controller/messages/messageBus.js';
 import type { ControllerState } from '@/lib/controller/state.js';
+import type { StandbyInstances } from '@/lib/redundancy/standbyInstances.js';
 import type { Statistics } from '@/lib/controller/statistics.js';
 import type {
     CompactProcess,
@@ -30,6 +32,8 @@ import type { IoPackageFile } from '@iobroker/plugin-base';
 
 /** Pause between the start of two instances */
 const DEFAULT_INSTANCE_START_INTERVAL = 2_000;
+/** The same in a redundant pair, where the devices are waiting */
+const DEFAULT_TAKEOVER_START_INTERVAL = 500;
 /** How often we check if all instances have been stopped */
 const WAIT_FOR_INSTANCES_INTERVAL = 200;
 
@@ -73,6 +77,8 @@ export interface InstanceManagerOptions {
     uploadAdapter: (task: UploadTask) => Promise<void>;
     /** Requests the rebuild of the native modules of an adapter */
     requestRebuild: (msg: ioBroker.SendableMessage) => void;
+    /** Instances that are already running, as this host was the slave of a redundant pair until now */
+    standby?: Pick<StandbyInstances, 'has' | 'take' | 'discard'>;
 }
 
 /**
@@ -350,7 +356,7 @@ export class InstanceManager {
 
         await this.#reassignFromIp(instance);
 
-        if (!this.#isAssignedHere(instance.common.host)) {
+        if (!this.#isAssignedHere(instance.common)) {
             return false;
         }
         // @ts-expect-error todo who does this? legacy or still needed?
@@ -397,10 +403,13 @@ export class InstanceManager {
      * Start all enabled instances of this host, the admin instances first
      */
     initInstances(): void {
-        const { config, logger, hostLogPrefix } = this.#options;
+        const { config, logger, hostLogPrefix, standby } = this.#options;
 
-        let seconds = 0;
-        const interval = (config.system && config.system.instanceStartInterval) || DEFAULT_INSTANCE_START_INTERVAL;
+        /** Pause after every start, 4 seconds by default */
+        const pause = standby
+            ? (config.redundancy?.instanceStartInterval ?? DEFAULT_TAKEOVER_START_INTERVAL)
+            : 2 * (config.system?.instanceStartInterval || DEFAULT_INSTANCE_START_INTERVAL);
+        let delay = 0;
 
         // Start first admin
         for (const [id, proc] of Object.entries(this.procs)) {
@@ -418,9 +427,8 @@ export class InstanceManager {
                         if (proc.restartTimer) {
                             clearTimeout(proc.restartTimer);
                         }
-                        this.scheduleStart(id as ioBroker.ObjectIDs.Instance, interval * seconds);
-
-                        seconds += 2; // 4-seconds pause between starts
+                        this.scheduleStart(id as ioBroker.ObjectIDs.Instance, delay);
+                        delay += pause;
                     }
                 }
             } else if (this.procs[id].process) {
@@ -447,10 +455,12 @@ export class InstanceManager {
                         if (proc.restartTimer) {
                             clearTimeout(proc.restartTimer);
                         }
-                        this.scheduleStart(id as ioBroker.ObjectIDs.Instance, interval * seconds);
+                        // it is already running, only its process has to be taken over
+                        const isRunning = !!standby?.has(id);
+                        this.scheduleStart(id as ioBroker.ObjectIDs.Instance, isRunning ? 0 : delay);
 
-                        if (!proc.config.common.onlyWWW) {
-                            seconds += 2; // 4 seconds pause between starts if not only www files
+                        if (!proc.config.common.onlyWWW && !isRunning) {
+                            delay += pause;
                         }
                     }
                 }
@@ -585,14 +595,16 @@ export class InstanceManager {
 
     /**
      * Whether an instance with the given host is handled by this host: assigned to it by hostname (see
-     * `tools.isInstanceAssignedToHost`), or not assigned yet, which the controller claims on start
+     * `tools.isInstanceAssignedToHost`), or not assigned yet, which the controller claims on start. In a redundant pair
+     * it can be bound to one of the hosts
      *
-     * @param host `common.host` of the instance
+     * @param common `common` of the instance
      */
-    #isAssignedHere(host: string | null | undefined): boolean {
+    #isAssignedHere(common: ioBroker.InstanceCommon): boolean {
+        const { config, hostname } = this.#options;
         return (
-            !host ||
-            tools.isInstanceAssignedToHost({ common: { host } } as ioBroker.InstanceObject, this.#options.hostname)
+            isAllowedOnThisHost(common, config) &&
+            (!common.host || tools.isInstanceAssignedToHost({ common } as ioBroker.InstanceObject, hostname))
         );
     }
 
@@ -619,7 +631,7 @@ export class InstanceManager {
                 continue;
             }
 
-            if (!obj || !obj.common.enabled || !this.#isAssignedHere(obj.common.host)) {
+            if (!obj || !obj.common.enabled || !this.#isAssignedHere(obj.common)) {
                 logger.warn(`${hostLogPrefix} ${id} was moved, disabled or deleted during ${reason}, stopping it`);
                 await this.handleObjectChange(id, obj ?? null);
             }
@@ -1182,7 +1194,7 @@ export class InstanceManager {
                 if (proc.process || proc.config.common.mode === 'schedule') {
                     proc.restartExpected = true;
                     await this.stopInstance(id, false, {
-                        movedAway: !!obj && !this.#isAssignedHere(obj.common.host),
+                        movedAway: !!obj && !this.#isAssignedHere(obj.common),
                     });
                     if (!this.procs[id]) {
                         return;

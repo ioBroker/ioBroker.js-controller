@@ -1,3 +1,21 @@
+/** Role of the host an instance runs on. `single` is a host that does not belong to a redundant pair */
+export type RedundancyRole = 'single' | 'master' | 'slave';
+
+/** What an adapter can know about the redundant pair its host belongs to */
+export interface AdapterRedundancyInfo {
+    /** Role of the host this instance runs on */
+    readonly role: RedundancyRole;
+    /**
+     * Whether this instance may control its devices. Always `true` on a host that does not belong to a redundant pair.
+     *
+     * An adapter with the modes `warm` or `hot` has to check it directly before everything it sends. It can be `false`
+     * on the master too, for a moment: if the host was hanging, the other one has taken over meanwhile
+     */
+    readonly active: boolean;
+    /** Address the devices know, it is always on the master. `null` on a host that does not belong to a redundant pair */
+    readonly sharedAddress: string | null;
+}
+
 /** Options passed to the adapter constructor */
 export interface AdapterOptions {
     /** Called with the current subscriptions whenever they change */
@@ -42,6 +60,8 @@ export interface AdapterOptions {
     stateChange?: ioBroker.StateChangeHandler;
     /** callback function (id, file) that will be called if the file changed */
     fileChange?: ioBroker.FileChangeHandler;
+    /** callback function (role) that will be called if the host becomes the master of a redundant pair */
+    redundancyChange?: (role: RedundancyRole) => MaybePromise;
     /** callback function that will be called when a new UI client subscribes */
     uiClientSubscribe?: UserInterfaceClientSubscribeHandler;
     /** callback function that will be called when a new UI client unsubscribes */

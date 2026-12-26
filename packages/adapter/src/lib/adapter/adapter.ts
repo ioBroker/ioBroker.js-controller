@@ -115,11 +115,13 @@ import type {
     InternalUpdateConfigOptions,
     IoPackageInstanceObject,
     MaybePromise,
+    AdapterRedundancyInfo,
     NotificationOptions,
     Pattern,
     MayReadOptions,
     FetchAdapterDirOptions,
     FetchAdapterDirResult,
+    RedundancyRole,
     SendToOptions,
     SendToUserInterfaceClientOptions,
     SetStateChangedResult,
@@ -133,6 +135,7 @@ import { AsyncAdapter } from '@/lib/adapter/asyncAdapter.js';
 import { CERTIFICATES_OBJECT_ID } from '@/lib/adapter/managers/CertificateManager.js';
 import { AliasManager } from '@/lib/adapter/managers/AliasManager.js';
 import { SubscriptionManager } from '@/lib/adapter/managers/SubscriptionManager.js';
+import { RedundancyRoleManager } from '@/lib/adapter/managers/RedundancyRoleManager.js';
 import type { AdapterContext } from '@/lib/adapter/context.js';
 import { SYSTEM_ADAPTER_PREFIX, DEFAULT_OBJECTS_WARN_LIMIT } from '@iobroker/js-controller-common-db/constants';
 import {
@@ -160,6 +163,8 @@ export interface AdapterClass {
     on(event: 'objectChange', listener: ioBroker.ObjectChangeHandler): this;
     /** Listen for file changes */
     on(event: 'fileChange', listener: ioBroker.FileChangeHandler): this;
+    /** Listen for changes of the role in a redundant pair. Only for the modes `warm` and `hot` */
+    on(event: 'redundancyChange', listener: (role: RedundancyRole) => void): this;
     /** Emitted when the adapter is ready */
     on(event: 'ready', listener: ioBroker.ReadyHandler): this;
     /** Emitted when the adapter is installed */
@@ -1057,6 +1062,18 @@ export class AdapterClass extends EventEmitter {
         ));
     }
 
+    readonly #redundancy: RedundancyRoleManager;
+    /** The kinds of changes on the slave that were already logged */
+    readonly #ignoredOnSlave = new Set<string>();
+
+    /**
+     * What this instance can know about the redundant pair its host belongs to. An adapter that supports the modes
+     * `warm` or `hot` has to check `adapter.redundancy.active` before it sends anything to its devices
+     */
+    get redundancy(): AdapterRedundancyInfo {
+        return this.#redundancy;
+    }
+
     /** True once `system.certificates` is subscribed, i.e. certificates have been requested */
     #certObjectSubscribed = false;
     /** True once a certificate change scheduled a restart, so concurrent changes schedule only one */
@@ -1267,6 +1284,14 @@ export class AdapterClass extends EventEmitter {
         };
 
         this.#async = new AsyncAdapter(this.#context);
+
+        this.#redundancy = new RedundancyRoleManager({
+            config: this._config,
+            isCompact: this.startedInCompactMode,
+            onIgnored: (method, id) => this.#logIgnoredChange(method, id),
+            onChange: role => this.#handleRedundancyChange(role),
+            onOrphaned: () => void this._stop(),
+        });
 
         // Create dynamic methods
         /**
@@ -2795,6 +2820,10 @@ export class AdapterClass extends EventEmitter {
         exitCode = exitCode || (isScheduled ? EXIT_CODES.START_IMMEDIATELY_AFTER_STOP : 0);
         if (updateAliveState === undefined) {
             updateAliveState = true;
+        }
+        if (this.#redundancy.isSlave) {
+            // it belongs to the instance on the master
+            updateAliveState = false;
         }
 
         if (!this._stopInProgress || this._config.isInstall) {
@@ -12249,7 +12278,7 @@ export class AdapterClass extends EventEmitter {
     }
 
     private _reportStatus(): void {
-        if (!this.#states) {
+        if (!this.#states || this.#redundancy.isSlave) {
             return;
         }
 
@@ -12711,6 +12740,8 @@ export class AdapterClass extends EventEmitter {
                     id === `system.adapter.${this.namespace}.sigKill` &&
                     state &&
                     state.ts > this.statesConnectedTime! &&
+                    // on the slave it is meant for the instance on the master
+                    !this.#redundancy.isSlave &&
                     (await this._mayTerminateUs(state.from))
                 ) {
                     const sigKillVal = parseInt(state.val as any);
@@ -12876,6 +12907,9 @@ export class AdapterClass extends EventEmitter {
                     }
                 } else if (!this._stopInProgress && this.adapterReady && this.#alias.hasSource(id)) {
                     for (const { targetId, state: aState } of this.#alias.resolveSourceChange(id, state)) {
+                        if (this.#isCommandForMaster(aState)) {
+                            continue;
+                        }
                         if (typeof this._options.stateChange === 'function') {
                             Promise.resolve(this._options.stateChange(targetId, aState)).catch(e =>
                                 this._logger.error(`${this.namespaceLog} Error in stateChange handler: ${e.message}`),
@@ -12903,7 +12937,7 @@ export class AdapterClass extends EventEmitter {
                         }
                     }
 
-                    if (!this._stopInProgress) {
+                    if (!this._stopInProgress && !this.#isCommandForMaster(state)) {
                         if (typeof this._options.stateChange === 'function') {
                             setImmediate(() => this._options.stateChange!(id, state));
                         } else {
@@ -12929,6 +12963,7 @@ export class AdapterClass extends EventEmitter {
                     }, 5000);
             },
         });
+        this.#redundancy.guard(this.#states, 'states');
     }
 
     private _initObjects(cb: () => void): void {
@@ -13136,6 +13171,7 @@ export class AdapterClass extends EventEmitter {
                 }
             },
         });
+        this.#redundancy.guard(this.#objects, 'objects');
     }
 
     /**
@@ -13174,6 +13210,11 @@ export class AdapterClass extends EventEmitter {
 
         if (this._options.instance !== undefined) {
             return this._initAdapter(this._options);
+        }
+        if (this.#redundancy.isSlave) {
+            // the instance on the master is running, but it is not this one
+            const instance = await this.#objects.getObject(`system.adapter.${this.namespace}`);
+            return this._initAdapter(instance);
         }
         const resAlive = await this.#states.getState(`system.adapter.${this.namespace}.alive`);
         const killRes = await this.#states.getState(`system.adapter.${this.namespace}.sigKill`);
@@ -13353,7 +13394,7 @@ export class AdapterClass extends EventEmitter {
             }
 
             // @ts-expect-error
-            this.config = adapterConfig.native;
+            this.config = this.#redundancy.getNative(adapterConfig);
             // @ts-expect-error
             this.host = adapterConfig.common.host || tools.getHostName();
             // @ts-expect-error
@@ -13418,7 +13459,9 @@ export class AdapterClass extends EventEmitter {
 
         this.log = new Log(this.namespaceLog, this._config.log.level, this._logger);
 
-        await this._createInstancesObjects(adapterConfig as ioBroker.InstanceObject);
+        if (!this.#redundancy.isSlave) {
+            await this._createInstancesObjects(adapterConfig as ioBroker.InstanceObject);
+        }
 
         // auto oObjects
         if (this._options.objects) {
@@ -13458,16 +13501,7 @@ export class AdapterClass extends EventEmitter {
             return;
         }
 
-        this.outputCount++;
-        // set current loglevel
-        this.#states
-            .setState(`system.adapter.${this.namespace}.logLevel`, {
-                // `off` and not the `error` the logger is set to, so that admin shows what the user chose
-                val: this.#getInstanceLogLevel(),
-                ack: true,
-                from: `system.adapter.${this.namespace}`,
-            })
-            .catch(e => this._logger.error(`${this.namespaceLog} Cannot set logLevel state: ${e.message}`));
+        this.#reportLogLevel();
 
         try {
             await this.#checkObjectsWarnLimit();
@@ -13498,16 +13532,8 @@ export class AdapterClass extends EventEmitter {
             if (!this._config.isInstall) {
                 this._reportInterval = setInterval(() => this._reportStatus(), this._config.system.statisticsInterval);
                 this._reportStatus();
+                this.#reportCompactMode();
                 const id = `system.adapter.${this.namespace}`;
-                this.#states
-                    .setState(`${id}.compactMode`, {
-                        ack: true,
-                        from: id,
-                        val: !!this.startedInCompactMode,
-                    })
-                    .catch(e => this._logger.error(`${this.namespaceLog} Cannot set compactMode state: ${e.message}`));
-
-                this.outputCount++;
 
                 if (this.startedInCompactMode) {
                     const onErr = (e: Error): void => {
@@ -13567,6 +13593,86 @@ export class AdapterClass extends EventEmitter {
         } else if (!this._stopInProgress) {
             this._callReadyHandler();
             this.adapterReady = true;
+        }
+    }
+
+    /** Write the log level of this instance into its state */
+    #reportLogLevel(): void {
+        if (!this.#states || this.#redundancy.isSlave) {
+            return;
+        }
+        this.outputCount++;
+        this.#states
+            .setState(`system.adapter.${this.namespace}.logLevel`, {
+                // `off` and not the `error` the logger is set to, so that admin shows what the user chose
+                val: this.#getInstanceLogLevel(),
+                ack: true,
+                from: `system.adapter.${this.namespace}`,
+            })
+            .catch(e => this._logger.error(`${this.namespaceLog} Cannot set logLevel state: ${e.message}`));
+    }
+
+    /** Write into the state of this instance whether it runs in the process of the controller */
+    #reportCompactMode(): void {
+        if (!this.#states || this.#redundancy.isSlave) {
+            return;
+        }
+        this.outputCount++;
+        const id = `system.adapter.${this.namespace}`;
+        this.#states
+            .setState(`${id}.compactMode`, { ack: true, from: id, val: !!this.startedInCompactMode })
+            .catch(e => this._logger.error(`${this.namespaceLog} Cannot set compactMode state: ${e.message}`));
+    }
+
+    /**
+     * Whether a changed state is a command, and this instance must not execute it as it runs on the slave
+     *
+     * @param state the new state
+     */
+    #isCommandForMaster(state: ioBroker.State | null | undefined): boolean {
+        return this.#redundancy.isSlave && !!state && !state.ack;
+    }
+
+    /**
+     * The adapter wanted to change something on the slave of a redundant pair
+     *
+     * @param method the method it called
+     * @param id what it wanted to change
+     */
+    #logIgnoredChange(method: string, id: unknown): void {
+        // with `hot` it gets the same data as the instance on the master, and stores it like there
+        const isExpected =
+            this.common?.redundancy?.mode === 'hot' ||
+            this._stopInProgress ||
+            String(id).startsWith(`system.adapter.${this.namespace}.`);
+        const level = isExpected || this.#ignoredOnSlave.has(method) ? 'debug' : 'warn';
+        this.#ignoredOnSlave.add(method);
+        this._logger[level](
+            `${this.namespaceLog} ${method}(${JSON.stringify(id)}) is ignored: this host is the slave of the redundant pair and gets all data from the master`,
+        );
+    }
+
+    /**
+     * The host has another role in the redundant pair now
+     *
+     * @param role the new role
+     */
+    #handleRedundancyChange(role: RedundancyRole): void {
+        this._logger.info(`${this.namespaceLog} This host is the ${role} of the redundant pair now`);
+        if (role === 'master' && this.adapterConfig && this._reportInterval) {
+            // what was left out at the start
+            this._reportStatus();
+            this.#reportLogLevel();
+            this.#reportCompactMode();
+            this._createInstancesObjects(this.adapterConfig as ioBroker.InstanceObject).catch(e =>
+                this._logger.error(`${this.namespaceLog} Cannot create the objects of this instance: ${e.message}`),
+            );
+        }
+        if (this.adapterReady && !this._stopInProgress) {
+            Promise.resolve(this._options.redundancyChange?.(role)).catch(e =>
+                this._logger.error(`${this.namespaceLog} Error in redundancyChange handler: ${e.message}`),
+            );
+            this.emit('redundancyChange', role);
         }
     }
 

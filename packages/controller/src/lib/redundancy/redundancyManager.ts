@@ -18,6 +18,7 @@ import { positionToString, type Channel, type PairPosition } from './position.js
 import { createChannels, type ReplicationChannel } from './replication/channels.js';
 import { ReplicationClient } from './replication/replicationClient.js';
 import { ReplicationServer } from './replication/replicationServer.js';
+import { StandbyInstances, createInstanceSource } from './standbyInstances.js';
 
 /** Pause before the next attempt to connect to the agent, in ms */
 const RECONNECT_INTERVAL = 1_000;
@@ -92,6 +93,7 @@ export class RedundancyManager {
     /** Last message of the agent */
     #agentAliveAt = 0;
     #lostTimer: NodeJS.Timeout | null = null;
+    #standby!: StandbyInstances;
 
     /** Called once if this host is not the master anymore. The instances must stop at once */
     onLost: ((reason: string) => void) | null = null;
@@ -122,6 +124,11 @@ export class RedundancyManager {
         return this.#databases;
     }
 
+    /** The instances that were already running before this host has become the master */
+    get standby(): StandbyInstances {
+        return this.#standby;
+    }
+
     /** Where the databases of this host stand */
     get position(): PairPosition {
         const { objects, states, files } = this.#channels;
@@ -146,6 +153,13 @@ export class RedundancyManager {
             logPrefix,
         });
         objects.waitForCopy = () => this.#server.waitForCopy('objects');
+        this.#standby = new StandbyInstances({
+            source: createInstanceSource(objects, () => this.#channels.objects.log.position),
+            hostname: tools.getHostName(),
+            isSynchronized: () => this.#role?.role === 'slave' && !!this.status?.isSynchronized,
+            logger,
+            logPrefix,
+        });
         await this.#listen(config.main.address);
         if (config.direct) {
             await this.#listen(config.direct.address);
@@ -202,6 +216,7 @@ export class RedundancyManager {
         this.#timers.forEach(timer => clearInterval(timer));
         this.#lostTimer && clearTimeout(this.#lostTimer);
         this.#reportTimer && clearTimeout(this.#reportTimer);
+        await this.#standby?.stop();
         this.#agent?.destroy();
         await this.#queue;
         await this.#client?.close();
@@ -319,6 +334,7 @@ export class RedundancyManager {
             this.#storePositions();
             this.#setReadOnly(false);
             this.#clearAlive();
+            this.#standby.activate();
             this.#report();
             this.#wasMaster = true;
             this.#resolveMaster();
@@ -349,6 +365,7 @@ export class RedundancyManager {
                 onProgress: () => this.#reportSoon(),
             });
             this.#client.start();
+            this.#standby.start();
         }
     }
 
@@ -368,6 +385,7 @@ export class RedundancyManager {
      */
     #lose(reason: string): void {
         this.#setReadOnly(true);
+        this.#standby.kill();
         const { onLost } = this;
         this.onLost = null;
         onLost?.(reason);

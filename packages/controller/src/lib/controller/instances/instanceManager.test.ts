@@ -785,3 +785,50 @@ describe('InstanceManager.scheduleStart', () => {
         assert.equal(start.callCount, 1);
     });
 });
+
+describe('InstanceManager.initInstances', () => {
+    const ids = [0, 1, 2].map(number => `system.adapter.hm-rpc.${number}` as const);
+
+    /**
+     * Start three instances
+     *
+     * @param over The parts this test wants to control
+     * @returns the delays of their starts
+     */
+    async function getDelays(over: Partial<InstanceManagerOptions>): Promise<number[]> {
+        const { manager } = createManager(over);
+        for (const id of ids) {
+            assert.equal(await manager.checkAndAddInstance(instanceObject({ _id: id })), true);
+        }
+        const scheduleStart = sinon.stub(manager, 'scheduleStart');
+        manager.initInstances();
+        assert.deepEqual(
+            scheduleStart.args.map(([id]) => id),
+            ids,
+        );
+        return scheduleStart.args.map(([, delay]) => delay);
+    }
+
+    it('makes a pause after every start', async () => {
+        assert.deepEqual(await getDelays({}), [0, 4_000, 8_000]);
+    });
+
+    it('is faster after a takeover, and does not wait for an instance that is already running', async () => {
+        const standby = { has: (id: string) => id === ids[0], take: () => null, discard: () => {} };
+        assert.deepEqual(await getDelays({ standby }), [0, 0, 500]);
+
+        const redundancy = { instanceStartInterval: 50 } as ioBroker.IoBrokerJson['redundancy'];
+        assert.deepEqual(await getDelays({ standby, config: { ...testConfig(), redundancy } }), [0, 0, 50]);
+    });
+
+    it('ignores an instance that is bound to the other host of the pair', async () => {
+        const redundancy = { enabled: true, main: { address: '192.168.1.11', partner: '192.168.1.12' } };
+        const { manager } = createManager({
+            config: { ...testConfig(), redundancy: redundancy as ioBroker.IoBrokerJson['redundancy'] },
+        });
+        const add = (host: string): Promise<boolean> =>
+            manager.checkAndAddInstance(instanceObject({ common: { redundancy: { mode: 'none', host } } }));
+        assert.equal(await add('192.168.1.12'), false);
+        assert.equal(await add('192.168.1.11'), true);
+    });
+});

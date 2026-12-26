@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { REDUNDANCY_ROLE_ENV, REDUNDANCY_ROLE_MESSAGE } from '@iobroker/js-controller-common-db/constants';
+import { RedundancyRoleManager } from './RedundancyRoleManager.js';
+
+const redundancy = {
+    enabled: true,
+    sharedAddress: '192.168.1.10/24',
+    main: { address: '192.168.1.11', partner: '192.168.1.12' },
+} as ioBroker.IoBrokerJson['redundancy'];
+
+describe('RedundancyRoleManager', () => {
+    let dir: string;
+    let leaseFile: string;
+    let events: string[];
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iobroker-role-'));
+        leaseFile = path.join(dir, 'lease');
+        events = [];
+    });
+
+    afterEach(() => {
+        delete process.env[REDUNDANCY_ROLE_ENV];
+        process.removeAllListeners('message');
+        process.removeAllListeners('disconnect');
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    function create(config: Pick<ioBroker.IoBrokerJson, 'redundancy'>, isCompact = false): RedundancyRoleManager {
+        return new RedundancyRoleManager({
+            config,
+            isCompact,
+            leaseFile,
+            onIgnored: (method, id) => events.push(`${method} ${id}`),
+            onChange: role => events.push(role),
+            onOrphaned: () => events.push('orphaned'),
+        });
+    }
+
+    /**
+     * Do what the agent does
+     *
+     * @param time how long this host is the master, in ms
+     */
+    function writeLease(time: number): void {
+        const data = Buffer.alloc(8);
+        data.writeBigInt64LE(process.hrtime.bigint() + BigInt(time) * 1_000_000n);
+        fs.writeFileSync(leaseFile, data);
+    }
+
+    it('is always active on a single host', () => {
+        const manager = create({});
+        assert.deepEqual([manager.role, manager.active, manager.sharedAddress], ['single', true, null]);
+    });
+
+    it('is only active on the master as long as the agent renews its lease', async () => {
+        const manager = create({ redundancy });
+        assert.deepEqual([manager.role, manager.active, manager.sharedAddress], ['master', false, '192.168.1.10']);
+
+        writeLease(300);
+        await wait(110);
+        assert.equal(manager.active, true);
+        await wait(300);
+        assert.equal(manager.active, false, 'the agent hangs, or this host was hanging');
+    });
+
+    it('becomes active as soon as the controller says that this host is the master', () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        writeLease(1_000);
+        assert.deepEqual([manager.role, manager.active], ['slave', false]);
+        assert.equal(process.env[REDUNDANCY_ROLE_ENV], undefined);
+
+        process.emit('message', { type: 'something else' }, undefined);
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        assert.deepEqual([manager.role, manager.active], ['master', true]);
+        assert.deepEqual(events, ['master']);
+        process.emit('disconnect');
+        assert.deepEqual(events, ['master'], 'the agent ends the instances of a master');
+    });
+
+    it('tells if the controller of the slave has ended', () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        create({ redundancy });
+        process.emit('disconnect');
+        assert.deepEqual(events, ['orphaned']);
+    });
+
+    it('does not wait in the process of the controller, which only starts it on the master', () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        assert.equal(create({ redundancy }, true).role, 'master');
+    });
+
+    it('changes nothing on the slave', async () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        const written: string[] = [];
+        const states = {
+            setState: (id: string) => Promise.resolve(void written.push(id)),
+            getState: () => Promise.resolve('value'),
+        };
+        const objects = { extendObject: (id: string) => Promise.resolve(void written.push(id)) };
+        manager.guard(states, 'states');
+        manager.guard(objects, 'objects');
+
+        assert.equal(await (states.setState as any)('a', 1), 'a');
+        assert.deepEqual(await (objects.extendObject as any)('b', { common: {} }), { id: 'b', value: { common: {} } });
+        const args = await new Promise(resolve => (states.setState as any)('c', 1, (...res: unknown[]) => resolve(res)));
+        assert.deepEqual(args, [null, 'c']);
+        assert.equal(await states.getState(), 'value');
+        assert.deepEqual(written, []);
+        assert.deepEqual(events, ['setState a', 'extendObject b', 'setState c']);
+
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        await states.setState('a');
+        await objects.extendObject('b');
+        assert.deepEqual(written, ['a', 'b']);
+    });
+
+    it('uses the settings of this host', () => {
+        const instance = {
+            common: {
+                redundancy: { hosts: { '192.168.1.11': { port: '/dev/a' }, '192.168.1.12': { port: '/dev/b' } } },
+            },
+            native: { port: '/dev/ttyUSB0', interval: 5 },
+        } as unknown as ioBroker.InstanceObject;
+        assert.deepEqual(create({ redundancy }).getNative(instance), { port: '/dev/a', interval: 5 });
+        assert.equal(create({}).getNative(instance), instance.native);
+    });
+});

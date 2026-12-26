@@ -1,0 +1,173 @@
+import fs from 'node:fs';
+import { tools } from '@iobroker/js-controller-common';
+import {
+    REDUNDANCY_LEASE_FILE,
+    REDUNDANCY_ROLE_ENV,
+    REDUNDANCY_ROLE_MESSAGE,
+} from '@iobroker/js-controller-common-db/constants';
+import type { AdapterRedundancyInfo, RedundancyRole } from '@/lib/_Types.js';
+
+/** How long the content of the lease file is used before it is read again, in ms */
+const LEASE_CACHE_TIME = 100;
+
+/** Methods of the database clients that change something. On the slave they do nothing */
+const WRITE_METHODS = {
+    states: ['setState', 'setRawState', 'delState', 'setSession', 'destroySession', 'pushMessage'],
+    objects: [
+        'setObject',
+        'extendObject',
+        'delObject',
+        'chownObject',
+        'chmodObject',
+        'setDefaultAcl',
+        'writeFile',
+        'unlink',
+        'rename',
+        'touch',
+        'rm',
+        'mkdir',
+        'chownFile',
+        'chmodFile',
+    ],
+} as const;
+
+/** Options of the {@link RedundancyRoleManager} */
+export interface RedundancyRoleManagerOptions {
+    /** The content of iobroker.json */
+    config: Pick<ioBroker.IoBrokerJson, 'redundancy'>;
+    /** Whether the instance runs in the process of the controller. Then it is only started on the master */
+    isCompact: boolean;
+    /** Called if the adapter tries to change something on the slave */
+    onIgnored: (method: string, id: unknown) => void;
+    /** Called after the role has changed */
+    onChange: (role: RedundancyRole) => void;
+    /** Called if the controller has ended while this host is the slave */
+    onOrphaned: () => void;
+    /** Path of the lease file, only for tests */
+    leaseFile?: string;
+}
+
+/** Knows the role of the host in a redundant pair, and keeps an instance on the slave from changing anything */
+export class RedundancyRoleManager implements AdapterRedundancyInfo {
+    readonly #options: RedundancyRoleManagerOptions;
+    #role: RedundancyRole = 'single';
+    #lease = { isValid: false, checkedAt: -Infinity };
+
+    /**
+     * @param options the options
+     */
+    constructor(options: RedundancyRoleManagerOptions) {
+        this.#options = options;
+        const { config, isCompact, onOrphaned } = options;
+        if (!config.redundancy?.enabled) {
+            return;
+        }
+        this.#role = 'master';
+        if (!isCompact && process.env[REDUNDANCY_ROLE_ENV] === 'slave') {
+            this.#role = 'slave';
+            // this process stays the same after the change of the role, but its children must not think that they wait
+            delete process.env[REDUNDANCY_ROLE_ENV];
+            process.on('message', message => this.#receive(message));
+            process.once('disconnect', () => this.#role === 'slave' && onOrphaned());
+        }
+    }
+
+    /** Role of the host this instance runs on */
+    get role(): RedundancyRole {
+        return this.#role;
+    }
+
+    /** Whether this instance may control its devices */
+    get active(): boolean {
+        return this.#role === 'single' || (this.#role === 'master' && this.#hasLease());
+    }
+
+    /** Address the devices know */
+    get sharedAddress(): string | null {
+        const { redundancy } = this.#options.config;
+        return redundancy?.enabled ? redundancy.sharedAddress.split('/')[0] : null;
+    }
+
+    /** Whether this instance runs on the slave, so it cannot change anything */
+    get isSlave(): boolean {
+        return this.#role === 'slave';
+    }
+
+    /**
+     * Let a database client do nothing instead of a change as long as this host is the slave. The master does the same
+     * change, and this host gets it from there
+     *
+     * @param client the client
+     * @param type its type
+     */
+    guard(client: object, type: keyof typeof WRITE_METHODS): void {
+        if (!this.isSlave) {
+            return;
+        }
+        const methods = client as Record<string, (...args: any[]) => unknown>;
+        for (const name of WRITE_METHODS[type]) {
+            const original = methods[name];
+            methods[name] = (...args) => {
+                if (!this.isSlave) {
+                    return original.apply(client, args);
+                }
+                const [id, value] = args;
+                this.#options.onIgnored(name, id);
+                const results: Record<string, unknown> = {
+                    setState: id,
+                    setRawState: id,
+                    delState: id,
+                    setObject: { id },
+                    extendObject: { id, value },
+                    rm: [],
+                };
+                const callback = args.findLast(arg => typeof arg === 'function');
+                return tools.maybeCallbackWithError(callback, null, results[name]);
+            };
+        }
+    }
+
+    /**
+     * Get the settings of an instance with the values for this host
+     *
+     * @param instance object of the instance
+     */
+    getNative(instance: Pick<ioBroker.InstanceObject, 'common' | 'native'>): Record<string, any> {
+        const { redundancy } = this.#options.config;
+        const { common, native } = instance;
+        const values = redundancy?.enabled && common?.redundancy?.hosts?.[redundancy.main.address];
+        return values ? { ...native, ...values } : native;
+    }
+
+    /**
+     * Handle a message of the controller
+     *
+     * @param message the message
+     */
+    #receive(message: unknown): void {
+        const { type, role } = (message ?? {}) as { type?: string; role?: RedundancyRole };
+        if (type === REDUNDANCY_ROLE_MESSAGE && role && role !== this.#role) {
+            this.#role = role;
+            this.#lease.checkedAt = -Infinity;
+            this.#options.onChange(role);
+        }
+    }
+
+    /** Whether the agent still says that this host is the master */
+    #hasLease(): boolean {
+        const now = performance.now();
+        if (now - this.#lease.checkedAt >= LEASE_CACHE_TIME) {
+            this.#lease = { isValid: this.#readLease() > process.hrtime.bigint(), checkedAt: now };
+        }
+        return this.#lease.isValid;
+    }
+
+    #readLease(): bigint {
+        try {
+            return fs.readFileSync(this.#options.leaseFile ?? REDUNDANCY_LEASE_FILE).readBigInt64LE();
+        } catch {
+            // the agent does not run
+            return 0n;
+        }
+    }
+}

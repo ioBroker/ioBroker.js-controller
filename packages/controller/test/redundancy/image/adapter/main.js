@@ -20,14 +20,26 @@ function post(url, data) {
 }
 
 async function ready() {
-    server.listen(8123);
+    const { instance, config } = adapter;
     counter = (await adapter.getStateAsync('counter'))?.val ?? 0;
+    // the first instance does not know the redundancy, as most adapters
+    const send = () => {
+        if (instance === 0 || adapter.redundancy.active) {
+            counter++;
+            post('/command', { host, counter, instance, place: config.place });
+        }
+    };
+    adapter.on('redundancyChange', send);
     adapter.setInterval(async () => {
-        counter++;
-        post('/command', { host, counter });
+        send();
         await adapter.setState('counter', counter, true).catch(() => {});
         await adapter.setState('expires', { val: counter, ack: true, expire: 5 }).catch(() => {});
     }, 100);
+    if (instance !== 0) {
+        return;
+    }
+
+    server.listen(8123);
     adapter.setInterval(async () => {
         const id = `objects.${host}-${Date.now()}`;
         try {

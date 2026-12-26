@@ -250,6 +250,11 @@ export interface RedundancySettings {
     priority?: number;
     /** Seconds to wait for the other host at the start before this one works alone. Absent: 30 */
     startWaitTime?: number;
+    /**
+     * Milliseconds between the starts of two instances after this host has become the master. A host that works alone
+     * starts one every 4 seconds, which would take minutes. Absent: 500
+     */
+    instanceStartInterval?: number;
 }
 
 /** A connection between the two hosts of a redundant pair */

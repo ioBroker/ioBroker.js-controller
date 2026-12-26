@@ -11,10 +11,23 @@ const dir = path.dirname(fileURLToPath(import.meta.url || `file://${__filename}`
 /** Name of a host of the pair */
 export type HostName = 'a' | 'b';
 
+/** A command of an instance to the device */
+export interface Command {
+    time: number;
+    host: HostName;
+    counter: number;
+    /** Setting of the instance that is different on both hosts */
+    place: string;
+}
+
 /** What the device has seen */
 export interface Report {
-    /** Commands of the adapter */
-    commands: { time: number; host: HostName; counter: number }[];
+    /** Commands of an instance that knows nothing about the pair */
+    commands: Command[];
+    /** Commands of an instance that also runs on the slave */
+    prepared: Command[];
+    /** Commands of an instance that only works on the first host */
+    bound: Command[];
     /** Answers of the shared address */
     answers: { time: number; host: HostName; counter: number }[];
     /** IDs of all objects the adapter got a confirmation for, since the start */
@@ -236,12 +249,27 @@ export class Pair {
                 if (!master || roles[Pair.partnerOf(master)] !== 'slave') {
                     return false;
                 }
-                const { commands } = await this.getReport(Date.now() - 1_000);
-                return commands.at(-1)?.host === master && !(await this.getDifferences()).length;
+                const { commands, prepared, bound } = await this.getReport(Date.now() - 1_000);
+                return (
+                    commands.at(-1)?.host === master &&
+                    prepared.at(-1)?.host === master &&
+                    !!bound.length === (master === 'a') &&
+                    (await this.isStandbyRunning(Pair.partnerOf(master))) &&
+                    !(await this.getDifferences()).length
+                );
             },
             limit,
         );
         return master!;
+    }
+
+    /**
+     * Whether the prepared instance runs on a host
+     *
+     * @param host the host
+     */
+    async isStandbyRunning(host: HostName): Promise<boolean> {
+        return !!(await this.exec(host, 'pgrep', '-f', '^io.pairtest.1').catch(() => ''));
     }
 
     /** Get what is different on both hosts. What the adapter is just writing does not count */
@@ -261,6 +289,6 @@ export class Pair {
         await wait(500);
         const second = await compare().catch(e => [String(e)]);
         // the values of these change all the time, so only a missing one is a difference
-        return first.filter(id => second.includes(id) && !/pairtest\.0\.(counter|expires)$|last\.json$/.test(id));
+        return first.filter(id => second.includes(id) && !/pairtest\.\d\.(counter|expires)$|last\.json$/.test(id));
     }
 }

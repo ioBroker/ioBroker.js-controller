@@ -94,6 +94,7 @@ describe('Heartbeat', () => {
             network,
             logger: { info: ignore, warn: ignore, error: ignore },
             socketPath,
+            leasePath: path.join(dir, `${address}.lease`),
         });
         await agent.start();
         stops.push(() => agent.stop());

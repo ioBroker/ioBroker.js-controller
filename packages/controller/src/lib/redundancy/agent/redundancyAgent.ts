@@ -7,6 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { RedundancyConfig } from '@/lib/redundancy/config.js';
 import { Election, type Heartbeat, type HeartbeatPath, type RedundancyRole } from '@/lib/redundancy/election.js';
 import { CHANNELS, type PairPosition } from '@/lib/redundancy/position.js';
+import { REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
 import {
     AGENT_SOCKET,
@@ -32,6 +33,12 @@ const PATH_TIMEOUT = 1_000;
 /** A controller that does not report for this time hangs, and the other host takes over, in ms */
 const CONTROLLER_TIMEOUT = 15_000;
 
+/**
+ * The instances may control the devices this long after the last heartbeat of a working master, in ms. Shorter than the
+ * time after which the other host takes over
+ */
+const LEASE_TIME = 1_000;
+
 /** Time to send the last heartbeat, in ms */
 const STOP_DELAY = 200;
 
@@ -48,6 +55,8 @@ export interface RedundancyAgentOptions {
     logger: AgentLogger;
     /** Path of the socket for the controller */
     socketPath?: string;
+    /** Path of the file that tells the instances until when this host is the master */
+    leasePath?: string;
     /** User and group that may use the socket besides root */
     owner?: { uid: number; gid: number };
 }
@@ -87,6 +96,7 @@ export class RedundancyAgent {
     #isRouterVisible = false;
     #isHolding = false;
     #stopWatching: (() => void) | null = null;
+    #leaseFile: number | null = null;
 
     /**
      * @param options the options
@@ -97,7 +107,7 @@ export class RedundancyAgent {
 
     /** Wait for the controller */
     async start(): Promise<void> {
-        const { config, network, socketPath = AGENT_SOCKET, owner } = this.#options;
+        const { config, network, socketPath = AGENT_SOCKET, leasePath = REDUNDANCY_LEASE_FILE, owner } = this.#options;
         // the last run could have ended without cleaning up
         await network.dropAddress();
 
@@ -112,7 +122,10 @@ export class RedundancyAgent {
         this.#stopWatching = network.watchRouter(() => this.#session?.election.routerSeen(performance.now()));
 
         await fs.promises.mkdir(path.dirname(socketPath), { recursive: true });
+        await fs.promises.mkdir(path.dirname(leasePath), { recursive: true });
         await fs.promises.rm(socketPath, { force: true });
+        this.#leaseFile = fs.openSync(leasePath, 'w', 0o644);
+        this.#writeLease(false);
         this.#server = net.createServer(socket => this.#connect(socket));
         this.#server.listen(socketPath);
         await once(this.#server, 'listening');
@@ -131,6 +144,10 @@ export class RedundancyAgent {
         await wait(STOP_DELAY);
         Object.values(this.#sockets).forEach(socket => socket.close());
         this.#server?.close();
+        if (this.#leaseFile !== null) {
+            fs.closeSync(this.#leaseFile);
+            this.#leaseFile = null;
+        }
         await this.#dropAddress();
     }
 
@@ -220,6 +237,7 @@ export class RedundancyAgent {
             return;
         }
         this.#session = null;
+        this.#writeLease(false);
         session.timers.forEach(timer => clearInterval(timer));
         session.socket.destroy();
         const killed = session.processes.kill();
@@ -247,6 +265,7 @@ export class RedundancyAgent {
         }
 
         const { heartbeat, checkAddress } = session.election.tick(now);
+        this.#writeLease(session.election.isActive(now));
         this.#isRouterVisible = heartbeat.router;
         const message = encodeHeartbeat(heartbeat, this.#options.config.key);
         Object.values(this.#sockets).forEach(socket => socket.send(message));
@@ -309,10 +328,12 @@ export class RedundancyAgent {
                 position[channel] = { epoch, epochId: session.epochId, seq: position[channel].seq };
             }
             session.position = position;
+            this.#writeLease(true);
             for (const delay of ANNOUNCE_AFTER) {
                 session.timers.add(setTimeout(() => this.#announceAddress(session), delay));
             }
         } else {
+            this.#writeLease(false);
             void this.#dropAddress();
         }
         const { epochId } = session;
@@ -368,6 +389,23 @@ export class RedundancyAgent {
                 .dropAddress()
                 .catch(e => this.#log('error', `Cannot remove the shared address: ${e.message}`));
         }
+    }
+
+    /**
+     * Tell the instances whether they can control the devices. They read it directly before they send something, so a
+     * host that was hanging does not disturb the new master
+     *
+     * @param isMaster whether this host is the master
+     */
+    #writeLease(isMaster: boolean): void {
+        if (this.#leaseFile === null) {
+            return;
+        }
+        const until = isMaster ? process.hrtime.bigint() + BigInt(LEASE_TIME) * 1_000_000n : 0n;
+        const data = Buffer.alloc(8);
+        data.writeBigInt64LE(until);
+        // in memory and so small that nobody can read only a part of it
+        fs.writeSync(this.#leaseFile, data, 0, data.length, 0);
     }
 
     #sendStatus(session: ControllerSession): void {

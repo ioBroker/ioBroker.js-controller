@@ -793,6 +793,21 @@ export class Upload {
     }
 
     /**
+     * Take over what a new version of the adapter needs in a redundant pair, but keep what the user has set
+     *
+     * @param settings settings of the instance
+     * @param adapter `common.redundancy` of the new version
+     */
+    updateRedundancy(
+        settings: ioBroker.InstanceRedundancy | undefined,
+        adapter: ioBroker.AdapterRedundancy | undefined,
+    ): ioBroker.InstanceRedundancy | undefined {
+        const { mode, host, hosts } = settings ?? {};
+        const redundancy = { ...adapter, ...(mode && { mode }), ...(host && { host }), ...(hosts && { hosts }) };
+        return Object.keys(redundancy).length ? redundancy : undefined;
+    }
+
+    /**
      * Extends the `system.instance.adapter.<instanceNumber>` objects with the native properties from adapters io-package.json
      *
      * @param name name of the adapter
@@ -821,9 +836,10 @@ export class Upload {
                     // TODO: refactor the following assignments into a method, where we can define which attributes need a real override and their defaults
 
                     // all common settings should be taken from new one
+                    const { redundancy, ...common } = ioPack.common;
                     newObject.common = this.extendCommon(
                         newObject.common,
-                        ioPack.common,
+                        common,
                         newObject._id.split('.').pop()!,
                     );
                     newObject.native = this.extendNative(newObject.native, ioPack.native);
@@ -845,6 +861,13 @@ export class Upload {
                         newObject.common.visWidgets = ioPack.common.visWidgets;
                     } else {
                         delete newObject.common.visWidgets;
+                    }
+
+                    const newRedundancy = this.updateRedundancy(newObject.common.redundancy, redundancy);
+                    if (newRedundancy) {
+                        newObject.common.redundancy = newRedundancy;
+                    } else {
+                        delete newObject.common.redundancy;
                     }
 
                     if (ioPack.common.localLinks) {

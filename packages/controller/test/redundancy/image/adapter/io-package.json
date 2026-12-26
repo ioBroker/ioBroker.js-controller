@@ -13,9 +13,10 @@
         "enabled": true,
         "loglevel": "info",
         "licenseInformation": { "license": "MIT", "type": "free" },
+        "redundancy": { "supportedModes": ["cold", "warm", "hot", "none"], "hostSpecific": ["place"] },
         "adminUI": { "config": "none" }
     },
-    "native": {},
+    "native": { "place": "" },
     "objects": [],
     "instanceObjects": [
         {

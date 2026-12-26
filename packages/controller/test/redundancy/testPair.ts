@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
-import { Pair, type HostName, type Report } from './pair.js';
+import { Pair, type Command, type HostName } from './pair.js';
 
 /** Every test is repeated, e.g. for a whole night on a host of its own */
 const REPEAT = Number(process.env.REPEAT) || 1;
@@ -20,7 +20,7 @@ function getLongestGap(events: { time: number }[]): number {
  *
  * @param commands all commands
  */
-function getConflict(commands: Report['commands']): number {
+function getConflict(commands: Command[]): number {
     const former = commands[0]?.host;
     const start = commands.find(({ host }) => host !== former)?.time ?? Infinity;
     const end = commands.findLast(({ host }) => host === former)?.time ?? 0;
@@ -39,7 +39,7 @@ describe('Redundant pair in containers', function () {
      * @param title what happens
      * @param test causes the failure and repairs it
      * @param expected the master afterwards
-     * @param maxConflict how long the device may get commands of both hosts, in ms
+     * @param maxConflict how long the device may get commands of both hosts from an instance that is not prepared, in ms
      */
     function check(title: string, test: () => Promise<void>, expected?: 'same' | 'other', maxConflict = 0): void {
         for (let i = 1; i <= REPEAT; i++) {
@@ -56,6 +56,15 @@ describe('Redundant pair in containers', function () {
                 assert.deepEqual(await pair.getAddressOwners(), [next], 'one host has the shared address');
                 const conflict = getConflict(seen.commands);
                 assert.ok(conflict <= maxConflict, `the device got commands of both hosts for ${conflict} ms`);
+                assert.equal(getConflict(seen.prepared), 0, 'a prepared instance is only active on one host');
+                assert.ok(
+                    [...seen.prepared].every(({ host, place }) => host === place),
+                    'every host uses its own settings',
+                );
+                assert.ok(
+                    seen.bound.every(({ host }) => host === 'a'),
+                    'an instance without redundancy only runs on its host',
+                );
                 if (expected) {
                     assert.equal(next, expected === 'same' ? master : slave);
                 }
@@ -64,8 +73,10 @@ describe('Redundant pair in containers', function () {
                 const lost = seen.objects.filter(id => !objects[`cfg.o.${id}`]);
                 assert.deepEqual(lost, [], 'no confirmed object is lost');
 
-                const gap = getLongestGap([{ time: start }, ...seen.commands]);
-                this.test!.title += `, ${next === master ? 'same' : 'other'} master, ${gap} ms without a command`;
+                const [cold, hot] = [seen.commands, seen.prepared].map(commands =>
+                    getLongestGap([{ time: start }, ...commands]),
+                );
+                this.test!.title += `, ${next === master ? 'same' : 'other'} master, ms without a command: ${cold} cold, ${hot} hot`;
             });
         }
     }
