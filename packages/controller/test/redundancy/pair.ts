@@ -129,7 +129,10 @@ export class Pair {
      * @param network which network
      */
     async pull(name: string, network: 'main' | 'direct'): Promise<void> {
-        const index = await this.exec(name, 'cat', `/sys/class/net/${network}0/iflink`);
+        const prefix = network === 'main' ? '172.30.0.' : '172.31.0.';
+        // e.g. `2: eth0    inet 172.30.0.11/24 brd ...`
+        const own = await this.exec(name, 'sh', '-c', `ip -4 -o addr | grep 'inet ${prefix}' | head -n 1`);
+        const index = await this.exec(name, 'cat', `/sys/class/net/${own.split(/\s+/)[1]}/iflink`);
         // e.g. `17: veth12ab@if3: <...> mtu 1500 qdisc noqueue master br-12ab state UP ...`
         const link = await this.exec('cables', 'sh', '-c', `ip -o link | grep '^${index}: '`);
         const [, port, bridge] = /^\d+: ([^@:]+).* master (\S+)/.exec(link)!;

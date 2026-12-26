@@ -1,0 +1,50 @@
+# Tests a redundant pair of two complete hosts in containers, see packages/controller/test/redundancy
+name: Redundancy
+on:
+  push:
+    branches:
+      - feature/redundancy
+  schedule:
+    - cron: '0 2 * * *' # every night
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'How often every failure is repeated'
+        default: '3'
+
+concurrency:
+  group: redundancy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pair:
+    name: Pair in containers
+    if: github.repository == 'ioBroker/ioBroker.js-controller'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build TS files
+        run: npm run build
+
+      - name: Simulate failures
+        run: npx mocha src/lib/redundancy/election.test.ts --exit
+        working-directory: packages/controller
+        env:
+          REDUNDANCY_SEEDS: ${{ github.event_name == 'push' && '200' || '2000' }}
+
+      - name: Test the pair
+        run: npm run test-redundancy
+        env:
+          REPEAT: ${{ inputs.repeat || (github.event_name == 'push' && '1' || '5') }}
