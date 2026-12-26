@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { ChangePosition } from '@iobroker/db-base';
+import type { Heartbeat } from '@/lib/redundancy/election.js';
+import { decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
+import { receiveMessages, sendMessage, type AgentMessage } from './messages.js';
+import type { Network } from './network.js';
+import { ProcessWatcher } from './processes.js';
+import { RedundancyAgent } from './redundancyAgent.js';
+
+const KEY = randomBytes(32);
+
+describe('Heartbeat', () => {
+    const heartbeat = { hostId: 'A', sentAt: 1 } as Heartbeat;
+
+    it('can only be sent by a host with the same key', () => {
+        const message = encodeHeartbeat(heartbeat, KEY);
+        assert.deepEqual(decodeHeartbeat(message, KEY), heartbeat);
+        assert.equal(decodeHeartbeat(message, randomBytes(32)), null);
+        message[message.length - 1] ^= 1;
+        assert.equal(decodeHeartbeat(message, KEY), null);
+        assert.equal(decodeHeartbeat(Buffer.alloc(0), KEY), null);
+    });
+});
+
+// other systems have neither /proc nor more than one loopback address
+(process.platform === 'linux' ? describe : describe.skip)('Redundancy agent', function () {
+    this.timeout(20_000);
+
+    /** Who has the shared address */
+    let owner: string | null;
+    /** Both controllers always have the same data */
+    let position: ChangePosition;
+    let dir: string;
+    let port = 19_800;
+    let stops: (() => Promise<void>)[];
+
+    beforeEach(() => {
+        owner = null;
+        position = { epoch: 0, epochId: 'first', seq: 1 };
+        stops = [];
+        port++;
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iobroker-agent-'));
+    });
+
+    afterEach(async () => {
+        await Promise.all(stops.map(stop => stop()));
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    /**
+     * Start an agent and a controller that uses it
+     *
+     * @param address address of the host
+     * @param partner address of the other host
+     * @param startWaitTime how long it waits for the other host
+     */
+    async function startHost(
+        address: string,
+        partner: string,
+        startWaitTime = 1_000,
+    ): Promise<{ roles: string[]; controller: net.Socket; agent: RedundancyAgent }> {
+        const network: Network = {
+            holdAddress: () => Promise.resolve(void (owner = address)),
+            dropAddress: () => Promise.resolve(void (owner = owner === address ? null : owner)),
+            announceAddress: () => Promise.resolve(),
+            isAddressInUse: () => Promise.resolve(owner !== null && owner !== address),
+            watchRouter: onAnswer => {
+                const timer = setInterval(onAnswer, 100);
+                return () => clearInterval(timer);
+            },
+        };
+        const socketPath = path.join(dir, `${address}.sock`);
+        const ignore = (): void => {};
+        const agent = new RedundancyAgent({
+            config: {
+                key: KEY,
+                sharedAddress: '127.0.0.10',
+                prefixLength: 8,
+                router: '127.0.0.1',
+                main: { address, partner },
+                direct: null,
+                port,
+                priority: 0,
+                startWaitTime,
+            },
+            network,
+            logger: { info: ignore, warn: ignore, error: ignore },
+            socketPath,
+        });
+        await agent.start();
+        stops.push(() => agent.stop());
+
+        const controller = net.connect(socketPath);
+        await once(controller, 'connect');
+        const roles: string[] = [];
+        const report = (): void =>
+            sendMessage(controller, {
+                type: 'report',
+                // it has no other processes
+                pid: 2 ** 30,
+                position: { objects: position, states: position, files: position },
+            });
+        receiveMessages<AgentMessage>(controller, message => {
+            if (message.type === 'role') {
+                roles.push(message.role);
+                if (message.role === 'master') {
+                    position = { epoch: message.epoch, epochId: message.epochId, seq: 2 };
+                }
+            }
+        });
+        const timer = setInterval(report, 50);
+        controller.on('close', () => clearInterval(timer));
+        report();
+        return { roles, controller, agent };
+    }
+
+    const until = async (condition: () => boolean): Promise<void> => {
+        for (const end = Date.now() + 10_000; !condition(); await wait(20)) {
+            assert.ok(Date.now() < end, `did not happen: ${condition.toString()}`);
+        }
+    };
+
+    it('makes one host the master, and the other one if its controller stops', async () => {
+        const a = await startHost('127.0.0.11', '127.0.0.12', 30_000);
+        const b = await startHost('127.0.0.12', '127.0.0.11', 30_000);
+        // the same data and priority: the higher address decides
+        await until(() => b.roles[0] === 'master' && a.roles[0] === 'slave');
+        await until(() => owner === '127.0.0.12');
+        await wait(1_000);
+
+        const start = Date.now();
+        b.controller.destroy();
+        await until(() => a.roles[1] === 'master' && owner === '127.0.0.11');
+        // the agent of the other host has told it, so there was no need to wait
+        assert.ok(Date.now() - start < 1_000);
+    });
+
+    it('makes a host the master alone, and takes the address away when the agent stops', async () => {
+        const { roles, agent } = await startHost('127.0.0.11', '127.0.0.12');
+        await until(() => roles[0] === 'master' && owner === '127.0.0.11');
+        await agent.stop();
+        assert.equal(owner, null);
+    });
+
+    it('does nothing if someone else has the shared address', async () => {
+        owner = '127.0.0.20';
+        const { roles } = await startHost('127.0.0.11', '127.0.0.12');
+        await wait(4_000);
+        assert.deepEqual(roles, []);
+        assert.equal(owner, '127.0.0.20');
+    });
+
+    it('knows the processes of a controller that has ended', async () => {
+        // a shell that starts another shell with a child, and ends itself
+        const parent = spawn('sh', ['-c', 'sh -c "sleep 60; true" & echo ready; read -r line'], {
+            stdio: ['pipe', 'pipe', 'ignore'],
+        });
+        await once(parent.stdout, 'data');
+        await wait(100);
+        const watcher = new ProcessWatcher(parent.pid!);
+        parent.stdin.end();
+        await once(parent, 'exit');
+        watcher.update();
+
+        assert.equal(watcher.kill(), 2);
+        await wait(100);
+        assert.equal(watcher.kill(), 0);
+    });
+});

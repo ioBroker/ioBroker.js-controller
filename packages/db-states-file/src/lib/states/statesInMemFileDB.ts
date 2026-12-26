@@ -93,6 +93,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
     protected changeLog: ChangeLog<StateChange> | null = null;
     /** Seconds until the states expire, only with redundancy. The copy must know them too, see `_setReadOnly` */
     private readonly expires = new Map<string, number>();
+    private expireTimer: NodeJS.Timeout | undefined;
 
     /**
      * @param settings Settings for the states database
@@ -111,9 +112,18 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
         if (settings.jsonlDB) {
             this.log.silly(`${this.namespace} States DB uses file write interval of ${this.writeFileInterval} ms`);
         }
+    }
 
-        // Reset expires, that are still in DB
-        this._expireAll();
+    /** Remove the states that would have expired while the database was closed, e.g. as the host crashed */
+    protected override _onOpen(): void {
+        super._onOpen();
+        if (!this.isReplicated) {
+            this._expireAll();
+            return;
+        }
+        // The copy on the other host must not miss their deletion, see `_setReadOnly`. Without a change log by then the
+        // redundancy was switched off
+        this.expireTimer = setTimeout(() => !this.changeLog && this._expireAll(), 10_000);
     }
 
     /**
@@ -179,9 +189,14 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
      * Destructor of the class. Called when shutting down to expire states and clear the save timer.
      */
     async destroy(): Promise<void> {
-        // the states expire here because this host stops, on another host they go on
-        this.changeLog = null;
-        this._expireAll();
+        clearTimeout(this.expireTimer);
+        if (this.changeLog) {
+            // the other host knows them too and goes on
+            this._storePositions(true);
+            Object.values(this.stateExpires).forEach(timer => clearTimeout(timer));
+        } else {
+            this._expireAll();
+        }
 
         await super.destroy();
 
@@ -409,12 +424,22 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
      */
     override _setReadOnly(isReadOnly: boolean): void {
         super._setReadOnly(isReadOnly);
-        for (const [id, expire] of this.expires) {
-            clearTimeout(this.stateExpires[id]);
-            delete this.stateExpires[id];
-            if (!isReadOnly) {
-                // their whole time starts again, as nobody could renew them during the change of the master
+        Object.values(this.stateExpires).forEach(timer => clearTimeout(timer));
+        this.stateExpires = {};
+        if (isReadOnly) {
+            return;
+        }
+        for (const [id, state] of Object.entries(this.dataset)) {
+            if (!(state as ioBroker.State | undefined)?.expire) {
+                continue;
+            }
+            const expire = this.expires.get(id);
+            if (expire) {
+                // the whole time starts again, as nobody could renew it during the change of the master
                 this.stateExpires[id] = setTimeout(() => this._expireState(id), expire * 1000);
+            } else {
+                // from before the start of this host
+                this._expireState(id);
             }
         }
     }

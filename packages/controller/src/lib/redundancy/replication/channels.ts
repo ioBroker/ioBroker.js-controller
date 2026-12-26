@@ -23,6 +23,7 @@ export type ObjectsDb = Pick<
     | '_setReadOnly'
     | '_startEpoch'
     | '_storePositions'
+    | 'dataDir'
     | 'destroy'
     | 'waitForCopy'
 >;
@@ -98,13 +99,9 @@ const MAX_BACKUPS = 3;
  *
  * @param objects database of the objects and files
  * @param states database of the states
- * @param dataDir directory for the backups of what a whole copy replaces
  */
-export function createChannels(
-    objects: ObjectsDb,
-    states: StatesDb,
-    dataDir: string,
-): Record<Channel, ReplicationChannel> {
+export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Channel, ReplicationChannel> {
+    const { dataDir } = objects;
     const logs = objects._enableChangeLogs();
     const backupDir = path.join(dataDir, 'backup-redundancy');
 
@@ -174,7 +171,7 @@ export function createChannels(
             readContent: ({ id, name }) => objects._readFileContent(id, name),
             apply: (record, content) => objects._applyFileChange(record, content),
             createSnapshot: () => objects._createFileList(),
-            receiveSnapshot: () => receiveFiles(objects, dataDir, () => createBackupDir('files')),
+            receiveSnapshot: () => receiveFiles(objects, () => createBackupDir('files')),
         },
     };
 }
@@ -184,16 +181,17 @@ export function createChannels(
  * the files until everything is here
  *
  * @param objects database with the files
- * @param dataDir directory of the databases
  * @param createBackupDir get a directory for everything that is replaced
  */
-function receiveFiles(objects: ObjectsDb, dataDir: string, createBackupDir: () => Promise<string>): SnapshotReceiver {
+function receiveFiles(objects: ObjectsDb, createBackupDir: () => Promise<string>): SnapshotReceiver {
     // on the same file system as the files, so they only have to be renamed
-    const tempDir = path.join(dataDir, 'redundancy-files.tmp');
+    const tempDir = path.join(objects.dataDir, 'redundancy-files.tmp');
     const files: FileInfo[] = [];
     const contents = new Map<string, string>();
     const missing = new Set<string>();
     const isReady = fs.emptyDir(tempDir);
+    // whoever waits for it handles the error
+    isReady.catch(() => {});
 
     return {
         add: async items => {

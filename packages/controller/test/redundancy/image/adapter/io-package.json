@@ -1,0 +1,28 @@
+{
+    "common": {
+        "name": "pairtest",
+        "version": "1.0.0",
+        "news": { "1.0.0": { "en": "Test adapter", "de": "Testadapter" } },
+        "titleLang": { "en": "Pair test", "de": "Pair-Test" },
+        "desc": { "en": "Controls the device of the pair test", "de": "Steuert das Gerät des Pair-Tests" },
+        "authors": ["bluefox <dogafox@gmail.com>"],
+        "platform": "Javascript/Node.js",
+        "mode": "daemon",
+        "type": "utility",
+        "tier": 3,
+        "enabled": true,
+        "loglevel": "info",
+        "licenseInformation": { "license": "MIT", "type": "free" },
+        "adminUI": { "config": "none" }
+    },
+    "native": {},
+    "objects": [],
+    "instanceObjects": [
+        {
+            "_id": "counter",
+            "type": "state",
+            "common": { "name": "Counter", "type": "number", "role": "value", "read": true, "write": false },
+            "native": {}
+        }
+    ]
+}

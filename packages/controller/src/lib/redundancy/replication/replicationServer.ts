@@ -17,8 +17,8 @@ import { getTlsOptions } from './security.js';
 
 /** Changes of a message at most */
 const RECORDS_PER_MESSAGE = 200;
-/** How long the writer of an object waits for the slave, in ms */
-const COPY_TIMEOUT = 1_000;
+/** Milliseconds between two checks whether the writer of an object still has to wait for the slave */
+const COPY_CHECK_INTERVAL = 100;
 
 /** Options of the {@link ReplicationServer} */
 export interface ReplicationServerOptions {
@@ -26,6 +26,11 @@ export interface ReplicationServerOptions {
     channels: Record<Channel, ReplicationChannel>;
     /** Whether this host is the master, or was it and waits until the partner has all changes */
     isSource: () => boolean;
+    /**
+     * Whether the slave could become the master right now. As long as it can, nothing is confirmed that it does not
+     * have: it would be lost
+     */
+    canSlaveTakeOver: () => boolean;
     /** Key both hosts know */
     key: Buffer;
     /** Logger */
@@ -43,12 +48,8 @@ class Sender {
     #sent: ChangePosition;
     /** What the slave has confirmed */
     #acknowledged: ChangePosition | null = null;
-    /** Number of a change the slave must have before it makes sense to wait for it, null during a whole copy */
-    #liveFrom: number | null = 0;
     /** Called as soon as there is something new to send, or the connection ends */
     #wakeUp: (() => void) | null = null;
-    /** Those who wait until the slave has a change */
-    #waiting: { seq: number; resolve: () => void }[] = [];
 
     /**
      * @param socket the connection
@@ -93,7 +94,6 @@ class Sender {
                 this.#wakeUp = null;
             }
         }
-        this.#release();
     }
 
     /**
@@ -104,55 +104,11 @@ class Sender {
     async receive(message: SlaveMessage): Promise<void> {
         if (message.type === 'ack') {
             this.#acknowledged = message.position;
-            this.#release(message.position.seq);
             this.wakeUp();
         } else if (message.type === 'get') {
             const content = await this.channel.readContent(message);
             const { id, name } = message;
             await this.#write({ type: 'content', id, name, hasContent: !!content }, content);
-        }
-    }
-
-    /**
-     * Get a promise that resolves as soon as the slave has all changes made so far
-     *
-     * @returns the promise, or null if there is no need to wait
-     */
-    waitForCopy(): Promise<void> | null {
-        const { epochId, seq } = this.channel.log.position;
-        const has = this.#acknowledged;
-        if (
-            this.#liveFrom === null ||
-            !has ||
-            has.seq < this.#liveFrom ||
-            (has.epochId === epochId && has.seq >= seq)
-        ) {
-            return null;
-        }
-        return new Promise(resolve => {
-            const timer = setTimeout(() => {
-                // do not let every change wait for a slave that is too slow
-                this.#liveFrom = this.channel.log.position.seq;
-                this.#release();
-            }, COPY_TIMEOUT);
-            this.#waiting.push({
-                seq,
-                resolve: () => {
-                    clearTimeout(timer);
-                    resolve();
-                },
-            });
-        });
-    }
-
-    /**
-     * Let those go on who wait for the slave
-     *
-     * @param seq number of the last change the slave has
-     */
-    #release(seq = Infinity): void {
-        while (this.#waiting.length && this.#waiting[0].seq <= seq) {
-            this.#waiting.shift()!.resolve();
         }
     }
 
@@ -170,7 +126,6 @@ class Sender {
 
     /** Send everything and wait until the slave has it. The changes made meanwhile are kept in the log */
     async #sendSnapshot(): Promise<void> {
-        this.#liveFrom = null;
         const { position } = this.channel.log;
         const start = Date.now();
         this.#options.logger.info(
@@ -194,7 +149,6 @@ class Sender {
         }
         if (isCopied()) {
             this.#sent = position;
-            this.#liveFrom = position.seq;
             this.#options.logger.info(
                 `${this.#options.logPrefix} The slave has a copy of the ${this.channel.name} after ${Date.now() - start} ms`,
             );
@@ -226,6 +180,9 @@ export class ReplicationServer {
     readonly #servers: tls.Server[] = [];
     readonly #sockets = new Set<net.Socket>();
     readonly #senders = new Map<Channel, Sender>();
+    /** Those who wait until the slave has a change */
+    #waiting: { name: Channel; seq: number; resolve: () => void; reject: (e: Error) => void }[] = [];
+    #timer: NodeJS.Timeout | null = null;
 
     /**
      * @param options the options
@@ -272,13 +229,52 @@ export class ReplicationServer {
     }
 
     /**
-     * Get a promise that resolves as soon as the slave has all changes made so far, or if this takes too long
+     * Get a promise that resolves as soon as the slave has all changes made so far or cannot become the master anymore.
+     * It is rejected if this host stops being the master before
      *
-     * @param channel name of the channel
+     * @param name name of the channel
      * @returns the promise, or null if there is no need to wait
      */
-    waitForCopy(channel: Channel): Promise<void> | null {
-        return this.#senders.get(channel)?.waitForCopy() ?? null;
+    waitForCopy(name: Channel): Promise<void> | null {
+        const { seq } = this.#options.channels[name].log.position;
+        if (!this.#options.canSlaveTakeOver() || this.#hasCopy(name, seq)) {
+            return null;
+        }
+        return new Promise((resolve, reject) => {
+            this.#waiting.push({ name, seq, resolve, reject });
+            this.#timer ??= setInterval(() => this.#checkWaiting(), COPY_CHECK_INTERVAL);
+        });
+    }
+
+    /**
+     * Whether the slave has a change
+     *
+     * @param name name of the channel
+     * @param seq number of the change
+     */
+    #hasCopy(name: Channel, seq: number): boolean {
+        const acknowledged = this.#senders.get(name)?.acknowledged;
+        return acknowledged?.epochId === this.#options.channels[name].log.position.epochId && acknowledged.seq >= seq;
+    }
+
+    /** Answer everyone who does not have to wait anymore */
+    #checkWaiting(): void {
+        const isLost = !this.#options.isSource();
+        const isAlone = !this.#options.canSlaveTakeOver();
+        this.#waiting = this.#waiting.filter(({ name, seq, resolve, reject }) => {
+            if (isLost) {
+                reject(new Error('This host is not the master anymore'));
+            } else if (isAlone || this.#hasCopy(name, seq)) {
+                resolve();
+            } else {
+                return true;
+            }
+            return false;
+        });
+        if (!this.#waiting.length && this.#timer) {
+            clearInterval(this.#timer);
+            this.#timer = null;
+        }
     }
 
     /** End all connections. A slave connects again */
@@ -289,6 +285,7 @@ export class ReplicationServer {
     /** End all connections and do not accept new ones */
     async close(): Promise<void> {
         this.disconnect();
+        this.#checkWaiting();
         await Promise.all(this.#servers.map(server => new Promise(resolve => server.close(resolve))));
     }
 
@@ -307,6 +304,9 @@ export class ReplicationServer {
             if (sender) {
                 const current = sender;
                 await keepAlive.handle(() => current.receive(message));
+                if (message.type === 'ack' && this.#waiting.length) {
+                    this.#checkWaiting();
+                }
                 continue;
             }
             if (isRefused) {

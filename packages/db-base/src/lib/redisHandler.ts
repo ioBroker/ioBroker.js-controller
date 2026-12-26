@@ -19,7 +19,8 @@ interface RedisHandlerOptions {
     writeCommands?: string[];
     // if the database refuses changes at the moment
     isReadOnly?: () => boolean;
-    // get a promise if the answer to a change has to wait until another host has it
+    // Get a promise if the answer to a change has to wait until another host has it. If it is rejected, the change may
+    // be lost and the client gets an error
     waitForCopy?: () => Promise<void> | null;
 }
 
@@ -212,8 +213,7 @@ export class RedisHandler extends EventEmitter {
             const isChange = !!this.options.writeCommands?.includes(command);
             setImmediate(() => {
                 if (isChange && this.options.isReadOnly?.()) {
-                    // the same text as from Redis
-                    this.sendError(responseId, new Error("READONLY You can't write against a read only replica."));
+                    this._refuse(responseId);
                     return;
                 }
                 this.changeId = isChange ? responseId : null;
@@ -324,10 +324,25 @@ export class RedisHandler extends EventEmitter {
         // every command that changes something answers before its handler returns
         const copied = responseId === this.changeId ? this.options.waitForCopy?.() : null;
         if (copied) {
-            void copied.finally(() => this._sendQueued(responseId, data));
+            copied.then(
+                () => this._sendQueued(responseId, data),
+                () => this._refuse(responseId),
+            );
             return;
         }
         setImmediate(() => this._sendQueued(responseId, data));
+    }
+
+    /**
+     * Refuse a change with the same text as Redis
+     *
+     * @param responseId ID of the response
+     */
+    private _refuse(responseId: ResponseId): void {
+        this._sendQueued(
+            responseId,
+            Resp.encodeError(new Error("READONLY You can't write against a read only replica.")),
+        );
     }
 
     /**

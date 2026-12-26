@@ -226,6 +226,38 @@ export interface IoBJson {
     backup?: BackupSettings;
     /** Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days */
     auditLog?: AuditLogSettings;
+    /** Settings of a redundant pair, see `doc/redundancy.md`. Absent: this host works alone */
+    redundancy?: RedundancySettings;
+}
+
+/** Settings of a redundant pair: two hosts with the same system, one works and the other one takes over if it fails */
+export interface RedundancySettings {
+    /** This host belongs to a redundant pair */
+    enabled: boolean;
+    /** Secret key both hosts know, 64 hexadecimal digits */
+    key: string;
+    /** Address the devices use with the length of its network prefix, e.g. `192.168.1.10/24`. The master has it */
+    sharedAddress: string;
+    /** Address of the router. A host that does not see it cannot take over */
+    router: string;
+    /** Addresses of both hosts in the main network */
+    main: RedundancyPath;
+    /** Addresses of both hosts on the direct line between them */
+    direct?: RedundancyPath;
+    /** TCP port for the copy of the databases and UDP port for the heartbeats. Absent: 9002 */
+    port?: number;
+    /** If both hosts start with the same data, the one with the higher priority becomes the master. Absent: 0 */
+    priority?: number;
+    /** Seconds to wait for the other host at the start before this one works alone. Absent: 30 */
+    startWaitTime?: number;
+}
+
+/** A connection between the two hosts of a redundant pair */
+export interface RedundancyPath {
+    /** Address of this host */
+    address: string;
+    /** Address of the other host */
+    partner: string;
 }
 
 /** Settings of the audit log, which records the installations, updates and deletions of adapters and instances */

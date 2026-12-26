@@ -1,0 +1,396 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { RedundancyConfig } from '@/lib/redundancy/config.js';
+import { Election, type Heartbeat, type HeartbeatPath, type RedundancyRole } from '@/lib/redundancy/election.js';
+import { CHANNELS, type PairPosition } from '@/lib/redundancy/position.js';
+import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
+import {
+    AGENT_SOCKET,
+    STATUS_INTERVAL,
+    receiveMessages,
+    sendMessage,
+    type ControllerMessage,
+    type PairStatus,
+} from './messages.js';
+import type { Network } from './network.js';
+import { ProcessWatcher } from './processes.js';
+
+/** Milliseconds between two heartbeats */
+const HEARTBEAT_INTERVAL = 200;
+/** Milliseconds between two renewals of the shared address, less than half of its lifetime */
+const ADDRESS_INTERVAL = 500;
+/** The address is announced several times, as a device can miss it, in ms after the change of the master */
+const ANNOUNCE_AFTER = [0, 500, 2_000, 10_000];
+/** Milliseconds between two searches for the processes of the controller */
+const PROCESS_INTERVAL = 1_000;
+/** A path works if a heartbeat arrived within this time, in ms */
+const PATH_TIMEOUT = 1_000;
+/** A controller that does not report for this time hangs, and the other host takes over, in ms */
+const CONTROLLER_TIMEOUT = 15_000;
+
+/** Time to send the last heartbeat, in ms */
+const STOP_DELAY = 200;
+
+/** Logger of the agent */
+export type AgentLogger = Record<'info' | 'warn' | 'error', (message: string) => void>;
+
+/** Options of the {@link RedundancyAgent} */
+export interface RedundancyAgentOptions {
+    /** Settings of the pair */
+    config: RedundancyConfig;
+    /** Access to the network */
+    network: Network;
+    /** Logger */
+    logger: AgentLogger;
+    /** Path of the socket for the controller */
+    socketPath?: string;
+    /** User and group that may use the socket besides root */
+    owner?: { uid: number; gid: number };
+}
+
+/** The controller that is connected, and everything that ends with it */
+interface ControllerSession {
+    socket: net.Socket;
+    /** Position of the databases, as far as the agent knows */
+    position: PairPosition;
+    election: Election;
+    /** Last report of the controller */
+    reportedAt: number;
+    /** The processes of the instances */
+    processes: ProcessWatcher;
+    /** ID of the epoch this host has started as the master, its databases follow a moment later */
+    epochId: string;
+    timers: Set<NodeJS.Timeout>;
+}
+
+/**
+ * Finds out which host is the master and gives it the shared address.
+ *
+ * It is a process of its own, as it has to work on time: the controller can be busy for seconds, e.g. with a large
+ * object view. And it needs root for the address, which the controller does not have.
+ *
+ * It only takes part while the controller of this host is connected and works. Otherwise the other host hears nothing
+ * and takes over.
+ */
+export class RedundancyAgent {
+    readonly #options: RedundancyAgentOptions;
+    readonly #sockets: Partial<Record<HeartbeatPath, HeartbeatSocket>> = {};
+    /** When something arrived last */
+    readonly #heardAt: Record<HeartbeatPath, number> = { main: -Infinity, direct: -Infinity };
+    #server: net.Server | null = null;
+    #session: ControllerSession | null = null;
+    #partner: Heartbeat | null = null;
+    #isRouterVisible = false;
+    #isHolding = false;
+    #stopWatching: (() => void) | null = null;
+
+    /**
+     * @param options the options
+     */
+    constructor(options: RedundancyAgentOptions) {
+        this.#options = options;
+    }
+
+    /** Wait for the controller */
+    async start(): Promise<void> {
+        const { config, network, socketPath = AGENT_SOCKET, owner } = this.#options;
+        // the last run could have ended without cleaning up
+        await network.dropAddress();
+
+        for (const name of ['main', 'direct'] as const) {
+            const addresses = config[name];
+            if (addresses) {
+                this.#sockets[name] = new HeartbeatSocket(addresses, config.port, message =>
+                    this.#receive(name, message),
+                );
+            }
+        }
+        this.#stopWatching = network.watchRouter(() => this.#session?.election.routerSeen(performance.now()));
+
+        await fs.promises.mkdir(path.dirname(socketPath), { recursive: true });
+        await fs.promises.rm(socketPath, { force: true });
+        this.#server = net.createServer(socket => this.#connect(socket));
+        this.#server.listen(socketPath);
+        await once(this.#server, 'listening');
+        await fs.promises.chmod(socketPath, 0o600);
+        if (owner) {
+            await fs.promises.chown(socketPath, owner.uid, owner.gid);
+        }
+        this.#log('info', 'Waiting for the controller');
+    }
+
+    /** End everything and take the shared address away from this host */
+    async stop(): Promise<void> {
+        this.#disconnect('The agent stops');
+        this.#stopWatching?.();
+        // the last heartbeat goes out meanwhile
+        await wait(STOP_DELAY);
+        Object.values(this.#sockets).forEach(socket => socket.close());
+        this.#server?.close();
+        await this.#dropAddress();
+    }
+
+    /**
+     * A controller has connected
+     *
+     * @param socket the connection
+     */
+    #connect(socket: net.Socket): void {
+        socket.on('error', () => {});
+        socket.on('close', () => this.#session?.socket === socket && this.#disconnect('The controller has stopped'));
+        receiveMessages<ControllerMessage>(socket, message => {
+            if (message.type === 'report') {
+                this.#report(socket, message);
+            } else if (this.#session?.socket === socket) {
+                this.#move(this.#session);
+            }
+        });
+    }
+
+    /**
+     * The controller works
+     *
+     * @param socket its connection
+     * @param report its report
+     */
+    #report(socket: net.Socket, report: Extract<ControllerMessage, { type: 'report' }>): void {
+        const { position } = report;
+        if (this.#session?.socket !== socket) {
+            this.#disconnect('Another controller has connected');
+            this.#startSession(socket, report);
+            return;
+        }
+        this.#session.reportedAt = performance.now();
+        // A new master knows its epoch before its databases have started it. An old position would confuse the partner
+        if (this.#session.election.role !== 'master' || position.objects.epochId === this.#session.epochId) {
+            this.#session.position = position;
+        }
+    }
+
+    /**
+     * Take part in the election
+     *
+     * @param socket connection of the controller
+     * @param report its first report
+     */
+    #startSession(socket: net.Socket, report: Extract<ControllerMessage, { type: 'report' }>): void {
+        const { pid, position } = report;
+        const { config } = this.#options;
+        const now = performance.now();
+        const session: ControllerSession = {
+            socket,
+            position,
+            reportedAt: now,
+            epochId: '',
+            processes: new ProcessWatcher(pid),
+            timers: new Set(),
+            election: new Election(now, {
+                hostId: this.#hostId,
+                session: randomUUID(),
+                priority: config.priority,
+                heartbeatInterval: HEARTBEAT_INTERVAL,
+                startWaitTime: config.startWaitTime,
+                getPosition: () => session.position,
+                onRole: (role, reason, epoch) => this.#onRole(session, role, reason, epoch),
+            }),
+        };
+        this.#session = session;
+        this.#log('info', 'The controller has connected, looking for the other host');
+        session.timers.add(setInterval(() => this.#tick(session), HEARTBEAT_INTERVAL));
+        session.timers.add(setInterval(() => this.#sendStatus(session), STATUS_INTERVAL));
+        session.timers.add(setInterval(() => session.processes.update(), PROCESS_INTERVAL));
+        session.timers.add(
+            setInterval(() => session.election.role === 'master' && this.#holdAddress(session), ADDRESS_INTERVAL),
+        );
+        this.#tick(session);
+    }
+
+    /**
+     * Do not take part in the election anymore
+     *
+     * @param reason why, for the log
+     */
+    #disconnect(reason: string): void {
+        const session = this.#session;
+        if (!session) {
+            return;
+        }
+        this.#session = null;
+        session.timers.forEach(timer => clearInterval(timer));
+        session.socket.destroy();
+        const killed = session.processes.kill();
+        this.#log('warn', `${reason}, the other host can take over${killed ? `. Killed ${killed} processes` : ''}`);
+        // Nothing controls the devices anymore. As soon as the address is free too, the other host does not have to wait
+        void this.#dropAddress().then(() => {
+            const message = encodeHeartbeat(session.election.stop(performance.now()), this.#options.config.key);
+            Object.values(this.#sockets).forEach(socket => socket.send(message));
+        });
+    }
+
+    /** ID that decides if nothing else does. The addresses of both hosts differ, and both know them */
+    get #hostId(): string {
+        return this.#options.config.main.address
+            .split('.')
+            .map(part => part.padStart(3, '0'))
+            .join('.');
+    }
+
+    #tick(session: ControllerSession): void {
+        const now = performance.now();
+        if (now - session.reportedAt >= CONTROLLER_TIMEOUT) {
+            this.#disconnect(`The controller does not answer for ${CONTROLLER_TIMEOUT / 1_000} s`);
+            return;
+        }
+
+        const { heartbeat, checkAddress } = session.election.tick(now);
+        this.#isRouterVisible = heartbeat.router;
+        const message = encodeHeartbeat(heartbeat, this.#options.config.key);
+        Object.values(this.#sockets).forEach(socket => socket.send(message));
+
+        if (checkAddress) {
+            this.#options.network
+                .isAddressInUse()
+                .catch(e => {
+                    this.#log('error', `Cannot check the shared address: ${e.message}`);
+                    // without this check there could be two masters
+                    return true;
+                })
+                .then(
+                    isInUse => session === this.#session && session.election.addressChecked(performance.now(), isInUse),
+                )
+                .catch(e => this.#log('error', e.message));
+        }
+    }
+
+    /**
+     * A message has arrived
+     *
+     * @param name path of the message
+     * @param message the message
+     */
+    #receive(name: HeartbeatPath, message: Buffer): void {
+        const heartbeat = decodeHeartbeat(message, this.#options.config.key);
+        if (!heartbeat) {
+            this.#warnAboutKey();
+            return;
+        }
+        this.#heardAt[name] = performance.now();
+        this.#partner = heartbeat;
+        this.#session?.election.receive(performance.now(), heartbeat);
+    }
+
+    #isWarned = false;
+
+    #warnAboutKey(): void {
+        if (!this.#isWarned) {
+            this.#isWarned = true;
+            this.#log('error', 'The other host has another key, so both cannot work together');
+        }
+    }
+
+    #move(session: ControllerSession): void {
+        try {
+            session.election.move();
+        } catch (e) {
+            sendMessage(session.socket, { type: 'error', message: e.message });
+        }
+    }
+
+    #onRole(session: ControllerSession, role: RedundancyRole, reason: string, epoch: number): void {
+        this.#log('info', `This host is ${role === 'starting' ? 'not the master anymore' : `the ${role}`}: ${reason}`);
+        if (role === 'master') {
+            session.epochId = randomUUID();
+            const position = { ...session.position };
+            for (const channel of CHANNELS) {
+                position[channel] = { epoch, epochId: session.epochId, seq: position[channel].seq };
+            }
+            session.position = position;
+            for (const delay of ANNOUNCE_AFTER) {
+                session.timers.add(setTimeout(() => this.#announceAddress(session), delay));
+            }
+        } else {
+            void this.#dropAddress();
+        }
+        const { epochId } = session;
+        // `yields` is set after this call
+        queueMicrotask(() =>
+            sendMessage(session.socket, {
+                type: 'role',
+                role,
+                reason,
+                epoch,
+                epochId,
+                yields: session.election.yields,
+            }),
+        );
+    }
+
+    async #announceAddress(session: ControllerSession): Promise<void> {
+        await this.#holdAddress(session);
+        if (this.#isMaster(session)) {
+            await this.#options.network
+                .announceAddress()
+                .catch(e => this.#log('error', `Cannot announce the shared address: ${e.message}`));
+        }
+    }
+
+    /**
+     * Whether this host is the master right now
+     *
+     * @param session the session
+     */
+    #isMaster(session: ControllerSession): boolean {
+        return session === this.#session && session.election.isActive(performance.now());
+    }
+
+    async #holdAddress(session: ControllerSession): Promise<void> {
+        if (!this.#isMaster(session)) {
+            return;
+        }
+        this.#isHolding = true;
+        await this.#options.network
+            .holdAddress()
+            .catch(e => this.#log('error', `Cannot set the shared address: ${e.message}`));
+        if (!this.#isMaster(session)) {
+            // the role has changed meanwhile
+            await this.#dropAddress();
+        }
+    }
+
+    async #dropAddress(): Promise<void> {
+        if (this.#isHolding) {
+            this.#isHolding = false;
+            await this.#options.network
+                .dropAddress()
+                .catch(e => this.#log('error', `Cannot remove the shared address: ${e.message}`));
+        }
+    }
+
+    #sendStatus(session: ControllerSession): void {
+        const now = performance.now();
+        const paths = {
+            main: now - this.#heardAt.main < PATH_TIMEOUT,
+            direct: now - this.#heardAt.direct < PATH_TIMEOUT,
+        };
+        const status: PairStatus = {
+            role: session.election.role,
+            isSynchronized: session.election.synchronized,
+            canPartnerTakeOver: session.election.canPartnerTakeOver,
+            isRouterVisible: this.#isRouterVisible,
+            paths,
+        };
+        if (this.#partner && (paths.main || paths.direct)) {
+            const { role, router, position } = this.#partner;
+            status.partner = { role, isRouterVisible: router, position };
+        }
+        sendMessage(session.socket, { type: 'status', status });
+    }
+
+    #log(level: keyof AgentLogger, message: string): void {
+        this.#options.logger[level](message);
+    }
+}

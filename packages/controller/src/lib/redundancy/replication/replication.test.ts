@@ -111,6 +111,7 @@ for (const [type, Objects, States] of [
         let cable: Cable;
         let clients: ReplicationClient[];
         let isSource: boolean;
+        let canSlaveTakeOver: boolean;
 
         /**
          * Open the databases of a host
@@ -147,11 +148,9 @@ for (const [type, Objects, States] of [
                 objects,
                 states,
                 client: objectsClient,
-                channels: createChannels(objects, states, dataDir),
+                channels: createChannels(objects, states),
                 close: async () => {
                     hosts = hosts.filter(other => other !== host);
-                    objects._storePositions(true);
-                    states._storePositions(true);
                     await objectsClient.destroy();
                     await statesClient.destroy();
                 },
@@ -169,6 +168,7 @@ for (const [type, Objects, States] of [
             server = new ReplicationServer({
                 channels: host.channels,
                 isSource: () => isSource,
+                canSlaveTakeOver: () => canSlaveTakeOver,
                 key: KEY,
                 logger,
                 logPrefix: 'master',
@@ -278,6 +278,7 @@ for (const [type, Objects, States] of [
             hosts = [];
             clients = [];
             isSource = true;
+            canSlaveTakeOver = false;
             dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iobroker-replication-'));
         });
 
@@ -351,7 +352,6 @@ for (const [type, Objects, States] of [
             cable.isPulled = true;
             change(master, 1);
             await until(() => !Object.keys(server.acknowledged).length, 10_000);
-            assert.equal(server.waitForCopy('objects'), null, 'nobody waits for a slave that is gone');
             cable.isPulled = false;
             await until(() => isEqual(master, slave));
             assertEqual(master, slave);
@@ -469,24 +469,39 @@ for (const [type, Objects, States] of [
             await serve(master);
             master.objects.waitForCopy = () => server.waitForCopy('objects');
 
+            const set = (name: string): Promise<unknown> =>
+                master.client.setObjectAsync(`test.0.${name}`, { type: 'state', common: {}, native: {} });
+
             // without a slave there is nobody to wait for
-            await master.client.setObjectAsync('test.0.alone', { type: 'state', common: {}, native: {} });
+            await set('alone');
 
             follow(slave);
             await until(() => isEqual(master, slave) && server.acknowledged.objects !== undefined);
+            canSlaveTakeOver = true;
             for (let i = 0; i < 200; i++) {
-                await master.client.setObjectAsync(`test.0.object${i}`, { type: 'state', common: {}, native: {} });
+                await set(`object${i}`);
                 assert.ok(slave.objects._getObject(`test.0.object${i}`), `the slave does not have object ${i}`);
             }
 
-            // a slave that does not answer delays only one of them
+            // the slave does not answer: wait until it is clear that it cannot take over
             cable.isPulled = true;
-            const start = Date.now();
-            for (let i = 0; i < 20; i++) {
-                await master.client.setObjectAsync(`test.0.late${i}`, { type: 'state', common: {}, native: {} });
-            }
-            const duration = Date.now() - start;
-            assert.ok(duration > 900 && duration < 2_000, `${duration} ms`);
+            let isConfirmed = false;
+            const late = set('late').then(() => (isConfirmed = true));
+            await wait(1_500);
+            assert.equal(isConfirmed, false);
+            canSlaveTakeOver = false;
+            await late;
+            await set('later');
+        });
+
+        it('does not confirm an object if this host is not the master anymore', async () => {
+            const master = await openHost('A');
+            await serve(master);
+            master.objects.waitForCopy = () => server.waitForCopy('objects');
+            canSlaveTakeOver = true;
+            const lost = master.client.setObjectAsync('test.0.lost', { type: 'state', common: {}, native: {} });
+            setTimeout(() => (isSource = false), 300);
+            await assert.rejects(lost, /READONLY/);
         });
 
         it('refuses changes of clients while it is read-only', async () => {

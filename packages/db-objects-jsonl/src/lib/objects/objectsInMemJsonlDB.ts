@@ -181,7 +181,7 @@ export class ObjectsInMemoryJsonlDB<THandler extends SubscriptionClient> extends
             },
         }) as unknown as Record<string, ioBroker.AnyObject | ioBroker.DesignObject>;
 
-        this._loadPositions();
+        this._onOpen();
 
         if (this.settings.backup?.period && !this.settings.backup.disabled) {
             this._backupInterval = setInterval(() => {

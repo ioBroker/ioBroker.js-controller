@@ -1724,6 +1724,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * Destructor of the class. Called by shutting down.
      */
     async destroy(): Promise<void> {
+        this._storePositions(true);
         await super.destroy();
 
         this._saveFileSettings(true);

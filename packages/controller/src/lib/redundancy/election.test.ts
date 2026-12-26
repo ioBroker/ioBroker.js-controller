@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Election } from './election.js';
+import { Election, type Heartbeat } from './election.js';
 import {
     MAX_CONFLICT,
     MAX_UNHEARD_CONFLICT,
@@ -95,6 +95,33 @@ describe('Election of the master', () => {
         assert.throws(() => new Election(0, { ...options, heartbeatInterval: 500 }), /later than the master stops/);
     });
 
+    it('ignores recorded heartbeats', () => {
+        const position = { epoch: 0, epochId: '', seq: 0 };
+        const roles: string[] = [];
+        const election = new Election(0, {
+            hostId: 'A',
+            session: 'new',
+            getPosition: () => ({ objects: position, states: position, files: position }),
+            onRole: role => roles.push(role),
+        });
+        const recorded: Heartbeat = {
+            ...election.tick(0).heartbeat,
+            hostId: 'B',
+            session: 'recorded',
+            role: 'master',
+            echo: { session: 'old', sentAt: 5 },
+        };
+        for (let now = 100; now < 5_000; now += 100) {
+            election.receive(now, { ...recorded, sentAt: now });
+            election.tick(now);
+        }
+        assert.deepEqual(roles, []);
+
+        election.receive(5_000, { ...recorded, sentAt: 5_000, echo: { session: 'new', sentAt: 4_900 } });
+        election.tick(5_000);
+        assert.deepEqual(roles, ['slave']);
+    });
+
     describe('start', () => {
         simulate('makes one of two hosts the master if both start together', sim => {
             startPair(sim);
@@ -184,6 +211,15 @@ describe('Election of the master', () => {
             checkHealthy(sim);
             assert.equal(sim.longestOverlap, 0);
             assert.ok(sim.longestGap < 4_000, `${sim.longestGap} ms without a master`);
+        });
+
+        simulate('master is stopped: the slave takes over without waiting', (sim, A, B) => {
+            startPair(sim);
+            sim.restartProcess(A, 20_000, false);
+            sim.runUntil(() => sim.master === B, 1_000);
+            checkHealthy(sim);
+            assert.equal(sim.master?.name, 'B');
+            assert.equal(sim.longestOverlap, 0);
         });
 
         for (const fault of ['direct line', 'main cable B', 'router', 'heartbeats on main'] as Fault[]) {

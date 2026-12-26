@@ -1,0 +1,167 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { networkInterfaces } from 'node:os';
+import { execFileAsync } from '@iobroker/js-controller-common-db/tools';
+
+/** What the agent does in the network */
+export interface Network {
+    /** Give the shared address to this host for a short time */
+    holdAddress: () => Promise<void>;
+    /** Take the shared address away from this host */
+    dropAddress: () => Promise<void>;
+    /** Tell all devices that the shared address is here now */
+    announceAddress: () => Promise<void>;
+    /** Ask whether another host has the shared address */
+    isAddressInUse: () => Promise<boolean>;
+    /** Call a function whenever the router answers, until the returned function is called */
+    watchRouter: (onAnswer: () => void) => () => void;
+}
+
+/** Options of the {@link LinuxNetwork} */
+export interface LinuxNetworkOptions {
+    /** The shared address */
+    sharedAddress: string;
+    /** Length of its network prefix */
+    prefixLength: number;
+    /** Address of this host in the same network */
+    ownAddress: string;
+    /** Address of the router */
+    router: string;
+}
+
+/**
+ * Seconds after which the kernel removes the shared address by itself, if it is not renewed. So a host whose agent hangs
+ * or was killed does not keep it
+ */
+const ADDRESS_LIFETIME = 2;
+/** Every device in the network answers within this time, in ms */
+const ARP_TIMEOUT = 400;
+/** Seconds between two questions to the router */
+const PING_INTERVAL = 0.2;
+/** Pause before `ping` is started again, in ms */
+const PING_RESTART = 500;
+
+/** The network of a Linux host. It needs root and the packages iproute2, iputils-ping and iputils-arping */
+export class LinuxNetwork implements Network {
+    readonly #options: LinuxNetworkOptions;
+
+    /**
+     * @param options the options
+     */
+    constructor(options: LinuxNetworkOptions) {
+        this.#options = options;
+    }
+
+    /** Name of the interface of the main network */
+    get #interface(): string {
+        for (const [name, addresses] of Object.entries(networkInterfaces())) {
+            if (addresses?.some(({ address }) => address === this.#options.ownAddress)) {
+                return name;
+            }
+        }
+        throw new Error(`No network interface has the address ${this.#options.ownAddress}`);
+    }
+
+    /** Give the shared address to this host for a short time */
+    async holdAddress(): Promise<void> {
+        const lifetime = `${ADDRESS_LIFETIME}`;
+        await this.#ip('replace', 'valid_lft', lifetime, 'preferred_lft', lifetime);
+    }
+
+    /** Take the shared address away from this host */
+    async dropAddress(): Promise<void> {
+        const { sharedAddress } = this.#options;
+        const isHere = Object.values(networkInterfaces()).some(addresses =>
+            addresses?.some(({ address }) => address === sharedAddress),
+        );
+        if (isHere) {
+            await this.#ip('del');
+        }
+    }
+
+    /** Tell all devices that the shared address is here now */
+    async announceAddress(): Promise<void> {
+        const { sharedAddress } = this.#options;
+        // as a question and as an answer, some devices only accept one of them
+        for (const mode of ['-U', '-A']) {
+            await execFileAsync(
+                'arping',
+                [mode, '-q', '-c', '1', '-I', this.#interface, '-s', sharedAddress, sharedAddress],
+                {
+                    timeout: 2_000,
+                },
+            ).catch(() => {
+                // nobody has to answer
+            });
+        }
+    }
+
+    /** Ask whether another host has the shared address */
+    isAddressInUse(): Promise<boolean> {
+        return new Promise((resolve, reject) => {
+            // Ends with 1 as soon as another host answers, and does not say who asks (duplicate address detection)
+            const arping = spawn(
+                'arping',
+                ['-D', '-q', '-c', '1', '-w', '1', '-I', this.#interface, this.#options.sharedAddress],
+                {
+                    stdio: 'ignore',
+                },
+            );
+            const timer = setTimeout(() => {
+                arping.kill();
+                resolve(false);
+            }, ARP_TIMEOUT);
+            arping.on('error', e => {
+                clearTimeout(timer);
+                reject(e);
+            });
+            arping.on('exit', code => {
+                clearTimeout(timer);
+                resolve(code === 1);
+            });
+        });
+    }
+
+    /**
+     * Call a function whenever the router answers
+     *
+     * @param onAnswer the function
+     * @returns a function to stop it
+     */
+    watchRouter(onAnswer: () => void): () => void {
+        const { router, ownAddress } = this.#options;
+        let ping: ChildProcess;
+        let timer: NodeJS.Timeout | undefined;
+        let isStopped = false;
+        const start = (): void => {
+            ping = spawn('ping', ['-n', '-i', `${PING_INTERVAL}`, '-I', ownAddress, router], {
+                stdio: ['ignore', 'pipe', 'ignore'],
+                env: { ...process.env, LC_ALL: 'C' },
+            });
+            // one line for every answer. The first one only says what is going to happen
+            ping.stdout!.on('data', (data: Buffer) => data.includes('bytes from') && onAnswer());
+            const restart = (): void => {
+                clearTimeout(timer);
+                if (!isStopped) {
+                    timer = setTimeout(start, PING_RESTART);
+                }
+            };
+            ping.on('error', restart);
+            ping.on('exit', restart);
+        };
+        start();
+        return () => {
+            isStopped = true;
+            clearTimeout(timer);
+            ping.kill();
+        };
+    }
+
+    async #ip(command: string, ...args: string[]): Promise<void> {
+        const { sharedAddress, prefixLength } = this.#options;
+        await execFileAsync(
+            'ip',
+            ['addr', command, `${sharedAddress}/${prefixLength}`, 'dev', this.#interface, ...args],
+            { timeout: 2_000 },
+        );
+    }
+}

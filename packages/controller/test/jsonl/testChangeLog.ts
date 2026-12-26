@@ -95,7 +95,13 @@ function getContent(db: StatesDb | ObjectsDb): Record<string, unknown> {
     return Object.fromEntries(
         Object.keys(dataset)
             .sort()
-            .map(id => [id, JSON.parse(JSON.stringify(dataset[id]))]),
+            .map(id => [
+                id,
+                // the positions of the logs belong to one host
+                JSON.parse(JSON.stringify(dataset[id]), (key, value) =>
+                    key.startsWith('redundancy.') ? undefined : value,
+                ),
+            ]),
     );
 }
 
@@ -246,10 +252,7 @@ for (const [type, States, Objects] of [
 
                 // the copy is still the same after both were stored and read again
                 await closeAll();
-                assert.deepEqual(
-                    getContent((await openStates('copy')).db),
-                    getContent((await openStates('master')).db),
-                );
+                assert.deepEqual(getContent((await openStates('copy')).db), expected);
                 assert.deepEqual(errors, []);
             });
 
@@ -529,6 +532,21 @@ for (const [type, States, Objects] of [
 
             await closeAll();
             assert.deepEqual(log.position, position);
+        });
+
+        it('removes the states that expired while the host was off after a crash', async () => {
+            const { db } = await openStates('crashed');
+            db._setStateDirect('expired', { val: true, ack: true, ts: 1, lc: 1, from: 'test', q: 0 }, 100);
+            db._setStateDirect('kept', { val: true, ack: true, ts: 1, lc: 1, from: 'test', q: 0 });
+            // nothing of `destroy` happens in a crash
+            Object.assign(db, { _expireAll: () => {} });
+            await closeAll();
+
+            const { db: reopened } = await openStates('crashed');
+            assert.deepEqual(
+                Object.keys(getContent(reopened)).filter(id => !id.startsWith('*')),
+                ['kept'],
+            );
         });
 
         it('renames files that were not used since the start', async () => {

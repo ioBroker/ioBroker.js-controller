@@ -17,6 +17,9 @@ import {
  */
 export type RedundancyRole = 'starting' | 'master' | 'slave';
 
+/** The two connections between the hosts */
+export type HeartbeatPath = 'main' | 'direct';
+
 /** Message both hosts send each other all the time, on every path between them */
 export interface Heartbeat {
     /** Unique ID of the host, its MAC address */
@@ -27,8 +30,8 @@ export interface Heartbeat {
     sentAt: number;
     /** The last heartbeat the sender got from the receiver. It proves that the connection works in both directions */
     echo: Pick<Heartbeat, 'session' | 'sentAt'> | null;
-    /** Role of the sender */
-    role: RedundancyRole;
+    /** Role of the sender, `stopped` in its last heartbeat: it does nothing anymore until it starts again */
+    role: RedundancyRole | 'stopped';
     /** Priority of the sender */
     priority: number;
     /** Position of the databases of the sender */
@@ -124,6 +127,8 @@ export class Election {
 
     /** Last heartbeat of the partner */
     #partner: Heartbeat | null = null;
+    /** Last message that was received, even if it is not clear yet whether the partner has just sent it */
+    #received: Heartbeat['echo'] = null;
     /** Session of the partner before its last start, late messages of it are ignored */
     #formerSession: string | null = null;
     /** When the last heartbeat arrived */
@@ -209,6 +214,11 @@ export class Election {
         return this.#role === 'master' || this.#synchronized;
     }
 
+    /** Whether the partner could become the master if this host fails now, so it must have every change */
+    get canPartnerTakeOver(): boolean {
+        return this.#role === 'master' && this.#partnerCanTakeOver;
+    }
+
     /** Whether this host was the master and waits for the partner to take over with all changes */
     get yields(): boolean {
         return this.#yieldsUntil !== null;
@@ -260,17 +270,29 @@ export class Election {
      * @param heartbeat the heartbeat
      */
     receive(now: number, heartbeat: Heartbeat): void {
-        if (heartbeat.hostId === this.#hostId || heartbeat.session === this.#formerSession) {
+        const { hostId, session, sentAt, echo } = heartbeat;
+        if (hostId === this.#hostId || session === this.#formerSession) {
             return;
         }
-        const isNewSession = !!this.#partner && this.#partner.session !== heartbeat.session;
-        if (isNewSession) {
-            this.#formerSession = this.#partner!.session;
-        } else if (this.#partner && this.#partner.sentAt >= heartbeat.sentAt) {
+        const isNewSession = session !== this.#partner?.session;
+        if (isNewSession && this.#partner?.role !== 'stopped' && now - this.#receivedAt < this.#leaseTime) {
+            // the partner is there and cannot have started again
+            return;
+        }
+        if (session === this.#received?.session && sentAt <= this.#received.sentAt) {
             // got it already on the other path
             return;
         }
+        this.#received = { session, sentAt };
+        if (echo?.session !== this.#session) {
+            // Only the partner of right now can know the session of this host. Anything else can be an old message that
+            // someone has recorded and sends again. The partner knows it as soon as it gets the next heartbeat
+            return;
+        }
 
+        if (isNewSession) {
+            this.#formerSession = this.#partner?.session ?? null;
+        }
         if (isNewSession || now - this.#receivedAt >= this.#leaseTime) {
             this.#receivedSince = now;
         }
@@ -279,9 +301,7 @@ export class Election {
         this.#aliveAt = now;
         this.#addressInUse = 0;
         this.#highestEpoch = Math.max(this.#highestEpoch, getEpoch(heartbeat.position));
-        if (heartbeat.echo?.session === this.#session) {
-            this.#echoedAt = Math.max(this.#echoedAt, heartbeat.echo.sentAt);
-        }
+        this.#echoedAt = Math.max(this.#echoedAt, echo.sentAt);
     }
 
     /**
@@ -327,6 +347,10 @@ export class Election {
     tick(now: number): ElectionStep {
         const position = this.#getPosition();
         this.#highestEpoch = Math.max(this.#highestEpoch, getEpoch(position));
+        if (this.#partner?.role === 'stopped') {
+            // nobody has to wait for its next sign of life
+            this.#aliveAt = -Infinity;
+        }
 
         if (now - this.#lastTick >= this.#leaseTime) {
             // this host was hanging: what it knows about the others is old, they had no chance to be heard
@@ -363,21 +387,38 @@ export class Election {
             this.#checkingSince = now;
             this.#nextAddressCheck &&= now + this.#addressCheckInterval * (0.5 + this.#random());
         }
+        return { checkAddress, heartbeat: this.#createHeartbeat(now) };
+    }
+
+    /**
+     * This host does not take part anymore. Everything it does as the master must have ended before
+     *
+     * @param now the current time
+     * @returns the last heartbeat, with it the partner does not have to wait before it takes over
+     */
+    stop(now: number): Heartbeat {
+        this.#yieldsUntil = null;
+        return { ...this.#createHeartbeat(now), role: 'stopped', synchronized: false };
+    }
+
+    /**
+     * Get the heartbeat to send
+     *
+     * @param now the current time
+     */
+    #createHeartbeat(now: number): Heartbeat {
         return {
-            checkAddress,
-            heartbeat: {
-                hostId: this.#hostId,
-                session: this.#session,
-                sentAt: now,
-                echo: this.#partner && { session: this.#partner.session, sentAt: this.#partner.sentAt },
-                role: this.#role,
-                priority: this.#priority,
-                // a new master has a new epoch now
-                position: this.#getPosition(),
-                synchronized: this.synchronized,
-                router: this.#seesRouter(now),
-                yields: this.#yieldsUntil !== null,
-            },
+            hostId: this.#hostId,
+            session: this.#session,
+            sentAt: now,
+            echo: this.#received,
+            role: this.#role,
+            priority: this.#priority,
+            // a new master has a new epoch now
+            position: this.#getPosition(),
+            synchronized: this.synchronized,
+            router: this.#seesRouter(now),
+            yields: this.yields,
         };
     }
 
@@ -410,8 +451,7 @@ export class Election {
         if (heard && echoed) {
             this.#aloneSince = null;
             this.#nextAddressCheck = null;
-            // it starts alone if it is still looking for a master
-            this.#partnerCanTakeOver = partner.synchronized || partner.role === 'starting';
+            this.#partnerCanTakeOver = this.#canBecomeMaster(partner);
             const isOtherData = partner.position.objects.epochId !== position.objects.epochId;
             if (isOtherData && getEpoch(partner.position) >= getEpoch(position)) {
                 // It was the master while this host was off. Without a newer epoch its data would look like the better one
@@ -471,7 +511,7 @@ export class Election {
      */
     #checkFollower(now: number, position: PairPosition): void {
         const partner = this.#partner;
-        if (!partner || now - this.#receivedAt >= this.#takeoverTime) {
+        if (!partner || partner.role === 'stopped' || now - this.#receivedAt >= this.#takeoverTime) {
             return;
         }
 
@@ -518,6 +558,18 @@ export class Election {
             // the epoch can have changed
             this.#target = { position: master, since: now };
         }
+    }
+
+    /**
+     * Whether the partner becomes the master if it does not hear this host anymore
+     *
+     * @param partner last heartbeat of the partner
+     * @param partner.role
+     * @param partner.synchronized
+     */
+    #canBecomeMaster({ role, synchronized }: Heartbeat): boolean {
+        // while it is still looking for a master, it starts alone after some time
+        return role === 'starting' || (role === 'slave' && synchronized);
     }
 
     /**
@@ -583,7 +635,8 @@ export class Election {
         this.#cutOffSince = null;
         this.#moveRequested = false;
         this.#nextAddressCheck = null;
-        this.#partnerCanTakeOver = !!this.#partner && (this.#partner.synchronized || this.#partner.role === 'starting');
+        // A former master that does not answer is off or hangs. If it goes on, it looks for this host first
+        this.#partnerCanTakeOver = !!this.#partner && this.#canBecomeMaster(this.#partner);
         this.#setRole(now, 'master', reason);
     }
 

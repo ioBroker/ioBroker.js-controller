@@ -246,7 +246,8 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
     private lastSave: null | number = null;
     protected stateTimer: NodeJS.Timeout | null = null;
     private callbackSubscriptionClient: SubscriptionClient = {};
-    protected readonly dataDir: string;
+    /** Absolute path of the directory with the data */
+    readonly dataDir: string;
     private readonly datasetName: string;
     protected log: InternalLogger;
     protected readonly backupDir: string;
@@ -318,14 +319,24 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
     async open(): Promise<void> {
         // load values from file
         this.dataset = await this.loadDataset(this.datasetName);
+        this._onOpen();
+    }
+
+    /** The content was loaded, clients cannot connect yet */
+    protected _onOpen(): void {
         this._loadPositions();
+    }
+
+    /** Whether the changes of this database were logged for a copy on another host */
+    protected get isReplicated(): boolean {
+        return this.storedPositions.size > 0;
     }
 
     /**
      * Read the positions of the change logs. From now on they are not valid anymore: whoever opened this database can
      * change it without a log (e.g. the CLI while the controller does not run), or it can end without closing it
      */
-    protected _loadPositions(): void {
+    private _loadPositions(): void {
         const meta = this._getMetaDict();
         for (const key of Object.keys(meta)) {
             if (key.startsWith(LOCAL_META_PREFIX)) {

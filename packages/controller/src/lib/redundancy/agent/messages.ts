@@ -1,0 +1,90 @@
+import type { Socket } from 'node:net';
+import type { Heartbeat, HeartbeatPath, RedundancyRole } from '@/lib/redundancy/election.js';
+import type { PairPosition } from '@/lib/redundancy/position.js';
+
+/** The agent and the controller of a host talk over this socket. Only root and the user of ioBroker may use it */
+export const AGENT_SOCKET = '/run/iobroker-redundancy/agent.sock';
+
+/** The controller reports at least this often, in ms */
+export const REPORT_INTERVAL = 500;
+/** The agent reports at least this often, in ms */
+export const STATUS_INTERVAL = 250;
+
+/** Message of the controller to the agent */
+export type ControllerMessage =
+    /** The controller works, its databases stand here */
+    | { type: 'report'; pid: number; position: PairPosition }
+    /** The user wants the other host to be the master */
+    | { type: 'move' };
+
+/** The state of the pair, as this host sees it */
+export interface PairStatus {
+    /** Role of this host */
+    role: RedundancyRole;
+    /** Whether this host has everything it needs to take over */
+    isSynchronized: boolean;
+    /** Whether this host is the master and the other one could take over if it fails now */
+    canPartnerTakeOver: boolean;
+    /** Whether this host sees the router */
+    isRouterVisible: boolean;
+    /** The other host, missing as long as it was not heard */
+    partner?: {
+        /** Role of the other host */
+        role: Heartbeat['role'];
+        /** Whether it sees the router */
+        isRouterVisible: boolean;
+        /** Position of its databases */
+        position: PairPosition;
+    };
+    /** Paths on which the other host is heard right now */
+    paths: Record<HeartbeatPath, boolean>;
+}
+
+/** Message of the agent to the controller */
+export type AgentMessage =
+    | {
+          type: 'role';
+          role: RedundancyRole;
+          reason: string;
+          /** The epoch to start, if this host is the master */
+          epoch: number;
+          epochId: string;
+          /** This host was the master and the other one takes over as soon as it has all changes */
+          yields: boolean;
+      }
+    | { type: 'status'; status: PairStatus }
+    /** Something the user asked for is not possible */
+    | { type: 'error'; message: string };
+
+/**
+ * Send a message
+ *
+ * @param socket the connection
+ * @param message the message
+ */
+export function sendMessage(socket: Socket, message: ControllerMessage | AgentMessage): void {
+    if (!socket.destroyed && socket.writable) {
+        socket.write(`${JSON.stringify(message)}\n`);
+    }
+}
+
+/**
+ * Call a function with every message of a connection
+ *
+ * @param socket the connection
+ * @param onMessage the function
+ */
+export function receiveMessages<T extends ControllerMessage | AgentMessage>(
+    socket: Socket,
+    onMessage: (message: T) => void,
+): void {
+    let rest = '';
+    socket.setEncoding('utf8');
+    socket.on('data', (data: string) => {
+        const lines = (rest + data).split('\n');
+        rest = lines.pop()!;
+        for (const line of lines) {
+            onMessage(JSON.parse(line));
+        }
+    });
+}

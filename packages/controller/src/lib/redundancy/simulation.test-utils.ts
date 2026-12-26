@@ -274,13 +274,18 @@ export class Simulation {
     }
 
     /**
-     * Kill the process and start it again
+     * End the process and start it again
      *
      * @param host the host
      * @param pause milliseconds until it starts again
+     * @param isKilled whether it ends without telling it the partner
      */
-    restartProcess(host: SimulatedHost, pause: number): void {
-        this.#log(`${host.name} restarts its process in ${pause} ms`);
+    restartProcess(host: SimulatedHost, pause: number, isKilled = this.random() < 0.5): void {
+        this.#log(`${host.name} ${isKilled ? 'crashes' : 'stops'} and starts again in ${pause} ms`);
+        if (host.process && !host.hanging && !isKilled) {
+            host.addressUntil = -Infinity;
+            this.#sendHeartbeat(host, host.process.election.stop(host.now(this.time)));
+        }
         this.#endProcess(host);
         const { starts } = host;
         this.#at(pause, () => {
@@ -460,14 +465,10 @@ export class Simulation {
             host.addressUntil = this.time + ADDRESS_LIFETIME;
         }
 
-        const partner = this.partnerOf(host);
-        for (const path of ['direct', 'main'] as const) {
-            if (this.#hasPath(host, path) && !(path === 'main' && this.faults.has('heartbeats on main'))) {
-                this.#send(partner, path, () => this.#receive(partner, heartbeat));
-            }
-        }
+        this.#sendHeartbeat(host, heartbeat);
         if (checkAddress) {
             // the answer comes from the other host, not from its process
+            const partner = this.partnerOf(host);
             const isAnswered = this.#isOnNetwork(host) && this.#isOnNetwork(partner);
             this.#at(
                 300,
@@ -478,6 +479,15 @@ export class Simulation {
                     ),
                 ),
             );
+        }
+    }
+
+    #sendHeartbeat(host: SimulatedHost, heartbeat: Heartbeat): void {
+        const partner = this.partnerOf(host);
+        for (const path of ['direct', 'main'] as const) {
+            if (this.#hasPath(host, path) && !(path === 'main' && this.faults.has('heartbeats on main'))) {
+                this.#send(partner, path, () => this.#receive(partner, heartbeat));
+            }
         }
     }
 

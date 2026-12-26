@@ -1,0 +1,50 @@
+name: iob-pair
+
+x-host: &host
+  image: iob-pair-host
+  init: true
+  cap_add: [NET_ADMIN, NET_RAW]
+  stop_grace_period: 30s
+
+services:
+  a:
+    <<: *host
+    environment:
+      HOST_NAME: a
+      PRIORITY: 1
+    networks:
+      main: { ipv4_address: 172.30.0.11, interface_name: main0 }
+      direct: { ipv4_address: 172.31.0.11, interface_name: direct0 }
+  b:
+    <<: *host
+    environment:
+      HOST_NAME: b
+      PRIORITY: 0
+    networks:
+      main: { ipv4_address: 172.30.0.12, interface_name: main0 }
+      direct: { ipv4_address: 172.31.0.12, interface_name: direct0 }
+  router:
+    image: iob-pair-host
+    init: true
+    entrypoint: [sleep, infinity]
+    networks:
+      main: { ipv4_address: 172.30.0.254, interface_name: main0 }
+  device:
+    image: iob-pair-host
+    init: true
+    entrypoint: [node, /pair/device.mjs]
+    networks:
+      main: { ipv4_address: 172.30.0.20, interface_name: main0 }
+  # changes the network of the other containers from outside, as someone who pulls a cable
+  cables:
+    image: iob-pair-host
+    init: true
+    entrypoint: [sleep, infinity]
+    network_mode: host
+    privileged: true
+
+networks:
+  main:
+    ipam: { config: [{ subnet: 172.30.0.0/24 }] }
+  direct:
+    ipam: { config: [{ subnet: 172.31.0.0/24 }] }

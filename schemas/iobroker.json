@@ -204,6 +204,10 @@
         "auditLog": {
           "$ref": "#/definitions/AuditLogSettings",
           "description": "Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days"
+        },
+        "redundancy": {
+          "$ref": "#/definitions/RedundancySettings",
+          "description": "Settings of a redundant pair, see `doc/redundancy.md`. Absent: this host works alone"
         }
       },
       "required": [
@@ -717,6 +721,75 @@
       },
       "additionalProperties": false,
       "description": "Settings of the audit log, which records the installations, updates and deletions of adapters and instances"
+    },
+    "RedundancySettings": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "This host belongs to a redundant pair"
+        },
+        "key": {
+          "type": "string",
+          "description": "Secret key both hosts know, 64 hexadecimal digits"
+        },
+        "sharedAddress": {
+          "type": "string",
+          "description": "Address the devices use with the length of its network prefix, e.g. `192.168.1.10/24`. The master has it"
+        },
+        "router": {
+          "type": "string",
+          "description": "Address of the router. A host that does not see it cannot take over"
+        },
+        "main": {
+          "$ref": "#/definitions/RedundancyPath",
+          "description": "Addresses of both hosts in the main network"
+        },
+        "direct": {
+          "$ref": "#/definitions/RedundancyPath",
+          "description": "Addresses of both hosts on the direct line between them"
+        },
+        "port": {
+          "type": "number",
+          "description": "TCP port for the copy of the databases and UDP port for the heartbeats. Absent: 9002"
+        },
+        "priority": {
+          "type": "number",
+          "description": "If both hosts start with the same data, the one with the higher priority becomes the master. Absent: 0"
+        },
+        "startWaitTime": {
+          "type": "number",
+          "description": "Seconds to wait for the other host at the start before this one works alone. Absent: 30"
+        }
+      },
+      "required": [
+        "enabled",
+        "key",
+        "sharedAddress",
+        "router",
+        "main"
+      ],
+      "additionalProperties": false,
+      "description": "Settings of a redundant pair: two hosts with the same system, one works and the other one takes over if it fails"
+    },
+    "RedundancyPath": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Address of this host"
+        },
+        "partner": {
+          "type": "string",
+          "description": "Address of the other host"
+        }
+      },
+      "required": [
+        "address",
+        "partner"
+      ],
+      "additionalProperties": false,
+      "description": "A connection between the two hosts of a redundant pair"
     }
   }
 }

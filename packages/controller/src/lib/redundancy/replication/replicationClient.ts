@@ -21,6 +21,8 @@ export interface PartnerAddress {
     host: string;
     /** Port of its replication server */
     port: number;
+    /** Whether the partner can be reached there right now, as far as this is known */
+    isReachable?: () => boolean;
 }
 
 /** Options of the {@link ReplicationClient} */
@@ -169,7 +171,7 @@ class Session {
 export class ReplicationClient {
     readonly #options: ReplicationClientOptions;
     readonly #abort = new AbortController();
-    readonly #sockets = new Set<tls.TLSSocket>();
+    readonly #sockets = new Map<tls.TLSSocket, PartnerAddress>();
     #running: Promise<unknown> | null = null;
 
     /**
@@ -187,8 +189,20 @@ export class ReplicationClient {
     /** End all connections. Everything received so far is in the databases afterwards */
     async close(): Promise<void> {
         this.#abort.abort();
-        this.#sockets.forEach(socket => socket.destroy());
+        this.#sockets.forEach((_, socket) => socket.destroy());
         await this.#running;
+    }
+
+    /** The partner can be reached at another address now. End the connections that do not work anymore */
+    checkAddresses(): void {
+        const { addresses } = this.#options;
+        if (addresses.some(({ isReachable }) => isReachable?.())) {
+            this.#sockets.forEach(({ isReachable }, socket) => {
+                if (isReachable && !isReachable()) {
+                    socket.destroy(new Error('The master is not reachable there anymore'));
+                }
+            });
+        }
     }
 
     /**
@@ -200,7 +214,7 @@ export class ReplicationClient {
         const { logger, logPrefix } = this.#options;
         let lastError = '';
         while (!this.#abort.signal.aborted) {
-            for (const address of this.#options.addresses) {
+            for (const address of this.#getAddresses()) {
                 const start = Date.now();
                 try {
                     await this.#connect(channel, address);
@@ -223,6 +237,13 @@ export class ReplicationClient {
         }
     }
 
+    /** Get the addresses to try, only the ones that work if this is known */
+    #getAddresses(): PartnerAddress[] {
+        const { addresses } = this.#options;
+        const reachable = addresses.filter(({ isReachable }) => isReachable?.() ?? true);
+        return reachable.length ? reachable : addresses;
+    }
+
     /**
      * Copy one channel until the connection ends
      *
@@ -232,12 +253,13 @@ export class ReplicationClient {
     async #connect(channel: ReplicationChannel, address: PartnerAddress): Promise<void> {
         const socket = tls.connect({
             ...getTlsOptions(),
-            ...address,
+            host: address.host,
+            port: address.port,
             // there are no certificates, only who knows the key can answer
             checkServerIdentity: () => undefined,
             pskCallback: () => ({ psk: this.#options.key, identity: 'iobroker' }),
         });
-        this.#sockets.add(socket);
+        this.#sockets.set(socket, address);
         let session: Session | null = null;
         try {
             socket.on('error', () => {});

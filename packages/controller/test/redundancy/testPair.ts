@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+import { Pair, type HostName, type Report } from './pair.js';
+
+/** Every test is repeated, e.g. for a whole night on a host of its own */
+const REPEAT = Number(process.env.REPEAT) || 1;
+const KEEP_PAIR = !!process.env.KEEP_PAIR;
+
+/**
+ * Get the longest pause between two events
+ *
+ * @param events the events
+ */
+function getLongestGap(events: { time: number }[]): number {
+    return events.reduce((max, { time }, i) => (i ? Math.max(max, time - events[i - 1].time) : 0), 0);
+}
+
+/**
+ * Get how long the former master still sent commands after the first one of the new master
+ *
+ * @param commands all commands
+ */
+function getConflict(commands: Report['commands']): number {
+    const former = commands[0]?.host;
+    const start = commands.find(({ host }) => host !== former)?.time ?? Infinity;
+    const end = commands.findLast(({ host }) => host === former)?.time ?? 0;
+    return Math.max(0, end - start);
+}
+
+describe('Redundant pair in containers', function () {
+    this.timeout(300_000);
+
+    const pair = new Pair();
+    let master: HostName;
+    let slave: HostName;
+    /**
+     * Test a failure and check the rules afterwards
+     *
+     * @param title what happens
+     * @param test causes the failure and repairs it
+     * @param expected the master afterwards
+     * @param maxConflict how long the device may get commands of both hosts, in ms
+     */
+    function check(title: string, test: () => Promise<void>, expected?: 'same' | 'other', maxConflict = 0): void {
+        for (let i = 1; i <= REPEAT; i++) {
+            it(REPEAT > 1 ? `${title} (${i})` : title, async function () {
+                master = await pair.waitUntilHealthy();
+                slave = Pair.partnerOf(master);
+                const start = Date.now();
+
+                await test();
+                await pair.plugAll();
+                const next = await pair.waitUntilHealthy();
+                const seen = await pair.getReport(start);
+
+                assert.deepEqual(await pair.getAddressOwners(), [next], 'one host has the shared address');
+                const conflict = getConflict(seen.commands);
+                assert.ok(conflict <= maxConflict, `the device got commands of both hosts for ${conflict} ms`);
+                if (expected) {
+                    assert.equal(next, expected === 'same' ? master : slave);
+                }
+
+                const { objects } = await pair.getDump(next);
+                const lost = seen.objects.filter(id => !objects[`cfg.o.${id}`]);
+                assert.deepEqual(lost, [], 'no confirmed object is lost');
+
+                const gap = getLongestGap([{ time: start }, ...seen.commands]);
+                this.test!.title += `, ${next === master ? 'same' : 'other'} master, ${gap} ms without a command`;
+            });
+        }
+    }
+
+    /**
+     * Wait until the other host controls the device
+     */
+    async function waitForSlave(): Promise<void> {
+        await pair.waitUntil(
+            'the slave controls the device',
+            async () => (await pair.getReport(Date.now() - 1_000)).commands.at(-1)?.host === slave,
+            30_000,
+        );
+    }
+
+    before(async () => {
+        await pair.start();
+    });
+
+    after(async () => {
+        if (!KEEP_PAIR) {
+            await pair.stop();
+        }
+    });
+
+    afterEach(async function () {
+        if (this.currentTest?.state === 'failed') {
+            console.log(await pair.getLogs());
+        }
+    });
+
+    check(
+        'master is switched off',
+        async () => {
+            await pair.powerOff(master);
+            await waitForSlave();
+            await pair.powerOn(master);
+        },
+        'other',
+    );
+
+    check(
+        'slave is switched off',
+        async () => {
+            await pair.powerOff(slave);
+            await wait(5_000);
+            await pair.powerOn(slave);
+        },
+        'same',
+    );
+
+    check(
+        'network cable of the master is pulled',
+        async () => {
+            await pair.pull(master, 'main');
+            await waitForSlave();
+        },
+        'other',
+    );
+
+    check(
+        'network cable of the slave is pulled',
+        async () => {
+            await pair.pull(slave, 'main');
+            await wait(8_000);
+        },
+        'same',
+    );
+
+    check(
+        'direct line is pulled',
+        async () => {
+            await pair.pull(master, 'direct');
+            await wait(8_000);
+        },
+        'same',
+    );
+
+    check(
+        'all cables of the master are pulled',
+        async () => {
+            await pair.pull(master, 'direct');
+            await pair.pull(master, 'main');
+            await waitForSlave();
+        },
+        'other',
+    );
+
+    check(
+        'router is off for some time',
+        async () => {
+            await pair.pull('router', 'main');
+            await wait(8_000);
+        },
+        'same',
+    );
+
+    // The instances do not know that they were hanging. They go on for a moment, until the agent has heard the new master
+    check(
+        'master hangs and goes on',
+        async () => {
+            await pair.freeze(master);
+            await waitForSlave();
+            await pair.unfreeze(master);
+        },
+        'other',
+        1_000_000,
+    );
+
+    check(
+        'agent of the master hangs',
+        async () => {
+            await pair.kill(master, 'STOP', 'redundancy-agent');
+            await waitForSlave();
+            await pair.kill(master, 'CONT', 'redundancy-agent');
+        },
+        'other',
+    );
+
+    check('controller of the master is killed', async () => {
+        await pair.kill(master, 'KILL', '^iobroker.js-controller');
+        await wait(5_000);
+    });
+
+    check(
+        'controller of the master is stopped, e.g. for an update',
+        async () => {
+            await pair.kill(master, 'TERM', '^iobroker.js-controller');
+            await waitForSlave();
+        },
+        'other',
+    );
+});
