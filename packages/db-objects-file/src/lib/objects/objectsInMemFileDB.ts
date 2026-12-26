@@ -60,6 +60,17 @@ export interface FileOptions {
 }
 
 /**
+ * Whether a file is the given one or belongs to the given directory, not to a sibling with the same prefix
+ * (e.g. "demo-next" to "demo")
+ *
+ * @param name name of the file
+ * @param parent name of the file or directory, empty for the root directory
+ */
+function isSameOrBelow(name: string, parent: string): boolean {
+    return !parent || name === parent || name.startsWith(`${parent}/`);
+}
+
+/**
  * This class inherits InMemoryFileDB class and adds all relevant logic for objects
  * including the available methods for use by js-controller directly
  */
@@ -627,12 +638,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                     throw e;
                 }
 
-                if (this.fileOptions[id]) {
-                    delete this.fileOptions[id];
-                }
-                if (this.files[id]) {
-                    delete this.files[id];
-                }
+                this._forgetFiles(id, name);
             } else {
                 this.log.debug(`Delete file ${path.join(id, name)}`);
                 try {
@@ -642,16 +648,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                     throw e;
                 }
 
-                if (this.fileOptions[id]?.[name]) {
-                    delete this.fileOptions[id][name];
-                }
-                if (this.files[id]?.[name]) {
-                    delete this.files[id][name];
-                }
-
-                // Store dir description
-                this._saveFileSettings(id, true);
+                this._forgetFiles(id, name);
             }
+            // Store dir description
+            this._saveFileSettings(id, true);
 
             setImmediate(
                 (id, name) => {
@@ -664,6 +664,23 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 id,
                 name,
             );
+        }
+    }
+
+    /**
+     * Remove the options and the cached content of a file, or of all files in a directory
+     *
+     * @param id The object ID owning the file
+     * @param name The file or directory name
+     */
+    private _forgetFiles(id: string, name: string): void {
+        const parent = name.replace(/\/+$/, '');
+        for (const entries of [this.fileOptions[id], this.files[id]]) {
+            for (const file of Object.keys(entries ?? {})) {
+                if (isSameOrBelow(file, parent)) {
+                    delete entries[file];
+                }
+            }
         }
     }
 
@@ -885,19 +902,17 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             throw new Error(utils.ERRORS.ERROR_NOT_FOUND);
         }
 
-        // only the entry itself and its descendants, not siblings with the same prefix (e.g. "demo-next")
-        const isAffected = (name: string): boolean => name === oldName || name.startsWith(`${oldName}/`);
-
         Object.keys(this.fileOptions[id]).forEach(name => {
             const type = this.fileOptions[id][name];
-            if (isAffected(name)) {
+            if (isSameOrBelow(name, oldName)) {
                 delete this.fileOptions[id][name];
                 this.fileOptions[id][newName + name.substring(oldName.length)] = type;
             }
         });
-        Object.keys(this.files[id]).forEach(name => {
+        // no file of this ID was read or written since the start, if there is no cache
+        Object.keys(this.files[id] ?? {}).forEach(name => {
             const data = this.files[id][name];
-            if (isAffected(name)) {
+            if (isSameOrBelow(name, oldName)) {
                 delete this.files[id][name];
                 this.files[id][newName + name.substring(oldName.length)] = data;
             }
