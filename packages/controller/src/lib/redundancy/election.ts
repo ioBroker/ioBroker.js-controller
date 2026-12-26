@@ -1,0 +1,615 @@
+import type { ChangePosition } from '@iobroker/db-base';
+
+/**
+ * Role of a host of a redundant pair
+ *
+ * - `starting`: looks for the partner, nobody knows yet who becomes the master. A former master is in this state too,
+ *   until it hears that the partner took over
+ * - `master`: runs the instances and has the shared address
+ * - `slave`: follows the master
+ */
+export type RedundancyRole = 'starting' | 'master' | 'slave';
+
+/** Message both hosts send each other all the time, on every path between them */
+export interface Heartbeat {
+    /** Unique ID of the host, its MAC address */
+    hostId: string;
+    /** Changes with every start of the host, as its clock starts again too */
+    session: string;
+    /** When it was sent, by the clock of the sender */
+    sentAt: number;
+    /** The last heartbeat the sender got from the receiver. It proves that the connection works in both directions */
+    echo: Pick<Heartbeat, 'session' | 'sentAt'> | null;
+    /** Role of the sender */
+    role: RedundancyRole;
+    /** Priority of the sender */
+    priority: number;
+    /** Position of the databases of the sender */
+    position: ChangePosition;
+    /** Whether the sender has everything the master has, so it can take over */
+    synchronized: boolean;
+    /** Whether the sender sees the router */
+    router: boolean;
+    /** The sender was the master and gives the role to the receiver, as soon as that has all changes */
+    yields: boolean;
+}
+
+/** Options of the {@link Election} */
+export interface ElectionOptions {
+    /** Unique ID of the host, its MAC address. The higher one becomes the master if nothing else decides */
+    hostId: string;
+    /** Changes with every start of the host */
+    session: string;
+    /** The host with the higher priority becomes the master if both have the same data */
+    priority?: number;
+    /** Milliseconds between two calls of `tick` */
+    heartbeatInterval?: number;
+    /** Milliseconds without a sign of the partner and the router, after which the master stops */
+    leaseTime?: number;
+    /** Milliseconds without a sign of the master, after which the slave takes over */
+    takeoverTime?: number;
+    /** Milliseconds a host that starts alone waits for its partner */
+    startWaitTime?: number;
+    /** Milliseconds the partner has to get the last changes if the master gives its role away */
+    handoverTime?: number;
+    /**
+     * Milliseconds between two checks of the shared address if the master does not hear its partner. It varies by the
+     * half, so two masters that do not hear each other do not find out and stop at the same time
+     */
+    addressCheckInterval?: number;
+    /** Get a random number between 0 and 1 */
+    random?: () => number;
+    /** Get the current position of the databases */
+    getPosition: () => ChangePosition;
+    /**
+     * Called when the role changes, or if the master needs a newer epoch. The master has to start the given epoch
+     * before it returns
+     *
+     * @param role the new role
+     * @param reason why it has changed, for the log
+     * @param epoch the epoch to start, if the host is the master
+     */
+    onRole: (role: RedundancyRole, reason: string, epoch: number) => void;
+}
+
+/** What the host has to do after a tick */
+export interface ElectionStep {
+    /** To send to the partner on every path */
+    heartbeat: Heartbeat;
+    /** Ask in the network whether another host has the shared address, and call `addressChecked` with the answer */
+    checkAddress: boolean;
+}
+
+/**
+ * Decides which host of a redundant pair is the master.
+ *
+ * It uses neither the network nor the clock: it is told what was received and how late it is. So every failure can be
+ * simulated, thousands of times and always with the same result. All times are from a clock that never jumps
+ * (`performance.now()`), the clocks of the two hosts do not have to agree.
+ *
+ * What keeps two hosts from being the master at the same time:
+ * - the master only counts on a partner that answers its heartbeats. Without an answer and without the router it stops
+ *   after `leaseTime`, the slave takes over after the longer `takeoverTime`
+ * - the slave only takes over if it sees the router and nobody has the shared address
+ * - without a master the hosts compare their data. The better one becomes the master as soon as the partner has
+ *   confirmed that it knows this data, so both come to the same result
+ * - if there are two masters anyway, the one with the older epoch stops. If they do not hear each other, one of them
+ *   finds the shared address in use and stops
+ */
+export class Election {
+    readonly #hostId: string;
+    readonly #session: string;
+    readonly #priority: number;
+    readonly #leaseTime: number;
+    readonly #takeoverTime: number;
+    readonly #startWaitTime: number;
+    readonly #handoverTime: number;
+    readonly #addressCheckInterval: number;
+    readonly #random: () => number;
+    readonly #getPosition: ElectionOptions['getPosition'];
+    readonly #onRole: ElectionOptions['onRole'];
+
+    #role: RedundancyRole = 'starting';
+    /** How long to wait for the partner before starting alone */
+    #waitTime: number;
+    #waitSince: number;
+    #lastTick: number;
+
+    /** Last heartbeat of the partner */
+    #partner: Heartbeat | null = null;
+    /** Session of the partner before its last start, late messages of it are ignored */
+    #formerSession: string | null = null;
+    /** When the last heartbeat arrived */
+    #receivedAt = -Infinity;
+    /** Since when heartbeats arrive without a gap */
+    #receivedSince = -Infinity;
+    /** Last sign of life of the partner. Later than the last heartbeat if this host could not hear it */
+    #aliveAt: number;
+    /** When the last heartbeat was sent that the partner has answered */
+    #echoedAt = -Infinity;
+    #routerAt = -Infinity;
+    /** Since when the router answers without a gap */
+    #routerSince = -Infinity;
+    /** Highest epoch of both hosts */
+    #highestEpoch = 0;
+
+    /** Slave: whether it has everything the master has */
+    #synchronized = false;
+    /** Slave: since when it is synchronized. The master has to know it, else it does not stop for this slave */
+    #synchronizedSince = -Infinity;
+    /** Slave: what it has to reach to be synchronized */
+    #target: { position: ChangePosition; since: number } | null = null;
+    /** When the network was asked for the shared address, null if there is no question open */
+    #checkingSince: number | null = null;
+    /** Slave: how often the master was not heard, but had the shared address */
+    #addressInUse = 0;
+
+    /** Master: whether the partner could become the master if it does not hear this host anymore */
+    #partnerCanTakeOver = false;
+    /** Master: since when it does not hear the partner, but sees the router */
+    #aloneSince: number | null = null;
+    /** Master: since when only the partner sees the router */
+    #cutOffSince: number | null = null;
+    #moveRequested = false;
+    /** Master: when to check whether another host has the shared address too, null while the partner is heard */
+    #nextAddressCheck: number | null = null;
+
+    /** Until when the partner can get the role this host gives away */
+    #yieldsUntil: number | null = null;
+    /** What the partner has to know before this host becomes the master, and since when it is sent */
+    #claim = '';
+    #claimSince: number;
+
+    /**
+     * @param now the current time
+     * @param options the options
+     */
+    constructor(now: number, options: ElectionOptions) {
+        this.#hostId = options.hostId;
+        this.#session = options.session;
+        this.#priority = options.priority ?? 0;
+        this.#leaseTime = options.leaseTime ?? 1_000;
+        this.#takeoverTime = options.takeoverTime ?? 2_000;
+        this.#startWaitTime = options.startWaitTime ?? 30_000;
+        this.#handoverTime = options.handoverTime ?? 10_000;
+        this.#addressCheckInterval = options.addressCheckInterval ?? 5_000;
+        this.#random = options.random ?? Math.random;
+        this.#getPosition = options.getPosition;
+        this.#onRole = options.onRole;
+
+        // the master notices with the next tick that its time is over, the last heartbeat can be one interval old
+        const interval = options.heartbeatInterval ?? 200;
+        if (this.#takeoverTime < this.#leaseTime + 3 * interval) {
+            throw new Error(
+                `The slave must take over later than the master stops: takeoverTime ${this.#takeoverTime} ms, leaseTime ${this.#leaseTime} ms, heartbeatInterval ${interval} ms`,
+            );
+        }
+
+        this.#waitTime = this.#startWaitTime;
+        this.#waitSince = now;
+        this.#lastTick = now;
+        this.#aliveAt = now;
+        this.#claimSince = now;
+    }
+
+    /** Current role */
+    get role(): RedundancyRole {
+        return this.#role;
+    }
+
+    /** Whether this host has everything the master has */
+    get synchronized(): boolean {
+        return this.#role === 'master' || this.#synchronized;
+    }
+
+    /** Whether this host was the master and waits for the partner to take over with all changes */
+    get yields(): boolean {
+        return this.#yieldsUntil !== null;
+    }
+
+    /**
+     * Whether this host may act as the master right now. The right ends by itself if `tick` is not called: a host that
+     * hangs does not know that its partner took over in the meantime
+     *
+     * @param now the current time
+     */
+    isActive(now: number): boolean {
+        return this.#role === 'master' && now - this.#lastTick < this.#leaseTime;
+    }
+
+    /**
+     * Give the role to the partner, because the user wants it
+     *
+     * @throws {Error} if this host is not the master or the partner cannot take over
+     */
+    move(): void {
+        if (this.#role !== 'master') {
+            throw new Error('Only the master can give its role away');
+        }
+        if (!this.#partnerCanTakeOver || !this.#partner?.synchronized) {
+            throw new Error('The other host is not synchronized');
+        }
+        this.#moveRequested = true;
+    }
+
+    /**
+     * The router has answered
+     *
+     * @param now the current time
+     */
+    routerSeen(now: number): void {
+        if (!this.#seesRouter(now)) {
+            this.#routerSince = now;
+            // this host may have been cut off from the network, and another one could take the address
+            this.#nextAddressCheck &&= now;
+        }
+        this.#routerAt = now;
+    }
+
+    /**
+     * A heartbeat was received
+     *
+     * @param now the current time
+     * @param heartbeat the heartbeat
+     */
+    receive(now: number, heartbeat: Heartbeat): void {
+        if (heartbeat.hostId === this.#hostId || heartbeat.session === this.#formerSession) {
+            return;
+        }
+        const isNewSession = !!this.#partner && this.#partner.session !== heartbeat.session;
+        if (isNewSession) {
+            this.#formerSession = this.#partner!.session;
+        } else if (this.#partner && this.#partner.sentAt >= heartbeat.sentAt) {
+            // got it already on the other path
+            return;
+        }
+
+        if (isNewSession || now - this.#receivedAt >= this.#leaseTime) {
+            this.#receivedSince = now;
+        }
+        this.#partner = heartbeat;
+        this.#receivedAt = now;
+        this.#aliveAt = now;
+        this.#addressInUse = 0;
+        this.#highestEpoch = Math.max(this.#highestEpoch, heartbeat.position.epoch);
+        if (heartbeat.echo?.session === this.#session) {
+            this.#echoedAt = Math.max(this.#echoedAt, heartbeat.echo.sentAt);
+        }
+    }
+
+    /**
+     * The network was asked for the shared address
+     *
+     * @param now the current time
+     * @param inUse whether another host has it
+     */
+    addressChecked(now: number, inUse: boolean): void {
+        const isOutdated = this.#checkingSince === null || now - this.#checkingSince >= this.#leaseTime;
+        this.#checkingSince = null;
+        if (this.#role === 'master') {
+            if (inUse && !isOutdated && this.#nextAddressCheck !== null) {
+                this.#lookForPartner(now, 'Another host has the shared address', this.#startWaitTime);
+            }
+            return;
+        }
+        if (isOutdated || !this.#mayStartAlone(now)) {
+            // this host was hanging, the partner is back or the router is gone
+            return;
+        }
+        if (!inUse) {
+            const reason = this.#role === 'slave' ? 'The master does not answer' : 'No other host found';
+            this.#becomeMaster(now, reason);
+            return;
+        }
+
+        // a sign of life: the master works, only its heartbeats do not arrive
+        this.#aliveAt = now;
+        this.#waitSince = now;
+        this.#addressInUse++;
+        if (this.#addressInUse > 1) {
+            // so its changes do not arrive either
+            this.#synchronized = false;
+        }
+    }
+
+    /**
+     * Has to be called every `heartbeatInterval`
+     *
+     * @param now the current time
+     */
+    tick(now: number): ElectionStep {
+        const position = this.#getPosition();
+        this.#highestEpoch = Math.max(this.#highestEpoch, position.epoch);
+
+        if (now - this.#lastTick >= this.#leaseTime) {
+            // this host was hanging: what it knows about the others is old, they had no chance to be heard
+            this.#aliveAt = now;
+            this.#aloneSince = null;
+            this.#cutOffSince = null;
+            if (this.#role === 'master') {
+                this.#lookForPartner(now, 'This host was hanging', this.#takeoverTime);
+            }
+        }
+        this.#lastTick = now;
+
+        if (this.#yieldsUntil !== null && now >= this.#yieldsUntil) {
+            this.#yieldsUntil = null;
+        }
+        const claim = `${position.epochId}/${position.seq}/${this.#yieldsUntil !== null}`;
+        if (claim !== this.#claim) {
+            this.#claim = claim;
+            this.#claimSince = now;
+        }
+
+        if (this.#role === 'master') {
+            this.#checkMaster(now, position);
+        } else {
+            this.#checkFollower(now, position);
+        }
+
+        const hasToCheckAddress =
+            this.#role === 'master'
+                ? this.#nextAddressCheck !== null && now >= this.#nextAddressCheck
+                : this.#mayStartAlone(now);
+        const checkAddress = hasToCheckAddress && this.#checkingSince === null;
+        if (checkAddress) {
+            this.#checkingSince = now;
+            this.#nextAddressCheck &&= now + this.#addressCheckInterval * (0.5 + this.#random());
+        }
+        return {
+            checkAddress,
+            heartbeat: {
+                hostId: this.#hostId,
+                session: this.#session,
+                sentAt: now,
+                echo: this.#partner && { session: this.#partner.session, sentAt: this.#partner.sentAt },
+                role: this.#role,
+                priority: this.#priority,
+                // a new master has a new epoch now
+                position: this.#getPosition(),
+                synchronized: this.synchronized,
+                router: this.#seesRouter(now),
+                yields: this.#yieldsUntil !== null,
+            },
+        };
+    }
+
+    /**
+     * Whether the router has answered lately
+     *
+     * @param now the current time
+     */
+    #seesRouter(now: number): boolean {
+        return now - this.#routerAt < this.#leaseTime;
+    }
+
+    /**
+     * Check whether this host can stay the master
+     *
+     * @param now the current time
+     * @param position current position of the databases
+     */
+    #checkMaster(now: number, position: ChangePosition): void {
+        const partner = this.#partner;
+        const heard = !!partner && now - this.#receivedAt < this.#leaseTime;
+        const echoed = now - this.#echoedAt < this.#leaseTime;
+        const router = this.#seesRouter(now);
+
+        if (heard && partner.role === 'master' && this.#isNewerMaster(partner, position)) {
+            this.#setRole(now, 'slave', 'The other host is the newer master');
+            return;
+        }
+
+        if (heard && echoed) {
+            this.#aloneSince = null;
+            this.#nextAddressCheck = null;
+            // it starts alone if it is still looking for a master
+            this.#partnerCanTakeOver = partner.synchronized || partner.role === 'starting';
+            if (partner.position.epoch >= position.epoch && partner.position.epochId !== position.epochId) {
+                // It was the master while this host was off. Without a newer epoch its data would look like the better one
+                this.#highestEpoch++;
+                this.#onRole('master', 'The other host has different data of the same epoch', this.#highestEpoch);
+            }
+        } else if (router && !heard) {
+            // The partner is off, or it finds the shared address in use and knows that it is not synchronized anymore
+            this.#aloneSince ??= now;
+            if (now - this.#aloneSince >= 3 * this.#takeoverTime) {
+                this.#partnerCanTakeOver = false;
+            }
+        }
+
+        if (!heard) {
+            this.#nextAddressCheck ??= now + this.#addressCheckInterval * (0.5 + this.#random());
+        }
+
+        if (!echoed) {
+            if (!this.#partnerCanTakeOver) {
+                return;
+            }
+            if (!router) {
+                this.#lookForPartner(now, 'Neither the other host nor the router answers', this.#startWaitTime);
+            } else if (
+                partner?.router &&
+                heard &&
+                // it still sends, but has not heard this host for so long. If it is just off, both end together
+                this.#receivedAt - this.#echoedAt >= this.#leaseTime &&
+                // not right after the connection is back, the partner needs a moment to answer
+                now - this.#receivedSince >= this.#leaseTime
+            ) {
+                this.#lookForPartner(now, 'The other host does not hear this one', this.#startWaitTime);
+            }
+            return;
+        }
+
+        if (!partner?.synchronized) {
+            this.#moveRequested = false;
+            this.#cutOffSince = null;
+            return;
+        }
+        this.#cutOffSince = !router && partner.router ? (this.#cutOffSince ?? now) : null;
+        const isCutOff = this.#cutOffSince !== null && now - this.#cutOffSince >= this.#leaseTime;
+        if (this.#moveRequested || isCutOff) {
+            const reason = isCutOff ? 'Only the other host sees the router' : 'The user moves the role';
+            this.#lookForPartner(now, reason, this.#startWaitTime);
+            this.#yieldsUntil = now + this.#handoverTime;
+        }
+    }
+
+    /**
+     * Check whether this host follows a master or has to become it
+     *
+     * @param now the current time
+     * @param position current position of the databases
+     */
+    #checkFollower(now: number, position: ChangePosition): void {
+        const partner = this.#partner;
+        if (!partner || now - this.#receivedAt >= this.#takeoverTime) {
+            return;
+        }
+
+        if (partner.role === 'master') {
+            if (this.#role !== 'slave') {
+                const hasYielded = this.yields;
+                this.#setRole(now, 'slave', 'The other host is the master');
+                // it had everything until a moment ago, so it can take the role back if the new master fails at once
+                this.#synchronized = hasYielded;
+                this.#synchronizedSince = -Infinity;
+            }
+            this.#checkSynchronized(now, position, partner.position);
+            return;
+        }
+
+        // Nobody is the master. The partner decides the same way, so it has to know the data of this host first
+        const echoed = now - this.#echoedAt < this.#leaseTime && this.#echoedAt >= this.#claimSince;
+        if (echoed && this.#isBetterThan(partner, position)) {
+            this.#becomeMaster(
+                now,
+                partner.yields ? 'The other host gives its role away' : 'This host has the best data',
+            );
+        }
+    }
+
+    /**
+     * Check whether this slave has everything the master has
+     *
+     * @param now the current time
+     * @param position position of this host
+     * @param master position of the master
+     */
+    #checkSynchronized(now: number, position: ChangePosition, master: ChangePosition): void {
+        this.#target ??= { position: master, since: now };
+        const isReached = (target: ChangePosition): boolean =>
+            position.epochId === target.epochId && position.seq >= target.seq;
+
+        if (isReached(this.#target.position)) {
+            if (!this.#synchronized) {
+                this.#synchronized = true;
+                this.#synchronizedSince = now;
+            }
+            this.#target = isReached(master) ? null : { position: master, since: now };
+        } else if (this.#receivedAt - this.#target.since >= this.#leaseTime) {
+            // By the time of the last heartbeat: what the master could not send before it died does not count
+            this.#synchronized = false;
+            // the epoch can have changed
+            this.#target = { position: master, since: now };
+        }
+    }
+
+    /**
+     * Whether this host can become the master without its partner. The shared address has to be checked too
+     *
+     * @param now the current time
+     */
+    #mayStartAlone(now: number): boolean {
+        if (now - this.#aliveAt < this.#takeoverTime) {
+            return false;
+        }
+        // The partner may come back together with the router, so there has to be time to hear it
+        if (!this.#seesRouter(now) || now - this.#routerSince < this.#leaseTime) {
+            return false;
+        }
+        return (
+            (this.#role === 'slave' && this.#synchronized && this.#echoedAt >= this.#synchronizedSince) ||
+            (this.#role === 'starting' && now - Math.max(this.#waitSince, this.#aliveAt) >= this.#waitTime)
+        );
+    }
+
+    /**
+     * Whether the partner is the one to keep of two masters. Not by the number of changes, both still make some
+     *
+     * @param partner heartbeat of the partner
+     * @param position position of this host
+     */
+    #isNewerMaster(partner: Heartbeat, position: ChangePosition): boolean {
+        const difference =
+            partner.position.epoch - position.epoch ||
+            partner.priority - this.#priority ||
+            (partner.hostId > this.#hostId ? 1 : -1);
+        return difference > 0;
+    }
+
+    /**
+     * Whether this host becomes the master if there is none
+     *
+     * @param partner heartbeat of the partner
+     * @param position position of this host
+     */
+    #isBetterThan(partner: Heartbeat, position: ChangePosition): boolean {
+        if (this.#yieldsUntil !== null) {
+            return false;
+        }
+        const difference =
+            position.epoch - partner.position.epoch ||
+            position.seq - partner.position.seq ||
+            (partner.yields && position.epochId === partner.position.epochId ? 1 : 0) ||
+            this.#priority - partner.priority ||
+            (this.#hostId > partner.hostId ? 1 : -1);
+        return difference > 0;
+    }
+
+    /**
+     * Become the master with a new epoch
+     *
+     * @param now the current time
+     * @param reason why this host becomes the master
+     */
+    #becomeMaster(now: number, reason: string): void {
+        this.#highestEpoch++;
+        this.#aloneSince = null;
+        this.#cutOffSince = null;
+        this.#moveRequested = false;
+        this.#nextAddressCheck = null;
+        this.#partnerCanTakeOver = !!this.#partner && (this.#partner.synchronized || this.#partner.role === 'starting');
+        this.#setRole(now, 'master', reason);
+    }
+
+    /**
+     * Stop being the master without knowing who will be it
+     *
+     * @param now the current time
+     * @param reason why this host stops
+     * @param waitTime how long to wait for the partner before starting alone
+     */
+    #lookForPartner(now: number, reason: string, waitTime: number): void {
+        this.#waitTime = waitTime;
+        this.#waitSince = now;
+        this.#setRole(now, 'starting', reason);
+    }
+
+    /**
+     * Change the role
+     *
+     * @param now the current time
+     * @param role the new role
+     * @param reason why it changes
+     */
+    #setRole(now: number, role: RedundancyRole, reason: string): void {
+        this.#role = role;
+        this.#synchronized = false;
+        this.#target = null;
+        this.#yieldsUntil = null;
+        this.#addressInUse = 0;
+        this.#claimSince = now;
+        this.#onRole(role, reason, this.#highestEpoch);
+    }
+}
