@@ -10,7 +10,15 @@
 
 import fs from 'fs-extra';
 import path from 'node:path';
-import { InMemoryFileDB, type FileDbSettings, type MetaObject, type SubscriptionClient } from '@iobroker/db-base';
+import {
+    ChangeLog,
+    InMemoryFileDB,
+    type ChangeLogOptions,
+    type ChangeRecord,
+    type FileDbSettings,
+    type MetaObject,
+    type SubscriptionClient,
+} from '@iobroker/db-base';
 import { tools } from '@iobroker/db-base';
 import { objectsUtils as utils } from '@iobroker/db-objects-redis';
 import deepClone from 'deep-clone';
@@ -59,6 +67,101 @@ export interface FileOptions {
     stats?: fs.Stats;
 }
 
+/** A change of the objects database, as it is sent to a copy on another host */
+export type ObjectChange =
+    | {
+          /** An object was written */
+          op: 'set';
+          /** ID of the object */
+          id: string;
+          /** The object as it is stored */
+          object: ioBroker.AnyObject | ioBroker.DesignObject | MetaObject;
+      }
+    | {
+          /** An object was deleted */
+          op: 'del';
+          /** ID of the object */
+          id: string;
+      }
+    | {
+          /** A meta value was written */
+          op: 'meta';
+          /** ID of the meta value */
+          id: string;
+          /** The value */
+          value: string;
+      };
+
+/**
+ * A change of the files, as it is sent to a copy on another host.
+ *
+ * It does not hold the content of a file: a few large files would push everything else out of the log. The content is
+ * read when the change is sent (`_getFileContent`) and can be newer than the change by then. That is fine, as the
+ * change that made it newer follows. For the same reason renaming is a deletion and new files, the old name is gone
+ */
+export type FileChange =
+    | {
+          /** A file was written */
+          op: 'write';
+          /** ID of the object owning the file */
+          id: string;
+          /** Name of the file */
+          name: string;
+          /** Owner, permissions, mime type, ... of the file, missing if the file is only known on the disk */
+          options?: FileOptions;
+      }
+    | {
+          /** Only owner, permissions, ... of a file were changed */
+          op: 'options';
+          /** ID of the object owning the file */
+          id: string;
+          /** Name of the file */
+          name: string;
+          /** Owner, permissions, mime type, ... of the file */
+          options: FileOptions;
+      }
+    | {
+          /** A file or directory was deleted */
+          op: 'unlink';
+          /** ID of the object owning the file */
+          id: string;
+          /** Name of the file or directory */
+          name: string;
+      };
+
+/**
+ * Get the paths of all files in a directory and its subdirectories
+ *
+ * @param dir the directory
+ */
+function getAllFiles(dir: string): string[] {
+    let results: string[] = [];
+    const list = fs.readdirSync(dir);
+    list.forEach(file => {
+        file = `${dir}/${file}`;
+        const stat = fs.statSync(file);
+        if (stat?.isDirectory()) {
+            /* Recurse into a subdirectory */
+            results = results.concat(getAllFiles(file));
+        } else {
+            /* Is a file */
+            results.push(file);
+        }
+    });
+    return results;
+}
+
+/**
+ * Whether a file is the given one or belongs to the given directory, not to a sibling with the same prefix
+ * (e.g. "demo-next" to "demo")
+ *
+ * @param name name of the file
+ * @param parent name of the file or directory, empty for the root directory
+ */
+function isSameOrBelow(name: string, parent: string): boolean {
+    return !parent || name === parent || name.startsWith(`${parent}/`);
+}
+
 /**
  * This class inherits InMemoryFileDB class and adds all relevant logic for objects
  * including the available methods for use by js-controller directly
@@ -83,6 +186,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
     protected readonly objectsDir: string;
     // cached meta information for file operations
     private existingMetaObjects: Record<string, boolean> = {};
+    /** Changes of the objects for the copy of this database on another host, only with redundancy */
+    protected objectLog: ChangeLog<ObjectChange> | null = null;
+    /** Changes of the files, separate from the objects so that large files do not delay them */
+    protected fileLog: ChangeLog<FileChange> | null = null;
 
     /**
      * @param settings Settings for the objects database
@@ -225,23 +332,6 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         const resNotifies: string[] = [];
         let resSynced = 0;
 
-        function getAllFiles(dir: string): string[] {
-            let results: string[] = [];
-            const list = fs.readdirSync(dir);
-            list.forEach(file => {
-                file = `${dir}/${file}`;
-                const stat = fs.statSync(file);
-                if (stat?.isDirectory()) {
-                    /* Recurse into a subdirectory */
-                    results = results.concat(getAllFiles(file));
-                } else {
-                    /* Is a file */
-                    results.push(file);
-                }
-            });
-            return results;
-        }
-
         const res = this._getObjectView('system', 'meta', null);
 
         // collect meta ids to generate warning if non-existing
@@ -302,6 +392,12 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                         binary: isBinary,
                         modifiedAt: fileStat.mtimeMs,
                     };
+                    this.fileLog?.append({
+                        op: 'write',
+                        id: dir,
+                        name: localFile,
+                        options: this.fileOptions[dir][localFile],
+                    });
                     dirSynced++;
                 }
             });
@@ -365,8 +461,9 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         const _mimeType = mime.mimeType;
         const isBinary = mime.isBinary;
 
-        this.fileOptions[id][name] ||= { createdAt: Date.now() } as FileOptions;
-        this.fileOptions[id][name].acl ||= {
+        // stored after the file was written, so a file that cannot be written does not leave its options behind
+        const fileOptions = deepClone(this.fileOptions[id][name]) || ({ createdAt: Date.now() } as FileOptions);
+        fileOptions.acl ||= {
             owner: options.user || this.defaultNewAcl?.owner || utils.CONSTS.SYSTEM_ADMIN_USER,
             ownerGroup: options.group || this.defaultNewAcl?.ownerGroup || utils.CONSTS.SYSTEM_ADMIN_GROUP,
             permissions:
@@ -375,10 +472,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 utils.CONSTS.ACCESS_USER_RW | utils.CONSTS.ACCESS_GROUP_READ | utils.CONSTS.ACCESS_EVERY_READ, // 0x644
         };
 
-        this.fileOptions[id][name].mimeType = options.mimeType || _mimeType;
-        this.fileOptions[id][name].binary = isBinary;
-        this.fileOptions[id][name].acl.ownerGroup ||= this.defaultNewAcl?.ownerGroup || utils.CONSTS.SYSTEM_ADMIN_GROUP;
-        this.fileOptions[id][name].modifiedAt = Date.now();
+        fileOptions.mimeType = options.mimeType || _mimeType;
+        fileOptions.binary = isBinary;
+        fileOptions.acl.ownerGroup ||= this.defaultNewAcl?.ownerGroup || utils.CONSTS.SYSTEM_ADMIN_GROUP;
+        fileOptions.modifiedAt = Date.now();
 
         try {
             // Create directories if complex structure
@@ -388,6 +485,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 flag: 'w',
                 encoding: isBinary ? 'binary' : 'utf8',
             });
+            this.fileOptions[id][name] = fileOptions;
 
             if (isBinary) {
                 // Reload by read
@@ -404,16 +502,39 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             );
             throw e;
         }
+        this.fileLog?.append({ op: 'write', id, name, options: fileOptions });
+        this._publishFile(id, name, Buffer.byteLength(data));
+    }
 
-        setImmediate(
-            (name, size) => {
-                // publish event in states
-                this.log.silly(`${this.namespace} memory publish ${id} ${JSON.stringify({ name, file: true, size })}`);
-                this.publishAll('files', `${id}$%$${name}`, size);
-            },
-            name,
-            Buffer.byteLength(data),
-        );
+    /**
+     * Publish the change of a file
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @param size The new size of the file
+     */
+    private _publishFile(id: string, name: string, size: number): void {
+        setImmediate(() => {
+            // publish event in states
+            this.log.silly(`${this.namespace} memory publish ${id} ${JSON.stringify({ name, file: true, size })}`);
+            this.publishAll('files', `${id}$%$${name}`, size);
+        });
+    }
+
+    /**
+     * Set owner, permissions, mime type, ... of a file (used by the server)
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @param options The options to store
+     */
+    _setFileOptions(id: string, name: string, options: FileOptions): void {
+        this._loadFileSettings(id);
+        fs.ensureDirSync(path.join(this.objectsDir, id, path.dirname(name)));
+
+        this.fileOptions[id][name] = options;
+        fs.writeFileSync(path.join(this.objectsDir, id, '_data.json'), JSON.stringify(this.fileOptions[id]));
+        this.fileLog?.append({ op: 'options', id, name, options });
     }
 
     /**
@@ -627,12 +748,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                     throw e;
                 }
 
-                if (this.fileOptions[id]) {
-                    delete this.fileOptions[id];
-                }
-                if (this.files[id]) {
-                    delete this.files[id];
-                }
+                this._forgetFiles(id, name);
             } else {
                 this.log.debug(`Delete file ${path.join(id, name)}`);
                 try {
@@ -642,16 +758,11 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                     throw e;
                 }
 
-                if (this.fileOptions[id]?.[name]) {
-                    delete this.fileOptions[id][name];
-                }
-                if (this.files[id]?.[name]) {
-                    delete this.files[id][name];
-                }
-
-                // Store dir description
-                this._saveFileSettings(id, true);
+                this._forgetFiles(id, name);
             }
+            // Store dir description
+            this._saveFileSettings(id, true);
+            this.fileLog?.append({ op: 'unlink', id, name });
 
             setImmediate(
                 (id, name) => {
@@ -665,6 +776,26 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 name,
             );
         }
+    }
+
+    /**
+     * Remove the options and the cached content of a file, or of all files in a directory
+     *
+     * @param id The object ID owning the file
+     * @param name The file or directory name
+     * @returns whether there were options to remove
+     */
+    private _forgetFiles(id: string, name: string): boolean {
+        const parent = name.replace(/\/+$/, '');
+        const options = this.fileOptions[id] ?? {};
+        const files = this.files[id] ?? {};
+
+        const known = Object.keys(options).filter(file => isSameOrBelow(file, parent));
+        known.forEach(file => delete options[file]);
+        Object.keys(files)
+            .filter(file => isSameOrBelow(file, parent))
+            .forEach(file => delete files[file]);
+        return !!known.length;
     }
 
     /**
@@ -885,24 +1016,40 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             throw new Error(utils.ERRORS.ERROR_NOT_FOUND);
         }
 
-        // only the entry itself and its descendants, not siblings with the same prefix (e.g. "demo-next")
-        const isAffected = (name: string): boolean => name === oldName || name.startsWith(`${oldName}/`);
-
         Object.keys(this.fileOptions[id]).forEach(name => {
             const type = this.fileOptions[id][name];
-            if (isAffected(name)) {
+            if (isSameOrBelow(name, oldName)) {
                 delete this.fileOptions[id][name];
                 this.fileOptions[id][newName + name.substring(oldName.length)] = type;
             }
         });
-        Object.keys(this.files[id]).forEach(name => {
+        // no file of this ID was read or written since the start, if there is no cache
+        Object.keys(this.files[id] ?? {}).forEach(name => {
             const data = this.files[id][name];
-            if (isAffected(name)) {
+            if (isSameOrBelow(name, oldName)) {
                 delete this.files[id][name];
                 this.files[id][newName + name.substring(oldName.length)] = data;
             }
         });
         this._saveFileSettings(id, true);
+
+        if (this.fileLog) {
+            // deleted first: on a file system that ignores the case, `Demo` and `demo` are the same file
+            this.fileLog.append({ op: 'unlink', id, name: oldName });
+            const location = path.join(this.objectsDir, id, newName);
+            const files = (fs.statSync(location).isDirectory() ? getAllFiles(location) : [location]).map(
+                file => newName + file.substring(location.length),
+            );
+            for (const name of files) {
+                this.fileLog.append({ op: 'write', id, name, options: this.fileOptions[id][name] });
+            }
+            // virtual files have only options
+            for (const [name, options] of Object.entries(this.fileOptions[id])) {
+                if (isSameOrBelow(name, newName) && !files.includes(name)) {
+                    this.fileLog.append({ op: 'options', id, name, options });
+                }
+            }
+        }
     }
 
     /**
@@ -1057,6 +1204,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         meta[id] = value;
         // Make sure the object gets re-written, especially when using an external DB
         this.dataset[this.META_ID] = meta;
+        this.objectLog?.append({ op: 'meta', id, value });
 
         setImmediate(() => {
             // publish event in states
@@ -1080,6 +1228,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         if (obj.type === 'meta' && this.existingMetaObjects[id] === false) {
             this.existingMetaObjects[id] = true;
         }
+        this.objectLog?.append({ op: 'set', id, object: obj });
 
         setImmediate(() => this.publishAll('objects', id, obj));
 
@@ -1108,12 +1257,118 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         if (this.existingMetaObjects[id]) {
             this.existingMetaObjects[id] = false;
         }
+        this.objectLog?.append({ op: 'del', id });
 
         setImmediate(() => this.publishAll('objects', id, null));
 
         if (!this.stateTimer) {
             this.stateTimer = setTimeout(() => this.saveState(), this.writeFileInterval);
         }
+    }
+
+    /**
+     * Start to number all changes from now on and keep them for the copy of this database on another host
+     *
+     * @param options positions to start from and the limits of the logs
+     * @param options.objects options for the log of the objects
+     * @param options.files options for the log of the files
+     */
+    _enableChangeLogs(options: { objects?: ChangeLogOptions; files?: ChangeLogOptions } = {}): {
+        /** Log of the objects */
+        objects: ChangeLog<ObjectChange>;
+        /** Log of the files */
+        files: ChangeLog<FileChange>;
+    } {
+        this.objectLog = new ChangeLog<ObjectChange>(options.objects);
+        this.fileLog = new ChangeLog<FileChange>(options.files);
+        return { objects: this.objectLog, files: this.fileLog };
+    }
+
+    /**
+     * Apply a change of the master to the objects of this copy and publish it to the subscribers of this host
+     *
+     * @param record the received change
+     * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
+     */
+    _applyObjectChange(record: ChangeRecord): void {
+        if (!this.objectLog) {
+            throw new Error(`${this.namespace} The change log of the objects is not enabled`);
+        }
+        this.objectLog.follow(record, change => {
+            if (change.op === 'set') {
+                this._setObjectDirect(change.id, change.object);
+            } else if (change.op === 'del') {
+                this._delObject(change.id);
+            } else {
+                this.setMeta(change.id, change.value);
+            }
+        });
+    }
+
+    /**
+     * Get the content that has to be sent with a change of a file
+     *
+     * @param record the change to send
+     * @returns the current content, or null if the change needs none or the file does not exist anymore
+     */
+    _getFileContent(record: ChangeRecord): Buffer | null {
+        const change: FileChange = JSON.parse(record.change);
+        if (change.op !== 'write') {
+            return null;
+        }
+        try {
+            // synchronous like the writing, so the file cannot change while it is read
+            return fs.readFileSync(path.join(this.objectsDir, change.id, change.name));
+        } catch (e) {
+            if (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'EISDIR') {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Apply a change of the master to the files of this copy and publish it to the subscribers of this host
+     *
+     * @param record the received change
+     * @param content the content sent with the change, see `_getFileContent`
+     * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
+     */
+    _applyFileChange(record: ChangeRecord, content: Buffer | null): void {
+        if (!this.fileLog) {
+            throw new Error(`${this.namespace} The change log of the files is not enabled`);
+        }
+        this.fileLog.follow(record, change => {
+            if (change.op === 'unlink') {
+                this._unlink(change.id, change.name);
+                // a file that was gone on the master when its content was read has only its options here
+                if (this._forgetFiles(change.id, change.name)) {
+                    this._saveFileSettings(change.id, true);
+                }
+                return;
+            }
+            if (change.op === 'options') {
+                this._setFileOptions(change.id, change.name, change.options);
+                return;
+            }
+            if (!content) {
+                // the file was deleted or renamed on the master meanwhile, that change follows
+                return;
+            }
+
+            const { id, name } = utils.sanitizePath(change.id, change.name);
+            this._loadFileSettings(id);
+            fs.outputFileSync(path.join(this.objectsDir, id, name), content);
+            if (change.options) {
+                this.fileOptions[id][name] = change.options;
+            } else {
+                delete this.fileOptions[id][name];
+            }
+            // reload by read
+            delete this.files[id]?.[name];
+            this._saveFileSettings(id);
+            this._publishFile(id, name, content.byteLength);
+        });
     }
 
     /**

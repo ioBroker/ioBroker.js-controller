@@ -629,19 +629,8 @@ export class ObjectsInMemoryServer extends ObjectsInMemoryJsonlDB<RedisHandlerIn
                 // Handle request to set meta-data, we ignore it because
                 // will be set when data are written
                 if (isMeta) {
-                    this._loadFileSettings(id);
-
                     try {
-                        fs.ensureDirSync(path.join(this.objectsDir, id, path.dirname(name)));
-
-                        // only set if the meta-object is already/still existing
-                        if (this.fileOptions[id]) {
-                            this.fileOptions[id][name] = JSON.parse(data[1].toString('utf-8'));
-                            fs.writeFileSync(
-                                path.join(this.objectsDir, id, '_data.json'),
-                                JSON.stringify(this.fileOptions[id]),
-                            );
-                        }
+                        this._setFileOptions(id, name, JSON.parse(data[1].toString('utf-8')));
                     } catch (err) {
                         return void handler.sendError(
                             responseId,

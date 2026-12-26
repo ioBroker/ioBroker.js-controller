@@ -8,7 +8,15 @@
  */
 /// <reference types="@iobroker/types-dev" />
 
-import { InMemoryFileDB, tools, type FileDbSettings, type SubscriptionClient } from '@iobroker/db-base';
+import {
+    ChangeLog,
+    InMemoryFileDB,
+    tools,
+    type ChangeLogOptions,
+    type ChangeRecord,
+    type FileDbSettings,
+    type SubscriptionClient,
+} from '@iobroker/db-base';
 
 // settings = {
 //    change:    function (id, state) {},
@@ -31,6 +39,33 @@ import { InMemoryFileDB, tools, type FileDbSettings, type SubscriptionClient } f
 // };
 //
 
+/** A change of the states database, as it is sent to a copy on another host */
+export type StateChange =
+    | {
+          /** A state was written */
+          op: 'set';
+          /** ID of the state */
+          id: string;
+          /** The state as it is stored */
+          state: ioBroker.State;
+          /** Seconds after which the state expires */
+          expire?: number;
+      }
+    | {
+          /** A state was deleted or has expired */
+          op: 'del';
+          /** ID of the state */
+          id: string;
+      }
+    | {
+          /** A meta value was written */
+          op: 'meta';
+          /** ID of the meta value */
+          id: string;
+          /** The value */
+          value: string;
+      };
+
 /**
  * This class inherits InMemoryFileDB class and adds all relevant logic for states
  * including the available methods for use by js-controller directly
@@ -45,6 +80,10 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
     protected sessionExpires: Record<string, { sessionEnd: number; timeout: NodeJS.Timeout | null }> = {};
     private readonly ONE_DAY_IN_SECS: number = 24 * 60 * 60 * 1_000;
     private readonly writeFileInterval: number;
+    /** Changes for the copy of this database on another host, only with redundancy */
+    protected changeLog: ChangeLog<StateChange> | null = null;
+    /** Seconds until the states of the master expire. Only the master expires them, see `_applyChange` */
+    private readonly followedExpires = new Map<string, number>();
 
     /**
      * @param settings Settings for the states database
@@ -99,6 +138,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
 
         if (this.dataset[id] !== undefined) {
             delete this.dataset[id];
+            this.changeLog?.append({ op: 'del', id });
             !dontPublish && setImmediate(() => this.publishAll('state', id, null));
         }
 
@@ -129,6 +169,8 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
      * Destructor of the class. Called when shutting down to expire states and clear the save timer.
      */
     async destroy(): Promise<void> {
+        // the states expire here because this host stops, on another host they go on
+        this.changeLog = null;
         this._expireAll();
 
         await super.destroy();
@@ -197,6 +239,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
         meta[id] = value;
         // Make sure the object gets re-written, especially when using an external DB
         this.dataset[this.META_ID] = meta;
+        this.changeLog?.append({ op: 'meta', id, value });
 
         setImmediate(() => {
             // publish event in states
@@ -225,6 +268,8 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
             this.stateExpires[id] = setTimeout(() => this._expireState(id), expire * 1000);
             this.dataset[id].expire = 1;
         }
+        this.changeLog?.append({ op: 'set', id, state: obj, expire });
+
         // If val === undefined, the state was just created and not filled with value
         if (obj.val !== undefined) {
             setImmediate(() => {
@@ -253,12 +298,74 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
         const state = this.dataset[id];
         if (state) {
             delete this.dataset[id];
+            this.changeLog?.append({ op: 'del', id });
             setImmediate(() => this.publishAll('state', id, null));
         }
 
         if (!this.stateTimer) {
             this.stateTimer = setTimeout(() => this.saveState(), this.writeFileInterval);
         }
+    }
+
+    /**
+     * Start to number all changes from now on and keep them for the copy of this database on another host
+     *
+     * @param options position to start from and the limits of the log
+     */
+    _enableChangeLog(options?: ChangeLogOptions): ChangeLog<StateChange> {
+        this.changeLog = new ChangeLog<StateChange>(options);
+        return this.changeLog;
+    }
+
+    /**
+     * Apply a change of the master to this copy and publish it to the subscribers of this host
+     *
+     * No timer runs here for a state that expires: the master sends its deletion, so both hosts never disagree
+     *
+     * @param record the received change
+     * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
+     */
+    _applyChange(record: ChangeRecord): void {
+        this._getChangeLog().follow(record, change => {
+            if (change.op === 'meta') {
+                this.setMeta(change.id, change.value);
+                return;
+            }
+
+            this.followedExpires.delete(change.id);
+            if (change.op === 'del') {
+                this._delState(change.id);
+                return;
+            }
+
+            this._setStateDirect(change.id, change.state);
+            if (change.expire) {
+                this.followedExpires.set(change.id, change.expire);
+            }
+        });
+    }
+
+    /**
+     * Let the states of the former master expire from now on, because this host becomes the master.
+     * Their whole time starts again, as nobody could renew them during the change
+     */
+    _takeOverExpires(): void {
+        for (const [id, expire] of this.followedExpires) {
+            this.stateExpires[id] = setTimeout(() => this._expireState(id), expire * 1000);
+        }
+        this.followedExpires.clear();
+    }
+
+    /**
+     * Get the change log
+     *
+     * @throws {Error} if it is not enabled
+     */
+    private _getChangeLog(): ChangeLog<StateChange> {
+        if (!this.changeLog) {
+            throw new Error(`${this.namespace} The change log of the states is not enabled`);
+        }
+        return this.changeLog;
     }
 
     /**
