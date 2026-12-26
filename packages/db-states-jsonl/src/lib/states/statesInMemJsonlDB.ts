@@ -183,6 +183,8 @@ export class StatesInMemoryJsonlDB<THandler extends SubscriptionClient> extends 
             },
         }) as unknown as Record<string, ioBroker.State | Record<string, string>>;
 
+        this._loadPositions();
+
         if (this.settings.backup?.period && !this.settings.backup.disabled) {
             this._backupInterval = setInterval(() => {
                 this.saveBackup().catch(e => this.log.error(`${this.namespace} Cannot save backup: ${e.message}`));

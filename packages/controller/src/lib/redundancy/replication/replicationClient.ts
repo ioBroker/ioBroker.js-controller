@@ -1,0 +1,259 @@
+import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
+import tls from 'node:tls';
+import type { ChangePosition } from '@iobroker/db-base';
+import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
+import { CHANNELS, type Channel } from '@/lib/redundancy/position.js';
+import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
+import { KeepAlive, PROTOCOL_VERSION, SILENCE_TIMEOUT, readFrames, writeFrame, type MasterMessage } from './frames.js';
+import { getTlsOptions } from './security.js';
+
+/** Pause before the next attempt to connect, in ms */
+const RECONNECT_INTERVAL = 500;
+/** How long to try one address, in ms */
+const CONNECT_TIMEOUT = 2_000;
+/** Contents of files that are requested at the same time */
+const MAX_REQUESTS = 8;
+
+/** Address of the partner */
+export interface PartnerAddress {
+    /** Name or IP */
+    host: string;
+    /** Port of its replication server */
+    port: number;
+}
+
+/** Options of the {@link ReplicationClient} */
+export interface ReplicationClientOptions {
+    /** What is copied */
+    channels: Record<Channel, ReplicationChannel>;
+    /** Addresses of the partner, the best one first */
+    addresses: PartnerAddress[];
+    /** Key both hosts know */
+    key: Buffer;
+    /** Logger */
+    logger: InternalLogger;
+    /** Prefix of all log messages */
+    logPrefix: string;
+    /** Called after every change of a position */
+    onProgress?: () => void;
+}
+
+/** What happens on the slave during one connection for one channel */
+class Session {
+    readonly #socket: tls.TLSSocket;
+    readonly #channel: ReplicationChannel;
+    readonly #options: ReplicationClientOptions;
+    /** The whole copy that is just being received */
+    #copy: {
+        receiver: SnapshotReceiver;
+        position: ChangePosition;
+        /** Contents to request */
+        requests: ContentRequest[];
+        /** Number of requested contents that are not here yet */
+        openRequests: number;
+        /** Whether the master has sent everything that was not requested */
+        isEnd: boolean;
+    } | null = null;
+
+    /**
+     * @param socket the connection
+     * @param channel the channel
+     * @param options options of the client
+     */
+    constructor(socket: tls.TLSSocket, channel: ReplicationChannel, options: ReplicationClientOptions) {
+        this.#socket = socket;
+        this.#channel = channel;
+        this.#options = options;
+        const { name, log } = channel;
+        writeFrame(socket, { type: 'hello', version: PROTOCOL_VERSION, channel: name, position: log.position });
+        // if nothing is missing, the master will not send anything
+        this.#acknowledge();
+    }
+
+    /**
+     * Handle a message of the master
+     *
+     * @param message the message
+     * @param body binary data that belongs to it
+     */
+    async handle(message: MasterMessage, body: Buffer): Promise<void> {
+        const { name } = this.#channel;
+        switch (message.type) {
+            case 'refused':
+                throw new Error(message.reason);
+            case 'records':
+                message.records.forEach(record => this.#channel.apply(record, null));
+                this.#acknowledge();
+                return;
+            case 'file':
+                this.#channel.apply(message.record, message.hasContent ? body : null);
+                this.#acknowledge();
+                return;
+            case 'snapshot':
+                this.#log(`The master has other data, getting a whole copy of the ${name}`);
+                this.#copy = {
+                    receiver: this.#channel.receiveSnapshot(),
+                    position: message.position,
+                    requests: [],
+                    openRequests: 0,
+                    isEnd: false,
+                };
+                return;
+            case 'block':
+            case 'content':
+            case 'end':
+                await this.#continueCopy(message, body);
+                return;
+            default:
+            // ping
+        }
+    }
+
+    /** Remove what was received of a whole copy that is not complete */
+    async close(): Promise<void> {
+        await this.#copy?.receiver.close();
+        this.#copy = null;
+    }
+
+    /**
+     * Handle a message that belongs to a whole copy
+     *
+     * @param message the message
+     * @param body binary data that belongs to it
+     */
+    async #continueCopy(
+        message: Extract<MasterMessage, { type: 'block' | 'content' | 'end' }>,
+        body: Buffer,
+    ): Promise<void> {
+        const copy = this.#copy;
+        if (!copy) {
+            throw new Error(`Unexpected message ${message.type}`);
+        }
+        if (message.type === 'block') {
+            copy.requests.push(...(await copy.receiver.add(message.items)));
+        } else if (message.type === 'content') {
+            await copy.receiver.addContent(message, message.hasContent ? body : null);
+            copy.openRequests--;
+        } else {
+            copy.isEnd = true;
+        }
+
+        while (copy.requests.length && copy.openRequests < MAX_REQUESTS) {
+            const { id, name } = copy.requests.shift()!;
+            writeFrame(this.#socket, { type: 'get', id, name });
+            copy.openRequests++;
+        }
+        if (copy.isEnd && !copy.openRequests) {
+            await copy.receiver.finish(copy.position);
+            await this.close();
+            this.#log(`This host has a whole copy of the ${this.#channel.name} now`);
+            this.#acknowledge();
+        }
+    }
+
+    /** Tell the master what this host has */
+    #acknowledge(): void {
+        writeFrame(this.#socket, { type: 'ack', position: this.#channel.log.position });
+        this.#options.onProgress?.();
+    }
+
+    #log(message: string): void {
+        this.#options.logger.info(`${this.#options.logPrefix} ${message}`);
+    }
+}
+
+/**
+ * Gets everything that changes on the master. It connects again and again until it is closed, and goes on where it was
+ */
+export class ReplicationClient {
+    readonly #options: ReplicationClientOptions;
+    readonly #abort = new AbortController();
+    readonly #sockets = new Set<tls.TLSSocket>();
+    #running: Promise<unknown> | null = null;
+
+    /**
+     * @param options the options
+     */
+    constructor(options: ReplicationClientOptions) {
+        this.#options = options;
+    }
+
+    /** Start to copy all channels */
+    start(): void {
+        this.#running ??= Promise.all(CHANNELS.map(name => this.#copy(this.#options.channels[name])));
+    }
+
+    /** End all connections. Everything received so far is in the databases afterwards */
+    async close(): Promise<void> {
+        this.#abort.abort();
+        this.#sockets.forEach(socket => socket.destroy());
+        await this.#running;
+    }
+
+    /**
+     * Copy one channel until this client is closed
+     *
+     * @param channel the channel
+     */
+    async #copy(channel: ReplicationChannel): Promise<void> {
+        const { logger, logPrefix } = this.#options;
+        let lastError = '';
+        while (!this.#abort.signal.aborted) {
+            for (const address of this.#options.addresses) {
+                const start = Date.now();
+                try {
+                    await this.#connect(channel, address);
+                } catch (e) {
+                    if (this.#abort.signal.aborted) {
+                        break;
+                    }
+                    const message = `Cannot copy the ${channel.name} from ${address.host}: ${e.message}`;
+                    // not every attempt while the partner is off
+                    logger[message === lastError ? 'debug' : 'info'](`${logPrefix} ${message}`);
+                    lastError = message;
+                }
+                // it worked for some time, so this is still the best address
+                if (Date.now() - start > SILENCE_TIMEOUT + CONNECT_TIMEOUT) {
+                    lastError = '';
+                    break;
+                }
+            }
+            await wait(RECONNECT_INTERVAL, undefined, { signal: this.#abort.signal }).catch(() => {});
+        }
+    }
+
+    /**
+     * Copy one channel until the connection ends
+     *
+     * @param channel the channel
+     * @param address address of the partner
+     */
+    async #connect(channel: ReplicationChannel, address: PartnerAddress): Promise<void> {
+        const socket = tls.connect({
+            ...getTlsOptions(),
+            ...address,
+            // there are no certificates, only who knows the key can answer
+            checkServerIdentity: () => undefined,
+            pskCallback: () => ({ psk: this.#options.key, identity: 'iobroker' }),
+        });
+        this.#sockets.add(socket);
+        let session: Session | null = null;
+        try {
+            socket.on('error', () => {});
+            socket.setNoDelay(true);
+            await once(socket, 'secureConnect', { signal: AbortSignal.timeout(CONNECT_TIMEOUT) });
+
+            const keepAlive = new KeepAlive(socket);
+            const current = new Session(socket, channel, this.#options);
+            session = current;
+            for await (const [message, body] of readFrames<MasterMessage>(socket)) {
+                await keepAlive.handle(() => current.handle(message, body));
+            }
+        } finally {
+            socket.destroy();
+            this.#sockets.delete(socket);
+            await session?.close();
+        }
+    }
+}

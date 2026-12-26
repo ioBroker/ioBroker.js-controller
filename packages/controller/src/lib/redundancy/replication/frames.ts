@@ -1,0 +1,148 @@
+import type { Socket } from 'node:net';
+import type { ChangePosition, ChangeRecord } from '@iobroker/db-base';
+import type { Channel } from '@/lib/redundancy/position.js';
+
+/** Rises with every change of the protocol which an older host does not understand */
+export const PROTOCOL_VERSION = 1;
+
+/** Both sides send something at least this often, in ms */
+export const PING_INTERVAL = 1_000;
+/** A connection on which nothing arrives for this time is dead, e.g. as the cable was pulled, in ms */
+export const SILENCE_TIMEOUT = 4_000;
+
+/** Messages of the slave */
+export type SlaveMessage =
+    /** First message of a connection */
+    | { type: 'hello'; version: number; channel: Channel; position: ChangePosition }
+    /** The slave has everything up to this position */
+    | { type: 'ack'; position: ChangePosition }
+    /** The slave needs the content of a file for its whole copy */
+    | { type: 'get'; id: string; name: string }
+    | { type: 'ping' };
+
+/** Messages of the master */
+export type MasterMessage =
+    /** This host cannot be copied, as it is not the master */
+    | { type: 'refused'; reason: string }
+    | { type: 'records'; records: ChangeRecord[] }
+    /** A change of a file with its content as body, `hasContent` distinguishes an empty file from a missing one */
+    | { type: 'file'; record: ChangeRecord; hasContent: boolean }
+    /** A whole copy follows. It has at least all changes up to this position */
+    | { type: 'snapshot'; position: ChangePosition }
+    | { type: 'block'; items: unknown[] }
+    /** Answer to `get`, the content is the body */
+    | { type: 'content'; id: string; name: string; hasContent: boolean }
+    /** Everything of the whole copy was sent, except the contents that are still requested */
+    | { type: 'end' }
+    | { type: 'ping' };
+
+const HEADER_LENGTH = 8;
+/** More than any object or block of states, protects against a broken stream */
+const MAX_LENGTH = 1024 * 1024 * 1024;
+const NO_BODY = Buffer.alloc(0);
+
+/**
+ * Send a message
+ *
+ * @param stream the connection
+ * @param message the message
+ * @param body binary data that belongs to it
+ * @returns false if the sender should wait for the event `drain`
+ */
+export function writeFrame(stream: Socket, message: SlaveMessage | MasterMessage, body: Buffer = NO_BODY): boolean {
+    const json = Buffer.from(JSON.stringify(message));
+    const start = Buffer.alloc(HEADER_LENGTH + json.length);
+    start.writeUInt32BE(json.length, 0);
+    start.writeUInt32BE(body.length, 4);
+    json.copy(start, HEADER_LENGTH);
+    const isReady = stream.write(start);
+    return body.length ? stream.write(body) : isReady;
+}
+
+/**
+ * Get all messages of a connection, until it ends
+ *
+ * @param stream the connection
+ * @yields {[message: any, body: Buffer]} the messages with their bodies
+ */
+export async function* readFrames<T extends SlaveMessage | MasterMessage>(
+    stream: Socket,
+): AsyncGenerator<[message: T, body: Buffer]> {
+    let chunks: Buffer[] = [];
+    let length = 0;
+    /** Length of the next frame, as soon as its header is here */
+    let needed = HEADER_LENGTH;
+
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+        chunks.push(chunk);
+        length += chunk.length;
+        while (length >= needed) {
+            const data = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, length);
+            chunks = [data];
+
+            const jsonLength = data.readUInt32BE(0);
+            const frameLength = HEADER_LENGTH + jsonLength + data.readUInt32BE(4);
+            if (frameLength > MAX_LENGTH) {
+                throw new Error(`Invalid message with ${frameLength} bytes`);
+            }
+            if (length < frameLength) {
+                needed = frameLength;
+                break;
+            }
+
+            const json = data.subarray(HEADER_LENGTH, HEADER_LENGTH + jsonLength);
+            yield [JSON.parse(json.toString()), data.subarray(HEADER_LENGTH + jsonLength, frameLength)];
+            chunks = [data.subarray(frameLength)];
+            length -= frameLength;
+            needed = HEADER_LENGTH;
+        }
+    }
+}
+
+/**
+ * Send something regularly and end the connection if nothing arrives from the other side anymore. A pulled cable does
+ * not end a connection by itself
+ */
+export class KeepAlive {
+    readonly #socket: Socket;
+    readonly #timer: NodeJS.Timeout;
+    #bytesRead = 0;
+    #aliveAt = Date.now();
+    #isBusy = false;
+
+    /**
+     * @param socket the connection
+     */
+    constructor(socket: Socket) {
+        this.#socket = socket;
+        this.#timer = setInterval(() => this.#check(), PING_INTERVAL);
+        socket.on('close', () => clearInterval(this.#timer));
+    }
+
+    /**
+     * Handle a message. Nothing is read from the connection meanwhile, so the other side cannot prove that it is alive
+     *
+     * @param handle handles the message
+     */
+    async handle<T>(handle: () => Promise<T>): Promise<T> {
+        this.#isBusy = true;
+        try {
+            return await handle();
+        } finally {
+            this.#isBusy = false;
+            this.#aliveAt = Date.now();
+        }
+    }
+
+    #check(): void {
+        const { bytesRead } = this.#socket;
+        if (this.#isBusy || bytesRead !== this.#bytesRead) {
+            this.#bytesRead = bytesRead;
+            this.#aliveAt = Date.now();
+        } else if (Date.now() - this.#aliveAt >= SILENCE_TIMEOUT) {
+            this.#socket.destroy(new Error('The other host does not answer'));
+            return;
+        }
+        writeFrame(this.#socket, { type: 'ping' });
+    }
+}

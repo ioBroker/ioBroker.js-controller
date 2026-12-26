@@ -12,7 +12,12 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { tools } from '@iobroker/js-controller-common-db';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
-import { createGzip } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { createGzip, gzip as gzipWithCallback } from 'node:zlib';
+import type { ChangePosition } from './changeLog.js';
+
+const gzip = promisify(gzipWithCallback);
 
 // settings = {
 //    change:    function (id, state) {},
@@ -77,6 +82,21 @@ export interface ConnectionOptions {
     /** Interval in milliseconds in which the in-memory states are persisted to disk */
     writeFileInterval?: number;
 }
+
+/** ID of the dictionary with the meta values in the dataset */
+export const META_ID = '**META**';
+
+/** Meta values with this prefix belong to this host, they are not copied to another one */
+const LOCAL_META_PREFIX = 'redundancy.';
+
+/** Position of a change log, as it is stored in the database */
+interface StoredPosition extends ChangePosition {
+    /** Whether the database was closed at exactly this position */
+    clean: boolean;
+}
+
+/** An entry of a whole copy of a database, with the seconds until it expires */
+export type SnapshotEntry = [id: string, value: unknown, expire?: number];
 
 type ChangeFunction<TObject> = (id: string, obj: TObject) => void;
 
@@ -230,6 +250,12 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
     private readonly datasetName: string;
     protected log: InternalLogger;
     protected readonly backupDir: string;
+    /** Positions of the change logs when the database was opened */
+    private readonly storedPositions = new Map<string, StoredPosition>();
+    /** Clients can only read, as this database is a copy or is just being given away */
+    protected isReadOnly = false;
+    /** Get a promise if the last change has to reach the copy on the other host before its writer gets an answer */
+    waitForCopy: (() => Promise<void> | null) | null = null;
 
     /**
      * @param settings Settings for the database, the connection and backups
@@ -292,6 +318,139 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
     async open(): Promise<void> {
         // load values from file
         this.dataset = await this.loadDataset(this.datasetName);
+        this._loadPositions();
+    }
+
+    /**
+     * Read the positions of the change logs. From now on they are not valid anymore: whoever opened this database can
+     * change it without a log (e.g. the CLI while the controller does not run), or it can end without closing it
+     */
+    protected _loadPositions(): void {
+        const meta = this._getMetaDict();
+        for (const key of Object.keys(meta)) {
+            if (key.startsWith(LOCAL_META_PREFIX)) {
+                const position: StoredPosition = JSON.parse(meta[key]);
+                this.storedPositions.set(key.substring(LOCAL_META_PREFIX.length), position);
+                if (position.clean) {
+                    this._storePosition(key.substring(LOCAL_META_PREFIX.length), position, false);
+                }
+            }
+        }
+    }
+
+    /**
+     * Get the position to start a change log from
+     *
+     * @param channel name of the log
+     */
+    protected _getStoredPosition(channel: string): ChangePosition {
+        const { epoch = 0, epochId = '', seq = 0, clean = false } = this.storedPositions.get(channel) ?? {};
+        // Without a clean end the content can have more changes than the position says. Its number still tells how new
+        // it is, but nobody shares it
+        return { epoch, epochId: clean ? epochId : randomUUID(), seq };
+    }
+
+    /**
+     * Store the position of a change log
+     *
+     * @param channel name of the log
+     * @param position current position
+     * @param clean whether nothing changes anymore before the database is closed
+     */
+    protected _storePosition(channel: string, position: ChangePosition, clean: boolean): void {
+        const { epoch, epochId, seq } = position;
+        const meta = this.dataset[META_ID] ?? {};
+        meta[LOCAL_META_PREFIX + channel] = JSON.stringify({ epoch, epochId, seq, clean } satisfies StoredPosition);
+        // Make sure the object gets re-written, especially when using an external DB
+        this.dataset[META_ID] = meta;
+    }
+
+    /**
+     * Get everything in blocks for a whole copy on another host
+     *
+     * The database can change between two blocks, a change may be in the copy or not. So the changes since the start
+     * have to be applied to the copy afterwards. The values of a block must be serialized before the next change
+     *
+     * @param blockSize number of entries of a block
+     */
+    *_createSnapshot(blockSize = 500): Generator<SnapshotEntry[]> {
+        const ids = Object.keys(this.dataset);
+        for (let i = 0; i < ids.length; i += blockSize) {
+            const block: SnapshotEntry[] = [];
+            for (const id of ids.slice(i, i + blockSize)) {
+                const value = this.dataset[id];
+                if (id === META_ID) {
+                    block.push([id, this._getSharedMeta(value as MetaObject)]);
+                } else if (value !== undefined) {
+                    const expire = this._getExpire(id);
+                    block.push(expire ? [id, value, expire] : [id, value]);
+                }
+            }
+            yield block;
+        }
+    }
+
+    /** Get the dictionary with the meta values */
+    private _getMetaDict(): MetaObject {
+        return (this.dataset as Record<string, MetaObject>)[META_ID] ?? {};
+    }
+
+    /**
+     * Get the meta values that do not belong to this host only
+     *
+     * @param meta all meta values
+     */
+    private _getSharedMeta(meta: MetaObject = {}): MetaObject {
+        return Object.fromEntries(Object.entries(meta).filter(([key]) => !key.startsWith(LOCAL_META_PREFIX)));
+    }
+
+    /**
+     * Replace the meta values by the ones of another host
+     *
+     * @param meta the new values
+     */
+    protected _replaceMeta(meta: MetaObject = {}): void {
+        const own = this._getMetaDict();
+        const result: MetaObject = { ...meta };
+        for (const key of Object.keys(own)) {
+            if (key.startsWith(LOCAL_META_PREFIX)) {
+                result[key] = own[key];
+            }
+        }
+        this.dataset[META_ID] = result;
+        for (const key of Object.keys(meta)) {
+            if (meta[key] !== own[key]) {
+                setImmediate(() => this.publishAll('meta', key, meta[key]));
+            }
+        }
+    }
+
+    /**
+     * Get the seconds until a value expires
+     *
+     * @param _id ID of the value
+     */
+    protected _getExpire(_id: string): number | undefined {
+        return undefined;
+    }
+
+    /**
+     * Refuse or allow the changes of all clients
+     *
+     * @param isReadOnly whether clients can only read
+     */
+    _setReadOnly(isReadOnly: boolean): void {
+        this.isReadOnly = isReadOnly;
+    }
+
+    /**
+     * Store the whole content in a compressed file, in the format of the backups
+     *
+     * @param dir the directory
+     */
+    async _saveCopy(dir: string): Promise<void> {
+        const content = gzip(JSON.stringify(this.dataset));
+        await fs.outputFile(path.join(dir, `${this.settings.fileDB!.fileName}.gz`), await content);
     }
 
     /**

@@ -1,4 +1,11 @@
-import type { ChangePosition } from '@iobroker/db-base';
+import {
+    comparePositions,
+    getEpoch,
+    isSamePosition,
+    isUpToDate,
+    positionToString,
+    type PairPosition,
+} from './position.js';
 
 /**
  * Role of a host of a redundant pair
@@ -25,7 +32,7 @@ export interface Heartbeat {
     /** Priority of the sender */
     priority: number;
     /** Position of the databases of the sender */
-    position: ChangePosition;
+    position: PairPosition;
     /** Whether the sender has everything the master has, so it can take over */
     synchronized: boolean;
     /** Whether the sender sees the router */
@@ -60,7 +67,7 @@ export interface ElectionOptions {
     /** Get a random number between 0 and 1 */
     random?: () => number;
     /** Get the current position of the databases */
-    getPosition: () => ChangePosition;
+    getPosition: () => PairPosition;
     /**
      * Called when the role changes, or if the master needs a newer epoch. The master has to start the given epoch
      * before it returns
@@ -138,7 +145,7 @@ export class Election {
     /** Slave: since when it is synchronized. The master has to know it, else it does not stop for this slave */
     #synchronizedSince = -Infinity;
     /** Slave: what it has to reach to be synchronized */
-    #target: { position: ChangePosition; since: number } | null = null;
+    #target: { position: PairPosition; since: number } | null = null;
     /** When the network was asked for the shared address, null if there is no question open */
     #checkingSince: number | null = null;
     /** Slave: how often the master was not heard, but had the shared address */
@@ -271,7 +278,7 @@ export class Election {
         this.#receivedAt = now;
         this.#aliveAt = now;
         this.#addressInUse = 0;
-        this.#highestEpoch = Math.max(this.#highestEpoch, heartbeat.position.epoch);
+        this.#highestEpoch = Math.max(this.#highestEpoch, getEpoch(heartbeat.position));
         if (heartbeat.echo?.session === this.#session) {
             this.#echoedAt = Math.max(this.#echoedAt, heartbeat.echo.sentAt);
         }
@@ -319,7 +326,7 @@ export class Election {
      */
     tick(now: number): ElectionStep {
         const position = this.#getPosition();
-        this.#highestEpoch = Math.max(this.#highestEpoch, position.epoch);
+        this.#highestEpoch = Math.max(this.#highestEpoch, getEpoch(position));
 
         if (now - this.#lastTick >= this.#leaseTime) {
             // this host was hanging: what it knows about the others is old, they had no chance to be heard
@@ -335,7 +342,7 @@ export class Election {
         if (this.#yieldsUntil !== null && now >= this.#yieldsUntil) {
             this.#yieldsUntil = null;
         }
-        const claim = `${position.epochId}/${position.seq}/${this.#yieldsUntil !== null}`;
+        const claim = `${positionToString(position)}/${this.#yieldsUntil !== null}`;
         if (claim !== this.#claim) {
             this.#claim = claim;
             this.#claimSince = now;
@@ -389,7 +396,7 @@ export class Election {
      * @param now the current time
      * @param position current position of the databases
      */
-    #checkMaster(now: number, position: ChangePosition): void {
+    #checkMaster(now: number, position: PairPosition): void {
         const partner = this.#partner;
         const heard = !!partner && now - this.#receivedAt < this.#leaseTime;
         const echoed = now - this.#echoedAt < this.#leaseTime;
@@ -405,7 +412,8 @@ export class Election {
             this.#nextAddressCheck = null;
             // it starts alone if it is still looking for a master
             this.#partnerCanTakeOver = partner.synchronized || partner.role === 'starting';
-            if (partner.position.epoch >= position.epoch && partner.position.epochId !== position.epochId) {
+            const isOtherData = partner.position.objects.epochId !== position.objects.epochId;
+            if (isOtherData && getEpoch(partner.position) >= getEpoch(position)) {
                 // It was the master while this host was off. Without a newer epoch its data would look like the better one
                 this.#highestEpoch++;
                 this.#onRole('master', 'The other host has different data of the same epoch', this.#highestEpoch);
@@ -461,7 +469,7 @@ export class Election {
      * @param now the current time
      * @param position current position of the databases
      */
-    #checkFollower(now: number, position: ChangePosition): void {
+    #checkFollower(now: number, position: PairPosition): void {
         const partner = this.#partner;
         if (!partner || now - this.#receivedAt >= this.#takeoverTime) {
             return;
@@ -496,17 +504,14 @@ export class Election {
      * @param position position of this host
      * @param master position of the master
      */
-    #checkSynchronized(now: number, position: ChangePosition, master: ChangePosition): void {
+    #checkSynchronized(now: number, position: PairPosition, master: PairPosition): void {
         this.#target ??= { position: master, since: now };
-        const isReached = (target: ChangePosition): boolean =>
-            position.epochId === target.epochId && position.seq >= target.seq;
-
-        if (isReached(this.#target.position)) {
+        if (isUpToDate(position, this.#target.position)) {
             if (!this.#synchronized) {
                 this.#synchronized = true;
                 this.#synchronizedSince = now;
             }
-            this.#target = isReached(master) ? null : { position: master, since: now };
+            this.#target = isUpToDate(position, master) ? null : { position: master, since: now };
         } else if (this.#receivedAt - this.#target.since >= this.#leaseTime) {
             // By the time of the last heartbeat: what the master could not send before it died does not count
             this.#synchronized = false;
@@ -540,9 +545,9 @@ export class Election {
      * @param partner heartbeat of the partner
      * @param position position of this host
      */
-    #isNewerMaster(partner: Heartbeat, position: ChangePosition): boolean {
+    #isNewerMaster(partner: Heartbeat, position: PairPosition): boolean {
         const difference =
-            partner.position.epoch - position.epoch ||
+            getEpoch(partner.position) - getEpoch(position) ||
             partner.priority - this.#priority ||
             (partner.hostId > this.#hostId ? 1 : -1);
         return difference > 0;
@@ -554,14 +559,13 @@ export class Election {
      * @param partner heartbeat of the partner
      * @param position position of this host
      */
-    #isBetterThan(partner: Heartbeat, position: ChangePosition): boolean {
+    #isBetterThan(partner: Heartbeat, position: PairPosition): boolean {
         if (this.#yieldsUntil !== null) {
             return false;
         }
         const difference =
-            position.epoch - partner.position.epoch ||
-            position.seq - partner.position.seq ||
-            (partner.yields && position.epochId === partner.position.epochId ? 1 : 0) ||
+            comparePositions(position, partner.position) ||
+            (partner.yields && isSamePosition(position, partner.position) ? 1 : 0) ||
             this.#priority - partner.priority ||
             (this.#hostId > partner.hostId ? 1 : -1);
         return difference > 0;

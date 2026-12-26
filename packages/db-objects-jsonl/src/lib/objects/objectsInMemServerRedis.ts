@@ -1062,6 +1062,9 @@ export class ObjectsInMemoryServer extends ObjectsInMemoryJsonlDB<RedisHandlerIn
             logScope: `${this.settings.namespace || ''} Objects`,
             handleAsBuffers: true,
             enhancedLogging: this.settings.connection.enhancedLogging,
+            writeCommands: ['set', 'del', 'rename'],
+            isReadOnly: () => this.isReadOnly,
+            waitForCopy: () => this.waitForCopy?.() ?? null,
         };
         const handler = new RedisHandler(socket, options);
         this._socketEvents(handler);

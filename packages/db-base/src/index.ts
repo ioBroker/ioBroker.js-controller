@@ -1,11 +1,13 @@
 export {
     InMemoryFileDB,
+    META_ID,
     SubscriptionList,
     type ConnectionOptions,
     type DbStatus,
     type DbOptions,
     type FileDbSettings,
     type MetaObject,
+    type SnapshotEntry,
     type SubscriptionClient,
 } from './lib/inMemFileDB.js';
 export { RedisHandler } from './lib/redisHandler.js';

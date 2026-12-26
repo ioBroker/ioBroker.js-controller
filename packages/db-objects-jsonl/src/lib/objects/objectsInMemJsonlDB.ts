@@ -181,6 +181,8 @@ export class ObjectsInMemoryJsonlDB<THandler extends SubscriptionClient> extends
             },
         }) as unknown as Record<string, ioBroker.AnyObject | ioBroker.DesignObject>;
 
+        this._loadPositions();
+
         if (this.settings.backup?.period && !this.settings.backup.disabled) {
             this._backupInterval = setInterval(() => {
                 this.saveBackup().catch(e => this.log.error(`${this.namespace} Cannot save backup: ${e.message}`));

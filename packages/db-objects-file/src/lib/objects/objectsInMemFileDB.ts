@@ -9,14 +9,19 @@
 /// <reference types="@iobroker/types-dev" />
 
 import fs from 'fs-extra';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import {
     ChangeLog,
     InMemoryFileDB,
+    META_ID,
     type ChangeLogOptions,
+    type ChangePosition,
     type ChangeRecord,
     type FileDbSettings,
     type MetaObject,
+    type SnapshotEntry,
     type SubscriptionClient,
 } from '@iobroker/db-base';
 import { tools } from '@iobroker/db-base';
@@ -90,6 +95,10 @@ export type ObjectChange =
           id: string;
           /** The value */
           value: string;
+      }
+    | {
+          /** Nothing has changed, but a new master has started its epoch */
+          op: 'epoch';
       };
 
 /**
@@ -127,7 +136,26 @@ export type FileChange =
           id: string;
           /** Name of the file or directory */
           name: string;
+      }
+    | {
+          /** Nothing has changed, but a new master has started its epoch */
+          op: 'epoch';
       };
+
+/** A file, as it is compared for a whole copy on another host */
+export interface FileInfo {
+    /** ID of the object owning the file */
+    id: string;
+    /** Name of the file */
+    name: string;
+    /** Owner, permissions, mime type, ... of the file, missing if the file is only known on the disk */
+    options?: FileOptions;
+    /** Hash of the content, missing if there is no such file on the disk but only its options */
+    hash?: string;
+}
+
+/** Name of the file with the options of all files of an ID */
+const OPTIONS_FILE = '_data.json';
 
 /**
  * Get the paths of all files in a directory and its subdirectories
@@ -170,7 +198,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
     ioBroker.AnyObject | ioBroker.DesignObject,
     THandler
 > {
-    private readonly META_ID = '**META**';
+    private readonly META_ID = META_ID;
     protected readonly fileOptions: { [id: string]: { [fileName: string]: FileOptions } } = {};
     private readonly files: { [id: string]: { [fileName: string]: string | Buffer } } = {};
     private writeTimer: NodeJS.Timeout | null = null;
@@ -511,9 +539,9 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      *
      * @param id The object ID owning the file
      * @param name The file name
-     * @param size The new size of the file
+     * @param size The new size of the file, null if it was deleted
      */
-    private _publishFile(id: string, name: string, size: number): void {
+    private _publishFile(id: string, name: string, size: number | null): void {
         setImmediate(() => {
             // publish event in states
             this.log.silly(`${this.namespace} memory publish ${id} ${JSON.stringify({ name, file: true, size })}`);
@@ -1239,15 +1267,16 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * Delete the given object from the dataset
      *
      * @param id unique id of the object
+     * @param force also delete an object that is marked as non deletable
      */
-    _delObject(id: string): void {
+    _delObject(id: string, force?: boolean): void {
         const obj = this.dataset[id];
         if (!obj) {
             // Not existent, so goal reached :-)
             return;
         }
 
-        if ((obj.common as ioBroker.ObjectCommon)?.dontDelete) {
+        if ((obj.common as ioBroker.ObjectCommon)?.dontDelete && !force) {
             throw new Error('Object is marked as non deletable');
         }
 
@@ -1269,7 +1298,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
     /**
      * Start to number all changes from now on and keep them for the copy of this database on another host
      *
-     * @param options positions to start from and the limits of the logs
+     * @param options positions to start from, by default the stored ones, and the limits of the logs
      * @param options.objects options for the log of the objects
      * @param options.files options for the log of the files
      */
@@ -1279,9 +1308,51 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         /** Log of the files */
         files: ChangeLog<FileChange>;
     } {
-        this.objectLog = new ChangeLog<ObjectChange>(options.objects);
-        this.fileLog = new ChangeLog<FileChange>(options.files);
+        this.objectLog = new ChangeLog<ObjectChange>({
+            position: this._getStoredPosition('objects'),
+            ...options.objects,
+        });
+        this.fileLog = new ChangeLog<FileChange>({ position: this._getStoredPosition('files'), ...options.files });
         return { objects: this.objectLog, files: this.fileLog };
+    }
+
+    /**
+     * Start a new epoch, because this host becomes the master
+     *
+     * @param epoch the new epoch
+     * @param epochId unique ID of this start of the epoch
+     */
+    _startEpoch(epoch: number, epochId: string): void {
+        for (const log of [this._getEnabled(this.objectLog), this._getEnabled(this.fileLog)]) {
+            log.startEpoch(epoch, epochId);
+            // so the copy gets to know the epoch at once
+            log.append({ op: 'epoch' });
+        }
+    }
+
+    /**
+     * Store the positions of the change logs
+     *
+     * @param clean whether nothing changes anymore before the database is closed
+     */
+    _storePositions(clean: boolean): void {
+        if (this.objectLog && this.fileLog) {
+            this._storePosition('objects', this.objectLog.position, clean);
+            this._storePosition('files', this.fileLog.position, clean);
+        }
+    }
+
+    /**
+     * Get the change log of the objects or of the files
+     *
+     * @param log the log
+     * @throws {Error} if it is not enabled
+     */
+    private _getEnabled<T>(log: ChangeLog<T> | null): ChangeLog<T> {
+        if (!log) {
+            throw new Error(`${this.namespace} The change logs of objects and files are not enabled`);
+        }
+        return log;
     }
 
     /**
@@ -1291,16 +1362,176 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
      */
     _applyObjectChange(record: ChangeRecord): void {
-        if (!this.objectLog) {
-            throw new Error(`${this.namespace} The change log of the objects is not enabled`);
-        }
-        this.objectLog.follow(record, change => {
+        this._getEnabled(this.objectLog).follow(record, change => {
             if (change.op === 'set') {
                 this._setObjectDirect(change.id, change.object);
             } else if (change.op === 'del') {
                 this._delObject(change.id);
-            } else {
+            } else if (change.op === 'meta') {
                 this.setMeta(change.id, change.value);
+            }
+        });
+    }
+
+    /**
+     * Replace all objects by a whole copy of the master. Only what is different is written and published
+     *
+     * @param entries everything the master has
+     * @param position position of the copy
+     */
+    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition): void {
+        this._getEnabled(this.objectLog).replace(position, () => {
+            const ids = new Set(entries.map(([id]) => id));
+            Object.keys(this.dataset)
+                .filter(id => id !== this.META_ID && !ids.has(id))
+                .forEach(id => this._delObject(id, true));
+
+            this._replaceMeta();
+            for (const [id, value] of entries) {
+                if (id === this.META_ID) {
+                    this._replaceMeta(value as MetaObject);
+                } else if (!isDeepStrictEqual(this.dataset[id], value)) {
+                    this._setObjectDirect(id, value as ioBroker.AnyObject);
+                }
+            }
+        });
+    }
+
+    /**
+     * Get all files with the hash of their content, in blocks. As in `_createSnapshot`, changes made meanwhile may be
+     * included or not
+     *
+     * @param blockSize number of files of a block
+     */
+    async *_createFileList(blockSize = 50): AsyncGenerator<FileInfo[]> {
+        const ids = (await fs.pathExists(this.objectsDir))
+            ? (await fs.readdir(this.objectsDir, { withFileTypes: true }))
+                  .filter(entry => entry.isDirectory())
+                  .map(entry => entry.name)
+            : [];
+
+        for (const id of ids) {
+            this._loadFileSettings(id);
+            const names = new Set(this._getFileNames(id));
+            // virtual files have only options
+            Object.keys(this.fileOptions[id]).forEach(name => names.add(name));
+
+            let block: FileInfo[] = [];
+            for (const name of names) {
+                const hash = await this._getFileHash(id, name);
+                // read after the content, so that they are not older: a newer change of them follows
+                const options = this.fileOptions[id]?.[name];
+                if (hash || options) {
+                    block.push({ id, name, options, hash });
+                }
+                if (block.length >= blockSize) {
+                    yield block;
+                    block = [];
+                }
+            }
+            if (block.length) {
+                yield block;
+            }
+        }
+    }
+
+    /**
+     * Get the names of all files of an ID on the disk
+     *
+     * @param id The object ID owning the files
+     */
+    private _getFileNames(id: string): string[] {
+        const location = path.join(this.objectsDir, id);
+        return fs.existsSync(location)
+            ? getAllFiles(location)
+                  .map(file => file.substring(location.length + 1))
+                  .filter(name => name !== OPTIONS_FILE)
+            : [];
+    }
+
+    /**
+     * Get the hash of the content of a file
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @returns the hash or undefined if the file does not exist
+     */
+    async _getFileHash(id: string, name: string): Promise<string | undefined> {
+        const content = await this._readFileContent(id, name);
+        return content ? createHash('sha1').update(content).digest('base64') : undefined;
+    }
+
+    /**
+     * Read the content of a file from the disk
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @returns the content or null if the file does not exist
+     */
+    async _readFileContent(id: string, name: string): Promise<Buffer | null> {
+        try {
+            return await fs.readFile(path.join(this.objectsDir, id, name));
+        } catch (e) {
+            if (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'EISDIR') {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Replace all files by a whole copy of the master. What is replaced or deleted is moved to a backup
+     *
+     * @param files everything the master has
+     * @param contents path of a file with the new content, for each file that is different: `<id>/<name>`
+     * @param backupDir directory for the backup
+     * @param position position of the copy
+     */
+    _applyFileList(
+        files: FileInfo[],
+        contents: Map<string, string>,
+        backupDir: string,
+        position: ChangePosition,
+    ): void {
+        this._getEnabled(this.fileLog).replace(position, () => {
+            const getPath = (id: string, name: string): string => path.join(this.objectsDir, id, name);
+            const existing = fs.existsSync(this.objectsDir)
+                ? fs
+                      .readdirSync(this.objectsDir)
+                      .filter(id => fs.statSync(path.join(this.objectsDir, id)).isDirectory())
+                : [];
+            const kept = new Set(files.filter(({ hash }) => hash).map(({ id, name }) => `${id}/${name}`));
+
+            // first all that has to go, so a directory can take the place of a file and the other way round
+            for (const id of existing) {
+                for (const name of this._getFileNames(id)) {
+                    const isReplaced = contents.has(`${id}/${name}`);
+                    if (isReplaced || !kept.has(`${id}/${name}`)) {
+                        fs.moveSync(getPath(id, name), path.join(backupDir, id, name), { overwrite: true });
+                        if (!isReplaced) {
+                            this._publishFile(id, name, null);
+                        }
+                    }
+                }
+                this.fileOptions[id] = {};
+                this.files[id] = {};
+            }
+
+            for (const { id, name, options } of files) {
+                const content = contents.get(`${id}/${name}`);
+                if (content) {
+                    // an empty directory can be left with this name
+                    fs.moveSync(content, getPath(id, name), { overwrite: true });
+                    this._publishFile(id, name, fs.statSync(getPath(id, name)).size);
+                }
+                this.fileOptions[id] ??= {};
+                if (options) {
+                    this.fileOptions[id][name] = options;
+                }
+            }
+
+            for (const id of new Set([...existing, ...files.map(({ id }) => id)])) {
+                fs.outputFileSync(getPath(id, OPTIONS_FILE), JSON.stringify(this.fileOptions[id]));
             }
         });
     }
@@ -1335,10 +1566,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
      */
     _applyFileChange(record: ChangeRecord, content: Buffer | null): void {
-        if (!this.fileLog) {
-            throw new Error(`${this.namespace} The change log of the files is not enabled`);
-        }
-        this.fileLog.follow(record, change => {
+        this._getEnabled(this.fileLog).follow(record, change => {
             if (change.op === 'unlink') {
                 this._unlink(change.id, change.name);
                 // a file that was gone on the master when its content was read has only its options here
@@ -1351,7 +1579,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 this._setFileOptions(change.id, change.name, change.options);
                 return;
             }
-            if (!content) {
+            if (change.op !== 'write' || !content) {
                 // the file was deleted or renamed on the master meanwhile, that change follows
                 return;
             }

@@ -1,5 +1,6 @@
 import { ChangeLog, type ChangePosition, type ChangeRecord } from '@iobroker/db-base';
 import { Election, type Heartbeat } from './election.js';
+import type { PairPosition } from './position.js';
 
 /** Milliseconds between two heartbeats */
 export const HEARTBEAT_INTERVAL = 200;
@@ -21,6 +22,15 @@ export type Fault =
 
 /** A change of the simulated database */
 type Change = [key: string, value: number | string];
+
+/**
+ * The simulated hosts have only one database
+ *
+ * @param position position of the database
+ */
+function toPairPosition(position: ChangePosition): PairPosition {
+    return { objects: position, states: position, files: position };
+}
 
 /** What survives a crash of a host */
 interface Disk {
@@ -372,7 +382,7 @@ export class Simulation {
                 session: `${host.name}${host.starts}`,
                 priority: this.#priority[host.name],
                 random: this.random,
-                getPosition: () => process.log.position,
+                getPosition: () => toPairPosition(process.log.position),
                 onRole: (role, reason, epoch) => this.#onRole(host, role, reason, epoch),
             }),
         };

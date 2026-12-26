@@ -509,10 +509,12 @@ for (const [type, States, Objects] of [
             master.db._setStateDirect('second', { ...state }, 0.2);
             sync();
             const position = copyLog.position;
+            master.db._setReadOnly(true);
             copyLog.startEpoch(1);
-            copy.db._takeOverExpires();
+            copy.db._setReadOnly(false);
             await new Promise(resolve => setTimeout(resolve, 400));
             assert.deepEqual(getIds(copy.db), ['third']);
+            assert.deepEqual(getIds(master.db), ['second', 'third'], 'the former master does not delete anymore');
             assert.deepEqual(
                 copyLog.since(position)?.map(record => record.change),
                 ['{"op":"del","id":"second"}'],

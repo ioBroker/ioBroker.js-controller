@@ -1,0 +1,73 @@
+import type { ChangePosition } from '@iobroker/db-base';
+
+/** What is copied to the partner, each over its own connection: a large file must not delay the states */
+export const CHANNELS = ['objects', 'states', 'files'] as const;
+
+/** Name of a channel */
+export type Channel = (typeof CHANNELS)[number];
+
+/** Where the databases of a host stand */
+export type PairPosition = Record<Channel, ChangePosition>;
+
+/**
+ * Whether a channel has everything up to the given position
+ *
+ * @param position current position
+ * @param target what it has to reach
+ */
+function hasReached(position: ChangePosition, target: ChangePosition): boolean {
+    return position.epochId === target.epochId && position.seq >= target.seq;
+}
+
+/**
+ * Whether a host has everything it needs to take over up to the given position.
+ *
+ * The files do not count: while someone uploads a large file the pair would have no protection, although the system
+ * works without this file.
+ *
+ * @param position position of the host
+ * @param target what it has to reach
+ */
+export function isUpToDate(position: PairPosition, target: PairPosition): boolean {
+    return hasReached(position.objects, target.objects) && hasReached(position.states, target.states);
+}
+
+/**
+ * Whether two hosts have exactly the same data, including the files
+ *
+ * @param a position of one host
+ * @param b position of the other host
+ */
+export function isSamePosition(a: PairPosition, b: PairPosition): boolean {
+    return CHANNELS.every(channel => hasReached(a[channel], b[channel]) && a[channel].seq === b[channel].seq);
+}
+
+/**
+ * Epoch of the data. It is the older one, if a copy was interrupted between two channels
+ *
+ * @param position position of a host
+ */
+export function getEpoch(position: PairPosition): number {
+    return Math.min(position.objects.epoch, position.states.epoch);
+}
+
+/**
+ * Compare how new the data of two hosts is
+ *
+ * @param a position of one host
+ * @param b position of the other host
+ * @returns more than 0 if the data of the first one is newer
+ */
+export function comparePositions(a: PairPosition, b: PairPosition): number {
+    const count = (position: PairPosition): number => position.objects.seq + position.states.seq + position.files.seq;
+    return getEpoch(a) - getEpoch(b) || count(a) - count(b);
+}
+
+/**
+ * Get a text that changes with the position
+ *
+ * @param position position of a host
+ */
+export function positionToString(position: PairPosition): string {
+    return CHANNELS.map(channel => `${position[channel].epochId}:${position[channel].seq}`).join('/');
+}

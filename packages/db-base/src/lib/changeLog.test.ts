@@ -60,6 +60,7 @@ describe('ChangeLog', () => {
 
         assert.equal(log.position.seq, 5);
         assert.deepEqual(numbers(log.since(position)), [4, 5]);
+        assert.deepEqual(numbers(log.since(position, 1)), [4]);
         assert.deepEqual(numbers(log.since(log.position)), []);
     });
 
@@ -176,6 +177,34 @@ describe('ChangeLog', () => {
         applied = [];
         sync(master, copy);
         assert.deepEqual(applied, ['6']);
+    });
+
+    it('goes on from the position of a whole copy', () => {
+        const master = createLog(3);
+        const copy = createLog(5);
+        copy.replace(master.position, () => assert.equal(copy.append('written by the copy'), null));
+
+        assert.deepEqual(copy.position, master.position);
+        assert.equal(copy.size, 0);
+        master.append('4');
+        sync(master, copy);
+        assert.deepEqual(applied, ['4']);
+    });
+
+    it('has no known position after a whole copy failed', () => {
+        const master = createLog(3);
+        const copy = createCopy(master);
+        sync(master, copy);
+        const { position } = copy;
+
+        assert.throws(
+            () =>
+                copy.replace({ ...position, seq: 9 }, () => {
+                    throw new Error('disk full');
+                }),
+            /disk full/,
+        );
+        assert.equal(master.since(copy.position), null);
     });
 
     it('needs a whole copy if the former master has changes nobody got', () => {

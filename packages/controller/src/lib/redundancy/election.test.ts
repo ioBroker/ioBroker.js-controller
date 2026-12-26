@@ -84,10 +84,11 @@ function simulate(title: string, test: (sim: Simulation, A: SimulatedHost, B: Si
 
 describe('Election of the master', () => {
     it('refuses times with which the slave could take over before the master stops', () => {
+        const position = { epoch: 0, epochId: '', seq: 0 };
         const options = {
             hostId: 'A',
             session: '1',
-            getPosition: () => ({ epoch: 0, epochId: '', seq: 0 }),
+            getPosition: () => ({ objects: position, states: position, files: position }),
             onRole: () => {},
         };
         assert.throws(() => new Election(0, { ...options, leaseTime: 2_000 }), /later than the master stops/);

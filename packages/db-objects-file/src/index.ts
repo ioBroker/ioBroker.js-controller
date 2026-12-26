@@ -1,4 +1,4 @@
-export { ObjectsInMemoryFileDB } from './lib/objects/objectsInMemFileDB.js';
+export { ObjectsInMemoryFileDB, type FileInfo } from './lib/objects/objectsInMemFileDB.js';
 export { Client } from '@iobroker/db-objects-redis';
 export { ObjectsInMemoryServerClass as Server } from './lib/objects/objectsInMemServerClass.js';
 

@@ -15,6 +15,12 @@ interface RedisHandlerOptions {
     handleAsBuffers: boolean;
     // additional debug information
     enhancedLogging?: boolean;
+    // commands that change the database
+    writeCommands?: string[];
+    // if the database refuses changes at the moment
+    isReadOnly?: () => boolean;
+    // get a promise if the answer to a change has to wait until another host has it
+    waitForCopy?: () => Promise<void> | null;
 }
 
 interface WriteQueueElement {
@@ -67,6 +73,8 @@ export class RedisHandler extends EventEmitter {
     private readonly writeQueue: WriteQueueElement[] = [];
     private responseId: number = 0;
     private readonly resp: Resp;
+    // the change that is just being executed, if its answer may have to wait
+    private changeId: ResponseId = null;
 
     /**
      * Initialize and register all data handlers to send out events on new commands
@@ -201,7 +209,14 @@ export class RedisHandler extends EventEmitter {
         }
 
         if (this.listenerCount(command) !== 0) {
+            const isChange = !!this.options.writeCommands?.includes(command);
             setImmediate(() => {
+                if (isChange && this.options.isReadOnly?.()) {
+                    // the same text as from Redis
+                    this.sendError(responseId, new Error("READONLY You can't write against a read only replica."));
+                    return;
+                }
+                this.changeId = isChange ? responseId : null;
                 try {
                     this.emit(command, data, responseId);
                 } catch (e) {
@@ -213,6 +228,8 @@ export class RedisHandler extends EventEmitter {
                     // take the whole database server with it. Answering with an error keeps the
                     // failure where it belongs -- with the command that caused it.
                     this.sendError(responseId, e instanceof Error ? e : new Error(String(e)));
+                } finally {
+                    this.changeId = null;
                 }
             });
         } else {
@@ -304,6 +321,12 @@ export class RedisHandler extends EventEmitter {
             data = Resp.encodeError(new Error(`INVALID RESPONSE: ${JSON.stringify(data)}`));
         }
 
+        // every command that changes something answers before its handler returns
+        const copied = responseId === this.changeId ? this.options.waitForCopy?.() : null;
+        if (copied) {
+            void copied.finally(() => this._sendQueued(responseId, data));
+            return;
+        }
         setImmediate(() => this._sendQueued(responseId, data));
     }
 

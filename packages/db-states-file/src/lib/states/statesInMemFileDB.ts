@@ -11,12 +11,17 @@
 import {
     ChangeLog,
     InMemoryFileDB,
+    META_ID,
     tools,
     type ChangeLogOptions,
+    type ChangePosition,
     type ChangeRecord,
     type FileDbSettings,
+    type MetaObject,
+    type SnapshotEntry,
     type SubscriptionClient,
 } from '@iobroker/db-base';
+import { isDeepStrictEqual } from 'node:util';
 
 // settings = {
 //    change:    function (id, state) {},
@@ -64,6 +69,10 @@ export type StateChange =
           id: string;
           /** The value */
           value: string;
+      }
+    | {
+          /** Nothing has changed, but a new master has started its epoch */
+          op: 'epoch';
       };
 
 /**
@@ -74,7 +83,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
     ioBroker.State | ioBroker.Session,
     THandler
 > {
-    private readonly META_ID: string = '**META**';
+    private readonly META_ID: string = META_ID;
     private session: Record<string, ioBroker.Session> = {};
     protected stateExpires: Record<string, NodeJS.Timeout> = {};
     protected sessionExpires: Record<string, { sessionEnd: number; timeout: NodeJS.Timeout | null }> = {};
@@ -82,8 +91,8 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
     private readonly writeFileInterval: number;
     /** Changes for the copy of this database on another host, only with redundancy */
     protected changeLog: ChangeLog<StateChange> | null = null;
-    /** Seconds until the states of the master expire. Only the master expires them, see `_applyChange` */
-    private readonly followedExpires = new Map<string, number>();
+    /** Seconds until the states expire, only with redundancy. The copy must know them too, see `_setReadOnly` */
+    private readonly expires = new Map<string, number>();
 
     /**
      * @param settings Settings for the states database
@@ -136,6 +145,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
             delete this.stateExpires[id];
         }
 
+        this.expires.delete(id);
         if (this.dataset[id] !== undefined) {
             delete this.dataset[id];
             this.changeLog?.append({ op: 'del', id });
@@ -268,7 +278,10 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
             this.stateExpires[id] = setTimeout(() => this._expireState(id), expire * 1000);
             this.dataset[id].expire = 1;
         }
-        this.changeLog?.append({ op: 'set', id, state: obj, expire });
+        if (this.changeLog) {
+            this._setExpire(id, expire);
+            this.changeLog.append({ op: 'set', id, state: obj, expire });
+        }
 
         // If val === undefined, the state was just created and not filled with value
         if (obj.val !== undefined) {
@@ -295,6 +308,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
             delete this.stateExpires[id];
         }
 
+        this.expires.delete(id);
         const state = this.dataset[id];
         if (state) {
             delete this.dataset[id];
@@ -310,17 +324,39 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
     /**
      * Start to number all changes from now on and keep them for the copy of this database on another host
      *
-     * @param options position to start from and the limits of the log
+     * @param options position to start from, by default the stored one, and the limits of the log
      */
     _enableChangeLog(options?: ChangeLogOptions): ChangeLog<StateChange> {
-        this.changeLog = new ChangeLog<StateChange>(options);
+        this.changeLog = new ChangeLog<StateChange>({ position: this._getStoredPosition('states'), ...options });
         return this.changeLog;
     }
 
     /**
-     * Apply a change of the master to this copy and publish it to the subscribers of this host
+     * Start a new epoch, because this host becomes the master
      *
-     * No timer runs here for a state that expires: the master sends its deletion, so both hosts never disagree
+     * @param epoch the new epoch
+     * @param epochId unique ID of this start of the epoch
+     */
+    _startEpoch(epoch: number, epochId: string): void {
+        const changeLog = this._getChangeLog();
+        changeLog.startEpoch(epoch, epochId);
+        // so the copy gets to know the epoch at once
+        changeLog.append({ op: 'epoch' });
+    }
+
+    /**
+     * Store the position of the change log
+     *
+     * @param clean whether nothing changes anymore before the database is closed
+     */
+    _storePositions(clean: boolean): void {
+        if (this.changeLog) {
+            this._storePosition('states', this.changeLog.position, clean);
+        }
+    }
+
+    /**
+     * Apply a change of the master to this copy and publish it to the subscribers of this host
      *
      * @param record the received change
      * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
@@ -329,31 +365,81 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
         this._getChangeLog().follow(record, change => {
             if (change.op === 'meta') {
                 this.setMeta(change.id, change.value);
-                return;
-            }
-
-            this.followedExpires.delete(change.id);
-            if (change.op === 'del') {
+            } else if (change.op === 'del') {
                 this._delState(change.id);
-                return;
-            }
-
-            this._setStateDirect(change.id, change.state);
-            if (change.expire) {
-                this.followedExpires.set(change.id, change.expire);
+            } else if (change.op === 'set') {
+                this._setStateDirect(change.id, change.state);
+                this._setExpire(change.id, change.expire);
             }
         });
     }
 
     /**
-     * Let the states of the former master expire from now on, because this host becomes the master.
-     * Their whole time starts again, as nobody could renew them during the change
+     * Replace all states by a whole copy of the master. Only what is different is written and published
+     *
+     * @param entries everything the master has
+     * @param position position of the copy
      */
-    _takeOverExpires(): void {
-        for (const [id, expire] of this.followedExpires) {
-            this.stateExpires[id] = setTimeout(() => this._expireState(id), expire * 1000);
+    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition): void {
+        this._getChangeLog().replace(position, () => {
+            const ids = new Set(entries.map(([id]) => id));
+            Object.keys(this.dataset)
+                .filter(id => id !== this.META_ID && !ids.has(id))
+                .forEach(id => this._delState(id));
+
+            this._replaceMeta();
+            for (const [id, value, expire] of entries) {
+                if (id === this.META_ID) {
+                    this._replaceMeta(value as MetaObject);
+                    continue;
+                }
+                if (!isDeepStrictEqual(this.dataset[id], value)) {
+                    this._setStateDirect(id, value as ioBroker.State);
+                }
+                this._setExpire(id, expire);
+            }
+        });
+    }
+
+    /**
+     * Refuse or allow the changes of all clients. States only expire while changes are allowed: the master sends their
+     * deletion to the copy, so both never disagree
+     *
+     * @param isReadOnly whether clients can only read
+     */
+    override _setReadOnly(isReadOnly: boolean): void {
+        super._setReadOnly(isReadOnly);
+        for (const [id, expire] of this.expires) {
+            clearTimeout(this.stateExpires[id]);
+            delete this.stateExpires[id];
+            if (!isReadOnly) {
+                // their whole time starts again, as nobody could renew them during the change of the master
+                this.stateExpires[id] = setTimeout(() => this._expireState(id), expire * 1000);
+            }
         }
-        this.followedExpires.clear();
+    }
+
+    /**
+     * Get the seconds until a state expires
+     *
+     * @param id ID of the state
+     */
+    protected override _getExpire(id: string): number | undefined {
+        return this.expires.get(id);
+    }
+
+    /**
+     * Remember when a state expires
+     *
+     * @param id ID of the state
+     * @param expire seconds until it expires
+     */
+    private _setExpire(id: string, expire: number | undefined): void {
+        if (expire) {
+            this.expires.set(id, expire);
+        } else {
+            this.expires.delete(id);
+        }
     }
 
     /**

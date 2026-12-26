@@ -63,6 +63,9 @@ export class ChangeLog<TChange> {
     #length = 0;
     #following = false;
 
+    /** Called after every change made on this host */
+    onAppend: ((record: ChangeRecord) => void) | null = null;
+
     /**
      * @param options position to start from and the limits of the log
      */
@@ -98,6 +101,7 @@ export class ChangeLog<TChange> {
             record.previousEpochId = this.#previous.epochId;
         }
         this.#add(record);
+        this.onAppend?.(record);
         return record;
     }
 
@@ -130,6 +134,29 @@ export class ChangeLog<TChange> {
     }
 
     /**
+     * Replace the content of the database by a whole copy of the master. The changes kept so far do not lead to it, so
+     * they are dropped. If applying it throws, the content is of no known position anymore
+     *
+     * @param position position of the copy
+     * @param apply writes the copy to the database, everything it writes must happen synchronously
+     */
+    replace(position: ChangePosition, apply: () => void): void {
+        this.#records = [];
+        this.#first = 0;
+        this.#length = 0;
+        this.#previous = null;
+        this.#position = { ...this.#position, epochId: randomUUID() };
+
+        this.#following = true;
+        try {
+            apply();
+        } finally {
+            this.#following = false;
+        }
+        this.#position = { ...position };
+    }
+
+    /**
      * Start a new epoch, because this host becomes the master
      *
      * @param epoch the new epoch
@@ -151,10 +178,11 @@ export class ChangeLog<TChange> {
      * Get all changes a copy is missing
      *
      * @param position position of the copy
-     * @returns the missing changes, or null if the copy needs the whole database: its position is no longer kept, or
+     * @param limit number of changes to get at most
+     * @returns the missing changes, the oldest first, or null if the copy needs the whole database: its position is no longer kept, or
      * it has changes that are unknown here
      */
-    since(position: ChangePosition): ChangeRecord[] | null {
+    since(position: ChangePosition, limit = Infinity): ChangeRecord[] | null {
         if (!this.#isShared(position)) {
             return null;
         }
@@ -162,7 +190,8 @@ export class ChangeLog<TChange> {
         if (missing > this.size) {
             return null;
         }
-        return missing ? this.#records.slice(-missing) : [];
+        const start = this.#records.length - missing;
+        return this.#records.slice(start, start + limit);
     }
 
     /**
