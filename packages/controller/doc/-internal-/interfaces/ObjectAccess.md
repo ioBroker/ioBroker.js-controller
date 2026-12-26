@@ -6,7 +6,7 @@
 
 # Interface: ObjectAccess
 
-Defined in: [adapter/src/lib/adapter/managers/SubscriptionManager.ts:14](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/adapter/src/lib/adapter/managers/SubscriptionManager.ts#L14)
+Defined in: [adapter/src/lib/adapter/managers/SubscriptionManager.ts:14](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/adapter/src/lib/adapter/managers/SubscriptionManager.ts#L14)
 
 Reads the objects matching a pattern, used to discover alias objects during state subscription.
 
@@ -16,7 +16,7 @@ Reads the objects matching a pattern, used to discover alias objects during stat
 
 > **getForeignStateObjects**(`pattern`, `options?`): `Promise`\<`Record`\<`string`, [`AnyObject`](../type-aliases/AnyObject.md)\>\>
 
-Defined in: [adapter/src/lib/adapter/managers/SubscriptionManager.ts:20](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/adapter/src/lib/adapter/managers/SubscriptionManager.ts#L20)
+Defined in: [adapter/src/lib/adapter/managers/SubscriptionManager.ts:20](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/adapter/src/lib/adapter/managers/SubscriptionManager.ts#L20)
 
 Objects matching `pattern`, keyed by id. Bound to the legacy `getForeignObjects(pattern, null, null, options)`
 call, whose `null` type/enums args clobber `options` — so no type filter and no user-ACL are applied;

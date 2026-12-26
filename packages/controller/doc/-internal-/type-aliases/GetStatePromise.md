@@ -8,4 +8,4 @@
 
 > **GetStatePromise** = `Promise`\<[`CallbackReturnTypeOf`](CallbackReturnTypeOf.md)\<[`GetStateCallback`](GetStateCallback.md)\>\>
 
-Defined in: [types-dev/index.d.ts:783](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/index.d.ts#L783)
+Defined in: [types-dev/index.d.ts:783](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/index.d.ts#L783)
