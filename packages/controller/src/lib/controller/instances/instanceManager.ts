@@ -564,10 +564,18 @@ export class InstanceManager {
      * Whether the object of an instance is gone. It asks the database and not `procs`, because the object change
      * handler may have removed the entry already: it does not wait for the end of an instance it had to kill.
      *
+     * Does not ask the database while the controller is stopping, because the databases may already be closing.
+     *
      * @param id id of the instance
-     * @returns false if this cannot be told, so that a database problem cannot look like a deleted instance
+     * @returns false if this cannot be told, so that a database problem cannot look like a deleted instance, and
+     * always false while the controller is stopping
      */
     async #isInstanceDeleted(id: ioBroker.ObjectIDs.Instance): Promise<boolean> {
+        // the databases may already be closing, and the database client logs a failed call as error itself
+        if (this.#options.state.isStopping) {
+            return false;
+        }
+
         try {
             return !(await this.#options.objects.objectExists(id));
         } catch {
@@ -676,6 +684,9 @@ export class InstanceManager {
      */
     async #cleanAutoSubscribe(instance: string, autoInstance: ioBroker.ObjectIDs.Instance): Promise<void> {
         const { states, logger, hostLogPrefix, statistics } = this.#options;
+        if (this.#options.state.isStopping) {
+            return;
+        }
 
         statistics.countInput();
         const state = await states.getState(`${autoInstance}.subscribes`);
@@ -723,10 +734,16 @@ export class InstanceManager {
      * hiccup. A subscription which stays behind is corrected the next time the subscribing instance writes its
      * list; a skipped restart would keep the adapter down until the next object change.
      *
+     * Does nothing while the controller is stopping: all instances end anyway, and the databases may already be
+     * closing.
+     *
      * @param instanceID The full instance id (e.g. "system.adapter.admin.0")
      */
     async cleanAutoSubscribes(instanceID: ioBroker.ObjectIDs.Instance): Promise<void> {
-        const { objects, logger, hostLogPrefix } = this.#options;
+        const { objects, logger, hostLogPrefix, state } = this.#options;
+        if (state.isStopping) {
+            return;
+        }
         const instance = instanceID.substring(15); // get name.0
 
         let res;
@@ -737,7 +754,8 @@ export class InstanceManager {
                 endkey: `${SYSTEM_ADAPTER_PREFIX}${HIGHEST_UNICODE_SYMBOL}`,
             });
         } catch (e) {
-            logger.warn(
+            // the stop may have begun in the meantime and closed the databases
+            logger[state.isStopping ? 'debug' : 'warn'](
                 `${hostLogPrefix} Cannot read the instances to clean the subscribes of ${instanceID}: ${e.message}`,
             );
             return;
@@ -750,7 +768,9 @@ export class InstanceManager {
                 .map(row =>
                     // one instance whose subscribes cannot be read or written must not stop the others either
                     this.#cleanAutoSubscribe(instance, row.id).catch(e =>
-                        logger.warn(`${hostLogPrefix} Cannot clean the subscribes of ${row.id}: ${e.message}`),
+                        logger[state.isStopping ? 'debug' : 'warn'](
+                            `${hostLogPrefix} Cannot clean the subscribes of ${row.id}: ${e.message}`,
+                        ),
                     ),
                 ),
         );
