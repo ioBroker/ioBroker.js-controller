@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 
 import { ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
-import type { FileDbSettings } from '@iobroker/db-base';
+import type { FileDbSettings, SubscriptionClient } from '@iobroker/db-base';
 import { JsonlDB, type JsonlDBOptions } from '@alcalzone/jsonl-db';
 import { tools } from '@iobroker/js-controller-common-db';
 
@@ -94,17 +94,7 @@ function normalizeJsonlOptions(
  * This class inherits InMemoryFileDB class and adds all relevant logic for objects,
  * including the available methods for use by js-controller directly
  */
-export class ObjectsInMemoryJsonlDB<
-    THandler extends {
-        _subscribe?: Record<
-            string,
-            {
-                pattern: string;
-                regex: RegExp;
-            }[]
-        >;
-    },
-> extends ObjectsInMemoryFileDB<THandler> {
+export class ObjectsInMemoryJsonlDB<THandler extends SubscriptionClient> extends ObjectsInMemoryFileDB<THandler> {
     private readonly _db: JsonlDB<ioBroker.AnyObject | ioBroker.DesignObject>;
     private _backupInterval: NodeJS.Timeout | undefined;
 
