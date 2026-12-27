@@ -35,11 +35,12 @@ if [ ! -f /opt/iobroker/prepared ]; then
         # the instance 3
         iob add pairtest --enabled
     else
-        iob redundancy setup $options --partner 172.30.0.12 --direct 172.31.0.11 --direct-partner 172.31.0.12
         # 0 is an adapter that knows nothing about the pair, 1 is prepared for it, and 2 only works on one host
         for _ in 0 1 2; do
             iob add pairtest --enabled
         done
+        # they belong to the host with its former name until here
+        iob redundancy setup $options --partner 172.30.0.12 --direct 172.31.0.11 --direct-partner 172.31.0.12
         iob object extend system.adapter.pairtest.1 '{ "common": { "redundancy": { "mode": "hot", "hosts": { "172.30.0.11": { "place": "a" }, "172.30.0.12": { "place": "b" } } } } }'
         iob object extend system.adapter.pairtest.2 '{ "common": { "redundancy": { "mode": "none", "host": "172.30.0.11" } } }'
     fi

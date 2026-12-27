@@ -204,7 +204,10 @@ function initYargs(): ReturnType<typeof yargs> {
                         },
                         join: { describe: 'This host gets the data of the other one', type: 'boolean' },
                         key: { describe: 'Key of the pair, only to join', type: 'string' },
-                        hostname: { describe: 'Common name of both hosts, only to join', type: 'string' },
+                        hostname: {
+                            describe: 'Common name of both hosts, if it is not the one of the first host',
+                            type: 'string',
+                        },
                     },
                 )
                 .command('service', 'Print the systemd service of the redundancy agent', {})

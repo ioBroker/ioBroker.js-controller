@@ -16,6 +16,7 @@ import {
 } from '@/lib/setup/setupRedundancy.js';
 import { sendToHostFromCli } from './cliTools.js';
 import { CLICommand, type CLICommandOptions } from './cliCommand.js';
+import { CLIHost } from './cliHost.js';
 import * as CLI from './messages.js';
 
 /** How long the host may take to answer */
@@ -69,7 +70,7 @@ export class CLIRedundancy extends CLICommand {
         this.options.callback();
     }
 
-    /** Write the settings of this host, and show what to do on the other one */
+    /** Check the settings of this host, and give it and its instances the common name of the pair */
     #setup(): void {
         const { callback } = this.options;
         const options = this.options as PairArguments & { hostname?: string };
@@ -99,7 +100,36 @@ export class CLIRedundancy extends CLICommand {
             console.error(`Cannot set up the pair: ${e.message}`);
             return void callback(EXIT_CODES.INVALID_ARGUMENTS);
         }
-        const name = options.hostname ?? tools.getHostName();
+        const formerName = tools.getHostName();
+        const name = options.hostname ?? formerName;
+        if (settings.copy || name === formerName) {
+            // a host that joins gets the instances of the other one
+            return this.#writeSettings(settings, name);
+        }
+        if (former?.enabled) {
+            console.error(
+                `Cannot set up the pair: both hosts already have the name "${formerName}". To change it, end the pair with "iobroker redundancy disable" on both hosts first.`,
+            );
+            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        // else the instances would belong to a host that does not exist anymore, and nobody would start them
+        new CLIHost({
+            ...this.options,
+            callback: exitCode => (exitCode ? callback(exitCode) : this.#writeSettings(settings, name)),
+        }).renameHost(formerName, name);
+    }
+
+    /**
+     * Write the settings of this host, and show what to do on the other one
+     *
+     * @param settings the settings of the pair
+     * @param name the common name of both hosts
+     */
+    #writeSettings(settings: ReturnType<typeof createPairSettings>, name: string): void {
+        const { callback } = this.options;
+        const file = tools.getConfigFileName();
+        const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
+        const former = config.redundancy;
         config.system.hostname = name;
         // what the user has added by hand stays
         const { port, priority, startWaitTime, outdatedWaitTime, instanceStartInterval } = former ?? {};

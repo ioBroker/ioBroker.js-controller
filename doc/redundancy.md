@@ -46,7 +46,9 @@ On the host with the existing system:
 iobroker redundancy setup --shared 192.168.1.10 --partner 192.168.1.12 --direct 10.10.10.1 --direct-partner 10.10.10.2
 ```
 
-It finds out the own address and the router, and writes the settings into `iobroker.json`. Then it shows how to install the agent as a service, and the command for the other host. That one gets everything from the first host, its own objects, states and files are replaced (with jsonl and file databases they are kept in `iobroker-data/backup-redundancy`).
+Both hosts get the name of this one. For another common name add `--hostname <name>` and stop ioBroker before, as the host and its instances are renamed.
+
+The command finds out the own address and the router, and writes the settings into `iobroker.json`. Then it shows how to install the agent as a service, and the command for the other host. That one gets everything from the first host, its own objects, states and files are replaced (with jsonl and file databases they are kept in `iobroker-data/backup-redundancy`).
 
 `iobroker redundancy status` shows the state of the pair, `iobroker redundancy move` makes the other host the master, e.g. before an update of the operating system, and `iobroker redundancy disable` ends it. If the master is broken and the slave has not got all data, it does not take over by itself. `iobroker redundancy takeover` on the slave lets it work with what it has.
 
