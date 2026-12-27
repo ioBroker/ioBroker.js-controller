@@ -10,6 +10,9 @@
 * (@GermanBluefox) Renaming a directory in the file or JSONL objects DB no longer moves the files of sibling directories whose name starts the same (renaming `demo` broke `demo-next`) (#3781)
 * (@GermanBluefox) Avoid DB closed errors of the controller and compact groups during shutdown (#3783)
 * (@GermanBluefox) The objects and states server of the jsonl and file databases looks up subscriptions without wildcard directly instead of testing a regex for each of them on every change. With many aliases, whose source states are all subscribed individually, this took most of the CPU time of the controller (#3785)
+* (@GermanBluefox) Fixed states with an expiration in the file and JSONL states DB that never expired if the controller had crashed or the power had failed, e.g. `system.adapter.<instance>.alive`: the instances ended with `already running` at the next start and only came up 30 seconds later
+* (@GermanBluefox) An instance with the fence on no longer ends after a lost connection if the objects database is back a moment later than the states database: it tries to confirm its host again until the time is over
+* (@GermanBluefox) Fixed the controller waiting for minutes at its end if another host that used its file or JSONL databases was switched off or not reachable anymore
 
 ## 8.0.2 (2026-12-16)
 * (@AlanSRU) **Behaviour change for multihost with Redis Sentinel:** where the fence is on (`system.fence`, else with more than one host) and both databases are Redis Sentinel, a host stops all its instances if a database does not answer for 60 s, also in a network partition that never closes the connection. Before, this needed `system.dbLossTimeout` in `iobroker.json`. The controller logs an info line at start when this default applies; set `system.dbLossTimeout` to `0` for the old behaviour. A value in `iobroker.json` still wins; `fence: false`, a single Redis server and file or JSONL databases are unchanged (#3520)

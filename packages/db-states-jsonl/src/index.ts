@@ -1,3 +1,4 @@
+export { StatesInMemoryJsonlDB } from './lib/states/statesInMemJsonlDB.js';
 export { Client } from '@iobroker/db-states-redis';
 export { StatesInMemoryServerClass as Server } from './lib/states/statesInMemServerClass.js';
 

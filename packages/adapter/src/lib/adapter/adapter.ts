@@ -42,6 +42,7 @@ import { objectsUtils, type Client as ObjectsInRedisClient } from '@iobroker/db-
 import packJson from '@iobroker/js-controller-adapter/package.json' with { type: 'json' };
 import { Log } from '@/lib/adapter/log.js';
 import { Validator } from './validator.js';
+import { retryUntil } from './retry.js';
 import {
     ACCESS_EVERY_READ,
     ACCESS_EVERY_WRITE,
@@ -13631,15 +13632,14 @@ export class AdapterClass extends EventEmitter {
         this._aliveTs = undefined;
 
         const limitMs = (this._config.objects.connectTimeout || 2_000) * 2;
-        let timer: NodeJS.Timeout | undefined;
         let obj: ioBroker.AnyObject | null;
         try {
-            obj = await Promise.race([
-                this.#objects.getObjectForFence(`system.adapter.${this.namespace}`),
-                new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => reject(new Error(`no answer within ${limitMs} ms`)), limitMs);
-                }),
-            ]);
+            // Both databases do not always lose their connections at the same time, so this one may be back in a moment
+            obj = await retryUntil(
+                () => this.#objects!.getObjectForFence(`system.adapter.${this.namespace}`),
+                limitMs,
+                () => this.terminated || !this.#objects,
+            );
         } catch (e) {
             this._fenced = true;
             // a normal error code, so the controller restarts the instance with its usual delay
@@ -13648,8 +13648,6 @@ export class AdapterClass extends EventEmitter {
                 EXIT_CODES.NO_CONNECTION_TO_OBJ_DB,
             );
             return false;
-        } finally {
-            clearTimeout(timer);
         }
 
         const host = (obj as ioBroker.InstanceObject | null)?.common?.host;

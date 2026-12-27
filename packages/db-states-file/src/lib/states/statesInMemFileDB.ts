@@ -63,8 +63,14 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
         if (settings.jsonlDB) {
             this.log.silly(`${this.namespace} States DB uses file write interval of ${this.writeFileInterval} ms`);
         }
+    }
 
-        // Reset expires, that are still in DB
+    /**
+     * Open the database, and remove the states that would have expired while it was closed. Their timers are lost if the
+     * controller crashed or the power failed
+     */
+    override async open(): Promise<void> {
+        await super.open();
         this._expireAll();
     }
 
