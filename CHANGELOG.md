@@ -13,6 +13,9 @@
 * (@GermanBluefox) Object views and `getForeignStates` with a pattern respect the rights of the user
 * (@GermanBluefox) Improved the check of the parameters of host commands
 * (@GermanBluefox) The objects and states server of the jsonl and file databases looks up subscriptions without wildcard directly instead of testing a regex for each of them on every change. With many aliases, whose source states are all subscribed individually, this took most of the CPU time of the controller (#3785)
+* (@GermanBluefox) Fixed states with an expiration in the file and JSONL states DB that never expired if the controller had crashed or the power had failed, e.g. `system.adapter.<instance>.alive`: the instances ended with `already running` at the next start and only came up 30 seconds later
+* (@GermanBluefox) An instance with the fence on no longer ends after a lost connection if the objects database is back a moment later than the states database: it tries to confirm its host again until the time is over
+* (@GermanBluefox) Fixed the controller waiting for minutes at its end if another host that used its file or JSONL databases was switched off or not reachable anymore
 * (@GermanBluefox) Fixed renaming in the file and JSONL objects DB failing with `Cannot convert undefined or null to object` if no file of the same ID was read or written since the start of the controller: the files were renamed on the disk, but their rights and mime types were lost
 * (@GermanBluefox) Fixed the file and JSONL objects DB losing the rights and mime types of files written within the last second when an empty directory of the same ID was deleted
 
