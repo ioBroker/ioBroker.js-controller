@@ -75,6 +75,7 @@ export async function openFileObjects(
                 .map(id => server._getObject(id) as ioBroker.InstanceObject)
                 .filter(object => object?.type === 'instance'),
         getRevision: () => channels.objects.log.position,
+        getObject: id => Promise.resolve((server._getObject(id) as ioBroker.AnyObject | undefined) ?? null),
     };
     server.waitForCopy = () => database.waitForCopy?.() ?? null;
     return database;

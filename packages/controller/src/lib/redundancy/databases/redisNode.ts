@@ -358,7 +358,7 @@ export class RedisNode {
         try {
             const { role, master_port: port } = await this.#getReplication();
             const isRight = mode === 'locked' || (role === 'slave' && Number(port) === this.#linkPort);
-            const [, replicas] = await this.#client.config('GET', 'min-replicas-to-write');
+            const [, replicas] = (await this.#client.config('GET', 'min-replicas-to-write')) as string[];
             if (generation !== this.#generation) {
                 return;
             }

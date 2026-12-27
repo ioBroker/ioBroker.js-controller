@@ -47,6 +47,12 @@ export interface PairDatabase {
 export interface PairObjects extends PairDatabase {
     /** Get all instances, of all hosts */
     getInstances: () => ioBroker.InstanceObject[];
+    /**
+     * Get an object
+     *
+     * @param id its ID
+     */
+    getObject: (id: string) => Promise<ioBroker.AnyObject | null>;
     /** Changes with every change of an instance */
     getRevision: () => unknown;
     /** Get a promise the writer of an object has to wait for, or null */

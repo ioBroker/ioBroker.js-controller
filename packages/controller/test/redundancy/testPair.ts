@@ -238,6 +238,20 @@ describe('Redundant pair in containers', function () {
     );
 
     check(
+        'js-controller of the slave is newer',
+        async () => {
+            // what the master writes as its version
+            const change = JSON.stringify({ common: { installedVersion: '1.0.0' } });
+            await pair.runCli(master, 'object', 'extend', 'system.host.pair', change);
+            await pair.runCli(master, 'redundancy', 'move');
+            await waitForSlave();
+            const log = await pair.exec(slave, 'cat', '/opt/iobroker/log/iobroker.current.log');
+            assert.match(log, /setup first" done/);
+        },
+        'other',
+    );
+
+    check(
         'adapter is updated',
         async () => {
             const getVersion = async (host: HostName): Promise<string> =>

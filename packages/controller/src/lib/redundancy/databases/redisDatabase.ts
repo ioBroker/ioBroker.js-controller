@@ -131,6 +131,11 @@ class RedisInstances {
         this.#subscriber.disconnect();
     }
 
+    async getObject(id: string): Promise<ioBroker.AnyObject | null> {
+        const text = await this.#client.get(`${this.#namespace}.o.${id}`);
+        return text ? JSON.parse(text) : null;
+    }
+
     async #update(): Promise<void> {
         try {
             const instances = await this.#read();
@@ -189,6 +194,7 @@ export async function openRedisObjects(
         },
         getInstances: () => instances.instances,
         getRevision: () => instances.revision,
+        getObject: id => instances.getObject(id),
         close: async () => {
             instances.close();
             await database.close();
