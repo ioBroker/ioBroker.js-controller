@@ -271,11 +271,16 @@ export class ReplicationServer {
                 .catch(e => this.#debug(`Connection of the slave has ended: ${e.message}`))
                 .finally(() => socket.destroy());
         });
-        server.on('tlsClientError', (e, socket) =>
+        server.on('tlsClientError', (e: NodeJS.ErrnoException, socket) => {
+            if (e.code === 'ECONNRESET') {
+                // e.g. the CLI of the other host only wants to know whether this one is running
+                this.#debug(`A connection has ended before it was established: ${e.message}`);
+                return;
+            }
             this.#options.logger.warn(
                 `${this.#options.logPrefix} Refused a connection of ${socket.remoteAddress}, it does not know the key of this pair: ${e.message}`,
-            ),
-        );
+            );
+        });
         server.listen(port, host);
         await once(server, 'listening');
         this.#servers.push(server);
