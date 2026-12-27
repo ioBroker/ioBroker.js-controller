@@ -162,9 +162,14 @@ export function createInstanceExitHandler(
         const { logger, hostLogPrefix, hostObjectPrefix, instances, statistics, state } = options;
         const { procs, compactProcs, stopTimeouts } = instances;
 
-        instances
-            .setInstanceOfflineStates(id)
-            .catch(e => logger.error(`${hostLogPrefix} Cannot set instance ${id} offline: ${e.message}`));
+        instances.setInstanceOfflineStates(id).catch(e => {
+            // while the host stops, the databases may already be closing
+            if (state.isStopping) {
+                logger.debug(`${hostLogPrefix} Cannot set instance ${id} offline while stopping: ${e.message}`);
+            } else {
+                logger.error(`${hostLogPrefix} Cannot set instance ${id} offline: ${e.message}`);
+            }
+        });
 
         // if we have waiting kill timeouts from stopInstance clear them
         // and resolve the pending stop because the process ended now
@@ -178,7 +183,10 @@ export function createInstanceExitHandler(
             }
         }
 
-        await instances.cleanAutoSubscribes(id);
+        // on a full stop all instances end anyway, so there is nothing to clean
+        if (!state.isStopping) {
+            await instances.cleanAutoSubscribes(id);
+        }
 
         const proc = procs[id];
 

@@ -1,13 +1,10 @@
 import { StatesInMemoryFileDB } from '@iobroker/db-states-file';
+import type { SubscriptionClient } from '@iobroker/db-base';
 import assert from 'node:assert/strict';
 import { useFakeTimers } from 'sinon';
 
-type TestHandler = {
-    _subscribe?: Record<string, { pattern: string; regex: RegExp }[]>;
-};
-
-function createStatesDb(): StatesInMemoryFileDB<TestHandler> {
-    const db = Object.create(StatesInMemoryFileDB.prototype) as StatesInMemoryFileDB<TestHandler>;
+function createStatesDb(): StatesInMemoryFileDB<SubscriptionClient> {
+    const db = Object.create(StatesInMemoryFileDB.prototype) as StatesInMemoryFileDB<SubscriptionClient>;
 
     Reflect.set(db, 'session', {});
     Reflect.set(db, 'sessionExpires', {});

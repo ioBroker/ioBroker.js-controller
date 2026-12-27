@@ -3824,7 +3824,7 @@ export class ObjectsInRedisClient {
         }
         if (obj) {
             // Check permissions
-            if (utils.checkObject(obj, userContext, CONSTS.ACCESS_READ)) {
+            if (utils.mayReadObject(obj, userContext)) {
                 return tools.maybeCallbackWithError(callback, null, obj);
             }
             return tools.maybeCallbackWithError(callback, ERRORS.ERROR_PERMISSION);
@@ -3980,7 +3980,7 @@ export class ObjectsInRedisClient {
                     continue;
                 }
 
-                if (r.test(keys[i]) && utils.checkObject(meta, userContext, CONSTS.ACCESS_READ)) {
+                if (r.test(keys[i]) && utils.mayReadObject(meta, userContext)) {
                     if (!dontModify) {
                         result.push(keys[i].substring(this.objNamespaceL));
                     } else {
@@ -4136,7 +4136,7 @@ export class ObjectsInRedisClient {
                         result.push({ error: ERRORS.ERROR_PERMISSION });
                         continue;
                     }
-                    if (utils.checkObject(obj, userContext, CONSTS.ACCESS_READ)) {
+                    if (utils.mayReadObject(obj, userContext)) {
                         result.push(obj);
                     } else {
                         result.push({ error: ERRORS.ERROR_PERMISSION });
@@ -4377,6 +4377,10 @@ export class ObjectsInRedisClient {
         } catch (e) {
             this.log.error(`${this.namespace} Cannot parse ${id} - ${oldObjStr}: ${e.message}`);
             throw new Error(`Cannot parse ${id} - ${oldObjStr}: ${e.message}`);
+        }
+
+        if (!utils.mayWriteObject(id, oldObj, userContext)) {
+            throw new Error(ERRORS.ERROR_PERMISSION);
         }
 
         if (!tools.checkNonEditable(oldObj, obj)) {
@@ -4675,7 +4679,7 @@ export class ObjectsInRedisClient {
             oldObj = null;
         }
 
-        if (!utils.checkObject(oldObj, userContext, CONSTS.ACCESS_WRITE)) {
+        if (!utils.mayWriteObject(id, oldObj, userContext, true)) {
             throw new Error(ERRORS.ERROR_PERMISSION);
         } else {
             const commands: string[][] = [];
@@ -4841,7 +4845,7 @@ export class ObjectsInRedisClient {
                 }) as ObjectIdValue[];
             }
             return arr.filter(obj => {
-                // only filter parse Errors
+                // only filter parse errors and objects the user may not read
                 return obj.value !== null;
             }) as ObjectIdValue[];
         };
@@ -4912,6 +4916,10 @@ export class ObjectsInRedisClient {
                     if (!obj) {
                         this.log.error(`${this.namespace} empty object!`);
                         return { id: 'parseError', value: null };
+                    }
+
+                    if (!utils.mayReadObject(obj, userContext)) {
+                        return { id: 'noPermission', value: null };
                     }
 
                     if (matches[2] && matches[2].trim() === 'doc._id') {
@@ -4998,7 +5006,10 @@ export class ObjectsInRedisClient {
                 const currRows = objs.map(obj => {
                     try {
                         const scriptObj: ioBroker.ScriptObject = JSON.parse(obj);
-                        return { id: scriptObj._id, value: scriptObj };
+                        return {
+                            id: scriptObj._id,
+                            value: utils.mayReadObject(scriptObj, userContext) ? scriptObj : null,
+                        };
                     } catch {
                         this.log.error(`${this.namespace} Cannot parse JSON: ${obj}`);
                         return { id: 'parseError', value: null };
@@ -5054,7 +5065,7 @@ export class ObjectsInRedisClient {
                 const currRows = objs.map(_obj => {
                     try {
                         const obj: ioBroker.AnyObject = JSON.parse(_obj);
-                        return { id: obj._id, value: obj };
+                        return { id: obj._id, value: utils.mayReadObject(obj, userContext) ? obj : null };
                     } catch {
                         this.log.error(`${this.namespace} Cannot parse JSON: ${_obj}`);
                         return { id: 'parseError', value: null };
@@ -5110,7 +5121,7 @@ export class ObjectsInRedisClient {
                 const currRows = objs.map(_obj => {
                     try {
                         const obj: ioBroker.AnyObject = JSON.parse(_obj);
-                        return { id: obj._id, value: obj };
+                        return { id: obj._id, value: utils.mayReadObject(obj, userContext) ? obj : null };
                     } catch {
                         this.log.error(`${this.namespace} Cannot parse JSON: ${_obj}`);
                         return { id: 'parseError', value: null };
@@ -5173,7 +5184,7 @@ export class ObjectsInRedisClient {
                         continue;
                     }
 
-                    if (obj?.common?.custom) {
+                    if (obj?.common?.custom && utils.mayReadObject(obj, userContext)) {
                         if (useFullObject) {
                             rows.push({ id: obj._id, value: obj });
                         } else {
@@ -5253,7 +5264,7 @@ export class ObjectsInRedisClient {
                 this.log.error(`${this.namespace} Cannot parse JSON ${keys[i]}: ${objs[i]}`);
                 continue;
             }
-            if (!utils.checkObject(obj, userContext, CONSTS.ACCESS_READ)) {
+            if (!utils.mayReadObject(obj, userContext)) {
                 continue;
             }
 
@@ -5498,7 +5509,7 @@ export class ObjectsInRedisClient {
                     continue;
                 }
 
-                if (!obj || !utils.checkObject(obj, userContext, CONSTS.ACCESS_READ)) {
+                if (!obj || !utils.mayReadObject(obj, userContext)) {
                     continue;
                 }
                 // @ts-expect-error TODO we are returning type Object for ease of use to devs, but formally these are AnyObjects, e.g. not guaranteed to have common
@@ -5637,7 +5648,7 @@ export class ObjectsInRedisClient {
             this.log.error(`${this.namespace} Cannot parse JSON ${id}: ${oldObjStr}`);
             throw new Error(`Cannot parse JSON ${id}: ${oldObjStr}`);
         }
-        if (!utils.checkObject(oldObj, userContext, CONSTS.ACCESS_WRITE)) {
+        if (!utils.mayWriteObject(id, oldObj, userContext)) {
             throw new Error(ERRORS.ERROR_PERMISSION);
         }
 
@@ -5828,11 +5839,7 @@ export class ObjectsInRedisClient {
         // Try to read by ID
         this._getObject(idOrName, userContext, (err, obj) => {
             // Assume it is ID
-            if (
-                obj &&
-                utils.checkObject(obj, userContext, CONSTS.ACCESS_READ) &&
-                (!type || obj.common?.type === type)
-            ) {
+            if (obj && utils.mayReadObject(obj, userContext) && (!type || obj.common?.type === type)) {
                 return tools.maybeCallbackWithError(callback, null, idOrName, obj.common.name);
             }
 

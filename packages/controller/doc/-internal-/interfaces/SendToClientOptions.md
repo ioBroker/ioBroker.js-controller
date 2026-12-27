@@ -6,7 +6,7 @@
 
 # Interface: SendToClientOptions
 
-Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:29](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L29)
+Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:29](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L29)
 
 Options for sending a message to a single UI client
 
@@ -16,7 +16,7 @@ Options for sending a message to a single UI client
 
 > **clientId**: `string`
 
-Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:31](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L31)
+Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:31](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L31)
 
 ID of the client to send the message to, will send to all if omitted
 
@@ -26,7 +26,7 @@ ID of the client to send the message to, will send to all if omitted
 
 > **data**: `unknown`
 
-Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:33](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L33)
+Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:33](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L33)
 
 Data to send to the client
 
@@ -36,6 +36,6 @@ Data to send to the client
 
 > **states**: [`StateRedisClient`](../classes/StateRedisClient.md)
 
-Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:35](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L35)
+Defined in: [adapter/src/lib/adapter/userInterfaceMessagingController.ts:35](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/adapter/src/lib/adapter/userInterfaceMessagingController.ts#L35)
 
 The states db

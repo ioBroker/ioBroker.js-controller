@@ -6,7 +6,7 @@
 
 # Interface: BackupSettings
 
-Defined in: [types-dev/config.d.ts:242](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/config.d.ts#L242)
+Defined in: [types-dev/config.d.ts:242](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/config.d.ts#L242)
 
 Settings of the backups created with `iobroker backup`
 
@@ -16,7 +16,7 @@ Settings of the backups created with `iobroker backup`
 
 > `optional` **encryption?**: [`BackupEncryptionSettings`](BackupEncryptionSettings.md)
 
-Defined in: [types-dev/config.d.ts:244](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/config.d.ts#L244)
+Defined in: [types-dev/config.d.ts:244](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/config.d.ts#L244)
 
 Encrypt every backup, also without `--encrypt`. Absent: backups are only encrypted with `--encrypt`
 
@@ -26,7 +26,7 @@ Encrypt every backup, also without `--encrypt`. Absent: backups are only encrypt
 
 > `optional` **restoreOnStart?**: `boolean`
 
-Defined in: [types-dev/config.d.ts:251](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/config.d.ts#L251)
+Defined in: [types-dev/config.d.ts:251](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/config.d.ts#L251)
 
 Restore the newest backup from the folder `iobroker-restore` of a USB stick or of a drive below `/mnt` or `/media`
 when the controller starts, as long as the system is fresh. Off when absent - ready-made images switch it on,

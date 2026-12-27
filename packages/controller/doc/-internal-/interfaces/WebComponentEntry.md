@@ -6,7 +6,7 @@
 
 # Interface: WebComponentEntry
 
-Defined in: [types-dev/objects.d.ts:755](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/objects.d.ts#L755)
+Defined in: [types-dev/objects.d.ts:755](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L755)
 
 A web component of `common.webComponents` with a short form of its manifest. The manifest stays the source:
 the short form is generated from it (`@iobroker/web-components`) and copied into the repository, so that a
@@ -19,7 +19,7 @@ as `common` is copied into every instance object
 
 > `optional` **icon?**: `string`
 
-Defined in: [types-dev/objects.d.ts:763](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/objects.d.ts#L763)
+Defined in: [types-dev/objects.d.ts:763](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L763)
 
 Picture of the component, as in the manifest: relative to the manifest file, or a `data:` URL
 
@@ -29,7 +29,7 @@ Picture of the component, as in the manifest: relative to the manifest file, or 
 
 > **manifest**: `string`
 
-Defined in: [types-dev/objects.d.ts:757](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/objects.d.ts#L757)
+Defined in: [types-dev/objects.d.ts:757](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L757)
 
 The manifest file (`.json`), relative to the admin folder, like a plain entry of `webComponents`
 
@@ -39,7 +39,7 @@ The manifest file (`.json`), relative to the admin folder, like a plain entry of
 
 > **name**: [`StringOrTranslated`](../type-aliases/StringOrTranslated.md)
 
-Defined in: [types-dev/objects.d.ts:761](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/objects.d.ts#L761)
+Defined in: [types-dev/objects.d.ts:761](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L761)
 
 Name of the component, as in the manifest
 
@@ -49,7 +49,7 @@ Name of the component, as in the manifest
 
 > `optional` **size?**: `object`
 
-Defined in: [types-dev/objects.d.ts:765](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/objects.d.ts#L765)
+Defined in: [types-dev/objects.d.ts:765](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L765)
 
 The size the element looks best in, as in the manifest
 
@@ -77,6 +77,6 @@ In px
 
 > **tag**: `string`
 
-Defined in: [types-dev/objects.d.ts:759](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/objects.d.ts#L759)
+Defined in: [types-dev/objects.d.ts:759](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L759)
 
 Name of the custom element, as in the manifest

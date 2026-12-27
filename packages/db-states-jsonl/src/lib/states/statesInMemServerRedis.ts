@@ -11,24 +11,13 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { inspect, isDeepStrictEqual } from 'node:util';
 
-import { RedisHandler, type ConnectionOptions, type FileDbSettings } from '@iobroker/db-base';
+import { RedisHandler, type ConnectionOptions, type FileDbSettings, type SubscriptionClient } from '@iobroker/db-base';
 import { StatesInMemoryJsonlDB } from './statesInMemJsonlDB.js';
 import { getLocalAddress } from '@iobroker/js-controller-common-db/tools';
 import { EXIT_CODES } from '@iobroker/js-controller-common-db';
 import { SET_STATE_SCRIPT_MARKER } from '@iobroker/db-states-redis';
 
-/** Shape of the dynamic subscription registry attached to redis client handlers */
-type SubscriptionRegistry = Record<string, { pattern: string; regex: RegExp }[]>;
-
-type RedisHandlerInternal = RedisHandler & {
-    _subscribe?: Record<
-        string,
-        {
-            pattern: string;
-            regex: RegExp;
-        }[]
-    >;
-};
+type RedisHandlerInternal = RedisHandler & SubscriptionClient;
 
 /**
  * This class inherits statesInMemoryFileDB class and adds socket.io communication layer
@@ -140,18 +129,18 @@ export class StatesInMemoryServer extends StatesInMemoryJsonlDB<RedisHandlerInte
         serialize: () => string,
     ): number {
         // `client` is a RedisHandler with a `_subscribe` registry attached dynamically by the base class
-        const subscriptions: SubscriptionRegistry | undefined = client._subscribe;
+        const subscriptions = client._subscribe;
         if (!subscriptions || !subscriptions[type]) {
             return 0;
         }
         const s = subscriptions[type];
 
-        const found = s.find(sub => sub.regex.test(id));
+        const pattern = s.findMatch(id);
 
-        if (found) {
+        if (pattern !== undefined) {
             if (type === 'meta') {
                 this.log.silly(`${this.namespace} Redis Publish Meta ${id}=${JSON.stringify(obj)}`);
-                const sendPattern = this.metaNamespace + found.pattern;
+                const sendPattern = this.metaNamespace + pattern;
                 const sendId = this.metaNamespace + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, obj]);
             } else {
@@ -165,7 +154,7 @@ export class StatesInMemoryServer extends StatesInMemoryJsonlDB<RedisHandlerInte
                 }
 
                 this.log.silly(`${this.namespace} Redis Publish State ${id}=${objString}`);
-                const sendPattern = (type === 'state' ? '' : this.namespaceStates) + found.pattern;
+                const sendPattern = (type === 'state' ? '' : this.namespaceStates) + pattern;
                 const sendId = (type === 'state' ? '' : this.namespaceStates) + id;
                 client.sendArray(null, ['pmessage', sendPattern, sendId, objString]);
             }

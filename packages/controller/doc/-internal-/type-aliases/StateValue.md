@@ -8,4 +8,4 @@
 
 > **StateValue** = `string` \| `number` \| `boolean` \| `null`
 
-Defined in: [types-dev/index.d.ts:323](https://github.com/ioBroker/ioBroker.js-controller/blob/ce71c7e13f97c4f421e38d32358804876baaee9a/packages/types-dev/index.d.ts#L323)
+Defined in: [types-dev/index.d.ts:323](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/index.d.ts#L323)

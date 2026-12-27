@@ -1,10 +1,12 @@
 export {
     InMemoryFileDB,
+    SubscriptionList,
     type ConnectionOptions,
     type DbStatus,
     type DbOptions,
     type FileDbSettings,
     type MetaObject,
+    type SubscriptionClient,
 } from './lib/inMemFileDB.js';
 export { RedisHandler } from './lib/redisHandler.js';
 export { FenceGate } from './lib/fenceGate.js';

@@ -635,7 +635,12 @@ export class Controller {
                     return;
                 }
 
-                return handleStateChange(this.#stateChangeDeps, id, stateOrMessage);
+                // the database client does not catch what this handler rejects with
+                try {
+                    await handleStateChange(this.#stateChangeDeps, id, stateOrMessage);
+                } catch (e) {
+                    this.#logDbErrorOnStop(`Cannot handle state change of "${id}": ${e.message}`);
+                }
             },
             connected: () => {
                 if (this.#statesDisconnectTimeout) {
@@ -741,7 +746,12 @@ export class Controller {
             },
             change: async (id, obj) => {
                 this.#auditLog?.handleObjectChange(id, obj);
-                await this.#instances?.handleObjectChange(id, obj);
+                // the database client does not catch what this handler rejects with
+                try {
+                    await this.#instances?.handleObjectChange(id, obj);
+                } catch (e) {
+                    this.#logDbErrorOnStop(`Cannot handle object change of "${id}": ${e.message}`);
+                }
             },
             primaryHostLost: () => {
                 if (!this.#state.isStopping) {
@@ -916,6 +926,19 @@ export class Controller {
             },
         });
         this.#dbLossWatchdog.start();
+    }
+
+    /**
+     * Log an error of a database call, only at debug level while stopping, because the databases may already be closing
+     *
+     * @param message The text to log, without the log prefix
+     */
+    #logDbErrorOnStop(message: string): void {
+        if (this.#state.isStopping) {
+            this.#logger.debug(`${this.#hostLogPrefix} ${message}`);
+        } else {
+            this.#logger.error(`${this.#hostLogPrefix} ${message}`);
+        }
     }
 
     /**

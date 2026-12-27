@@ -4,6 +4,7 @@ import {
     aptFullUpgradeCommand,
     aptUpgradeablePackageNames,
     aptUpgradeCommand,
+    yumUpgradeCommands,
     PacketManager,
 } from './setupPacketManager.js';
 
@@ -51,6 +52,29 @@ describe('aptUpgradeCommand', () => {
             { name: 'tzdata', version: 2 as unknown as string },
         ]) {
             assert.throws(() => aptUpgradeCommand([{ name: 'openssl' }, packet], false), /Invalid package name/);
+        }
+    });
+});
+
+describe('yumUpgradeCommands', () => {
+    it('upgrades every packet, to a version if one is given', () => {
+        assert.deepEqual(yumUpgradeCommands([{ name: 'glibc.x86_64' }, { name: 'gtk2+', version: '2.34-60.el9' }]), [
+            'upgrade -y glibc.x86_64',
+            'install -y gtk2+-2.34-60.el9',
+        ]);
+    });
+
+    it('refuses what is no package name or version', () => {
+        for (const packet of [
+            { name: 'curl; id' },
+            { name: '$(id)' },
+            { name: '-y' },
+            { name: '' },
+            { name: 'curl', version: '1 && id' },
+            { name: 'curl', version: 7 },
+            null,
+        ]) {
+            assert.throws(() => yumUpgradeCommands([packet as any]), /Invalid package name or version/);
         }
     });
 });

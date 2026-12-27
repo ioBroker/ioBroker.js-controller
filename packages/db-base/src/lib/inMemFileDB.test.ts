@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { InMemoryFileDB } from './inMemFileDB.js';
+import { InMemoryFileDB, SubscriptionList, type SubscriptionClient } from './inMemFileDB.js';
 
 interface TestClient {
     name: string;
@@ -121,5 +121,122 @@ describe('InMemoryFileDB.publishAll', () => {
             { client: 'a', json: 'null' },
             { client: 'b', json: 'null' },
         ]);
+    });
+
+    it('subscribes and unsubscribes a single pattern and an array of patterns', async () => {
+        const client: SubscriptionClient = {};
+
+        db.handleSubscribe(client, 'state', 'test.0.a');
+        db.handleSubscribe(client, 'state', ['test.0.b', 'test.1.*']);
+        db.handleSubscribe(client, 'objects', 'test.0.c');
+
+        const states = client._subscribe!.state;
+        assert.equal(states.findMatch('test.0.a'), 'test.0.a');
+        assert.equal(states.findMatch('test.0.b'), 'test.0.b');
+        assert.equal(states.findMatch('test.1.x'), 'test.1.*');
+        // the types are independent of each other
+        assert.equal(states.findMatch('test.0.c'), undefined);
+
+        // with callback and with promise
+        await new Promise<void>(resolve => void db.handleUnsubscribe(client, 'state', 'test.0.a', resolve));
+        await db.handleUnsubscribe(client, 'state', ['test.0.b', 'test.1.*']);
+        // nothing subscribed for this type
+        await db.handleUnsubscribe(client, 'files', 'test.0.a');
+
+        assert.equal(states.findMatch('test.0.a'), undefined);
+        assert.equal(states.findMatch('test.0.b'), undefined);
+        assert.equal(states.findMatch('test.1.x'), undefined);
+        assert.equal(client._subscribe!.objects.findMatch('test.0.c'), 'test.0.c');
+    });
+});
+
+describe('SubscriptionList', () => {
+    let list: SubscriptionList;
+
+    beforeEach(() => {
+        list = new SubscriptionList();
+    });
+
+    it('matches an exact pattern only with the identical ID', () => {
+        list.add('test.0.state');
+
+        assert.equal(list.findMatch('test.0.state'), 'test.0.state');
+        assert.equal(list.findMatch('test.0.state1'), undefined);
+        assert.equal(list.findMatch('test.0.stat'), undefined);
+        assert.equal(list.findMatch('1test.0.state'), undefined);
+        assert.equal(list.findMatch('test.0.State'), undefined);
+        // the dot is no regex wildcard
+        assert.equal(list.findMatch('test.0Xstate'), undefined);
+    });
+
+    it('takes regex special characters literally', () => {
+        list.add('test.0.a+b(c)|d$');
+        list.add('test.1.a+b*');
+
+        assert.equal(list.findMatch('test.0.a+b(c)|d$'), 'test.0.a+b(c)|d$');
+        assert.equal(list.findMatch('test.0.aabc'), undefined);
+        assert.equal(list.findMatch('test.1.a+b.c'), 'test.1.a+b*');
+        assert.equal(list.findMatch('test.1.aab.c'), undefined);
+        assert.equal(list.findMatch('testX1.a+b.c'), undefined);
+    });
+
+    it('matches wildcards at the start, in the middle and at the end', () => {
+        list.add('*.alive');
+        list.add('system.*.cpu');
+        list.add('test.0.*');
+
+        assert.equal(list.findMatch('system.adapter.test.0.alive'), '*.alive');
+        assert.equal(list.findMatch('system.adapter.test.0.alive.x'), undefined);
+        assert.equal(list.findMatch('system.adapter.test.0.cpu'), 'system.*.cpu');
+        assert.equal(list.findMatch('my.system.adapter.test.0.cpu'), undefined);
+        assert.equal(list.findMatch('system.adapter.test.0.cpus'), undefined);
+        assert.equal(list.findMatch('test.0.a.b'), 'test.0.*');
+        assert.equal(list.findMatch('test.1.a.b'), undefined);
+        assert.equal(list.findMatch('my.test.0.a'), undefined);
+
+        list.add('*');
+        assert.equal(list.findMatch('test.1.a.b'), '*');
+    });
+
+    it('returns one match if an exact and a wildcard pattern match', () => {
+        list.add('test.0.*');
+        list.add('test.0.state');
+
+        assert.equal(list.findMatch('test.0.state'), 'test.0.state');
+        assert.equal(list.findMatch('test.0.other'), 'test.0.*');
+    });
+
+    it('removes a pattern subscribed twice with one unsubscribe', () => {
+        for (const pattern of ['test.0.state', 'test.0.*']) {
+            list.add(pattern);
+            list.add(pattern);
+            assert.equal(list.findMatch('test.0.state'), pattern);
+
+            list.delete(pattern);
+            assert.equal(list.findMatch('test.0.state'), undefined);
+        }
+    });
+
+    it('keeps a matching wildcard if the exact pattern is unsubscribed and vice versa', () => {
+        list.add('test.0.state');
+        list.add('test.0.*');
+
+        list.delete('test.0.state');
+        assert.equal(list.findMatch('test.0.state'), 'test.0.*');
+
+        list.add('test.0.state');
+        list.delete('test.0.*');
+        assert.equal(list.findMatch('test.0.state'), 'test.0.state');
+        assert.equal(list.findMatch('test.0.other'), undefined);
+    });
+
+    it('throws on an invalid pattern and does not subscribe it', () => {
+        for (const pattern of ['test.0.state?', 'test.0.state?*']) {
+            // the check uses a global regex, which only starts at the beginning again after a valid pattern
+            list.add(`valid.${pattern.length}`);
+
+            assert.throws(() => list.add(pattern), /is not a valid ID pattern/);
+            assert.equal(list.findMatch('test.0.state?'), undefined);
+        }
     });
 });
