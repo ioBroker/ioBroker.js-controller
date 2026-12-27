@@ -20,6 +20,24 @@ The direct line is a network cable between both hosts. It is optional, but witho
 
 Both hosts need the same version of js-controller and of Node.js (except during an update), the same type of databases, and the packages `iproute2`, `iputils-ping` and `iputils-arping`.
 
+## Try it
+
+Every run of the workflow [Redundancy](https://github.com/ioBroker/ioBroker.js-controller/actions/workflows/redundancy.yml) offers js-controller of this branch as the artifact `js-controller`. It is a zip with one `tgz` file. To build it yourself:
+
+```bash
+npm ci --ignore-scripts && npm run build
+node packages/controller/test/redundancy/pack.mjs
+```
+
+Make a backup first, then install the file on both hosts:
+
+```bash
+iobroker stop
+cd /opt/iobroker
+sudo -H -u iobroker npm install /tmp/iobroker.js-controller-<version>.tgz
+iobroker start
+```
+
 ## Setup
 
 On the host with the existing system:

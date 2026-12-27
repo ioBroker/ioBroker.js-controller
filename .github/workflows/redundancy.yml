@@ -54,3 +54,16 @@ jobs:
         env:
           DATABASE: ${{ matrix.database }}
           REPEAT: ${{ inputs.repeat || (github.event_name == 'push' && '1' || '5') }}
+
+      # one file to install on real hosts, see doc/redundancy.md
+      - name: Pack js-controller
+        if: matrix.database == 'jsonl'
+        run: node packages/controller/test/redundancy/pack.mjs
+
+      - name: Offer the package
+        if: matrix.database == 'jsonl'
+        uses: actions/upload-artifact@v7
+        with:
+          name: js-controller
+          path: iobroker.js-controller-*.tgz
+          retention-days: 30
