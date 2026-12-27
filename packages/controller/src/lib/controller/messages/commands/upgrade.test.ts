@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import sinon from 'sinon';
 import {
     checkUpgradeFile,
+    checkUpgradeTarget,
     createUpgradeCommands,
     type UpgradeCommandsDeps,
 } from '@/lib/controller/messages/commands/upgrade.js';
@@ -108,6 +109,30 @@ describe('host command upgradeAdapterWithWebserver', () => {
             assert.match((await checkUpgradeFile(join(dir, 'missing.tgz')))!, /does not exist/);
             assert.match((await checkUpgradeFile(join(dir, 'folder.tgz')))!, /is not a file/);
         });
+    });
+
+    it('takes only the name of an adapter and a version, nothing else that npm would install', async () => {
+        assert.equal(checkUpgradeTarget('admin', '8.3.29'), null);
+        assert.equal(checkUpgradeTarget('vis-2', '3.0.0-alpha.1'), null);
+        for (const [name, version] of [
+            ['admin', 'npm:other@1.0.0'],
+            ['admin', 'https://example.com/a.tgz'],
+            ['admin', 'latest'],
+            ['admin', undefined],
+            ['admin', { version: '1.0.0' }],
+            ['../admin', '1.0.0'],
+            ['admin@npm:other', '1.0.0'],
+            [undefined, '1.0.0'],
+        ]) {
+            assert.ok(checkUpgradeTarget(name, version), JSON.stringify([name, version]));
+        }
+
+        const { upgradeAdapterWithWebserver, sendTo, createUpgradeManager } = setup();
+        await upgradeAdapterWithWebserver(
+            request({ version: 'npm:other@1.0.0', adapterName: 'admin', port: 8081, useHttps: false }),
+        );
+        assert.equal(createUpgradeManager.callCount, 0);
+        assert.deepEqual(answer(sendTo), { result: false, error: '"npm:other@1.0.0" is not a version' });
     });
 
     it('upgrades to the version of the repository as before', async () => {
