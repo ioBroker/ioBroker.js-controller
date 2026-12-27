@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
-import pidUsage from 'pidusage';
 import deepClone from 'deep-clone';
 import semver from 'semver';
 // @ts-expect-error no ts file
@@ -18,6 +17,7 @@ import * as url from 'node:url';
 
 import {
     EXIT_CODES,
+    ProcessCpuMeter,
     describePortInUse,
     getObjectsConstructor,
     getPortInUse,
@@ -915,6 +915,8 @@ export class AdapterClass extends EventEmitter {
     private readonly logList = new Set<string>();
     private enums: Record<string, ioBroker.EnumObject> = {};
     private eventLoopLags: number[] = [];
+    /** Measures the CPU usage of this process for the status report */
+    readonly #cpuMeter = new ProcessCpuMeter();
     private overwriteLogLevel: boolean = false;
     /**
      * The log level of this instance is `off`: the logger is silent, while `_config.log.level` stays a real level
@@ -12278,40 +12280,28 @@ export class AdapterClass extends EventEmitter {
             this.outputCount++;
         }
         if (!this.startedInCompactMode) {
-            // pidUsage([pid,pid,...], function (err, stats) {
-            // => {
-            //   cpu: 10.0,            // percentage (from 0 to 100*vcore)
-            //   memory: 357306368,    // bytes
-            //   ppid: 312,            // PPID
-            //   pid: 727,             // PID
-            //   ctime: 867000,        // ms user + system time
-            //   elapsed: 6650000,     // ms since the start of the process
-            //   timestamp: 864000000  // ms since epoch
-            // }
-            pidUsage(process.pid, (err, stats) => {
-                // sometimes adapter is stopped, but this callback is still running: once
-                // terminating, the states DB connection may already be closing — skip the write to
-                // avoid a "Connection is closed" warning (setState does a read-before-write).
-                if (!err && this && this.#states && this.#states.setState && stats && !this.terminated) {
-                    this.#states
-                        .setState(`${id}.cpu`, {
-                            ack: true,
-                            from: id,
-                            val: Math.round(100 * stats.cpu) / 100,
-                            expire: reportStatusExpirySec,
-                        })
-                        .catch(e => this._statusWriteFailed('cpu', e));
-                    this.#states
-                        .setState(`${id}.cputime`, {
-                            ack: true,
-                            from: id,
-                            val: stats.ctime / 1_000,
-                            expire: reportStatusExpirySec,
-                        })
-                        .catch(e => this._statusWriteFailed('cputime', e));
-                    this.outputCount += 2;
-                }
-            });
+            try {
+                const { cpu, cpuTime } = this.#cpuMeter.measure();
+                this.#states
+                    .setState(`${id}.cpu`, {
+                        ack: true,
+                        from: id,
+                        val: Math.round(100 * cpu) / 100,
+                        expire: reportStatusExpirySec,
+                    })
+                    .catch(e => this._statusWriteFailed('cpu', e));
+                this.#states
+                    .setState(`${id}.cputime`, {
+                        ack: true,
+                        from: id,
+                        val: Math.round(1_000 * cpuTime) / 1_000,
+                        expire: reportStatusExpirySec,
+                    })
+                    .catch(e => this._statusWriteFailed('cputime', e));
+                this.outputCount += 2;
+            } catch (e) {
+                this._logger.warn(`${this.namespaceLog} Could not query CPU usage of the process: ${e.message}`);
+            }
             try {
                 //RSS is the resident set size, the portion of the process's memory held in RAM (as opposed to the swap space or the part held in the filesystem).
                 const mem = process.memoryUsage();

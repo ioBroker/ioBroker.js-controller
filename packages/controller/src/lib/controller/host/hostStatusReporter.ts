@@ -1,7 +1,6 @@
 import os from 'node:os';
 import fs from 'fs-extra';
-import pidUsage from 'pidusage';
-import { tools, type NotificationHandler } from '@iobroker/js-controller-common';
+import { ProcessCpuMeter, tools, type NotificationHandler } from '@iobroker/js-controller-common';
 import type { GetDiskInfoResponse } from '@iobroker/js-controller-common-db/tools';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import { DEFAULT_DISK_WARNING_LEVEL } from '@/lib/utils.js';
@@ -70,6 +69,8 @@ export class HostStatusReporter {
     #lastDiskSizeCheck = 0;
     /** All measured event loop lags since the last report */
     #eventLoopLags: number[] = [];
+    /** Measures the CPU usage of this process */
+    readonly #cpuMeter = new ProcessCpuMeter();
     /** If less than this disk space free in %, generate a warning */
     #diskWarningLevel = DEFAULT_DISK_WARNING_LEVEL;
     /** `ts` of the last alive write that reached the DB, undefined if the next renewal should not check */
@@ -159,36 +160,22 @@ export class HostStatusReporter {
         await this.#renewAlive();
 
         // provide infos about current process
-
-        // pidUsage([pid,pid,...], function (err, stats) {
-        // => {
-        //   cpu: 10.0,            // percentage (from 0 to 100*vcore)
-        //   memory: 357306368,    // bytes
-        //   ppid: 312,            // PPID
-        //   pid: 727,             // PID
-        //   ctime: 867000,        // ms user + system time
-        //   elapsed: 6650000,     // ms since the start of the process
-        //   timestamp: 864000000  // ms since epoch
-        // }
         try {
-            const stats = await pidUsage(process.pid);
-
-            if (stats) {
-                this.#logWriteErrors(
-                    [
-                        states.setState(`${id}.cpu`, {
-                            ack: true,
-                            from: id,
-                            val: Math.round(100 * stats.cpu) / 100,
-                        }),
-                        states.setState(`${id}.cputime`, { ack: true, from: id, val: stats.ctime / 1_000 }),
-                    ],
-                    'Cannot update process status states',
-                );
-                this.#statistics.countOutput(2);
-            }
+            const { cpu, cpuTime } = this.#cpuMeter.measure();
+            this.#logWriteErrors(
+                [
+                    states.setState(`${id}.cpu`, { ack: true, from: id, val: Math.round(100 * cpu) / 100 }),
+                    states.setState(`${id}.cputime`, {
+                        ack: true,
+                        from: id,
+                        val: Math.round(1_000 * cpuTime) / 1_000,
+                    }),
+                ],
+                'Cannot update process status states',
+            );
+            this.#statistics.countOutput(2);
         } catch (e) {
-            logger.error(`${hostLogPrefix} Cannot read pidUsage data : ${e.message}`);
+            logger.error(`${hostLogPrefix} Cannot read CPU usage: ${e.message}`);
         }
 
         try {
