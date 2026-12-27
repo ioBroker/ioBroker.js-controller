@@ -4,6 +4,8 @@ import { writeFrame, type SlaveMessage } from './frames.js';
 
 /** Milliseconds between two copies of the directories of the instances */
 const FOLDERS_INTERVAL = 10_000;
+/** With many files, e.g. of the adapter history, the pause is this much longer than the time to list them */
+const PAUSE_FACTOR = 20;
 
 /** Access to the directories of the instances on the master */
 export interface FolderSource {
@@ -25,6 +27,8 @@ export class FolderSender {
     #timer: NodeJS.Timeout | null = null;
     #wakeUp: (() => void) | null = null;
     #lastId = 0;
+    /** Milliseconds it took to list all files */
+    #listTime = 0;
     /** Called when the slave has the list with this ID */
     readonly #waiting = new Map<number, () => void>();
 
@@ -43,7 +47,7 @@ export class FolderSender {
             await this.sync();
             await new Promise<void>(resolve => {
                 this.#wakeUp = resolve;
-                this.#timer = setTimeout(resolve, FOLDERS_INTERVAL);
+                this.#timer = setTimeout(resolve, Math.max(FOLDERS_INTERVAL, PAUSE_FACTOR * this.#listTime));
             });
         }
     }
@@ -60,7 +64,9 @@ export class FolderSender {
 
     /** Let the slave copy everything that is different, and wait until it has done it or the connection ends */
     async sync(): Promise<void> {
+        const start = performance.now();
         const list = await this.#source.list();
+        this.#listTime = performance.now() - start;
         if (this.#socket.destroyed) {
             return;
         }

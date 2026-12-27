@@ -70,8 +70,11 @@ describe('Directories of the instances', function () {
                 ],
                 'pair',
             ),
-            ['a/1/b', 'history.0', 'zigbee.1', 'zigbee_1'],
+            ['a/1/b', 'history', 'history.0', 'zigbee.1', 'zigbee_1'],
         );
+        const history = create('history.0', {});
+        history.native = { storeDir: 'values/' };
+        assert.deepEqual(getInstanceFolders([history], 'pair'), ['history.0', 'values']);
     });
 
     it('are never somewhere else, or something that belongs to js-controller', () => {

@@ -10,6 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { ChangePosition } from '@iobroker/db-base';
 import type { Heartbeat } from '@/lib/redundancy/election.js';
 import { decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
+import { PAIR_STATE_FILE, type PairState } from '@iobroker/js-controller-common-db/constants';
 import { receiveMessages, sendMessage, type AgentMessage } from './messages.js';
 import type { Network } from './network.js';
 import { ProcessWatcher } from './processes.js';
@@ -38,7 +39,7 @@ describe('Heartbeat', () => {
     let owner: string | null;
     /** Hosts that forget what killed instances wanted to send */
     const forgetful = new Set<string>();
-    /** Both controllers always have the same data */
+    /** Both controllers have the same data, if not something else is said */
     let position: ChangePosition;
     let dir: string;
     let port = 19_800;
@@ -63,11 +64,16 @@ describe('Heartbeat', () => {
      * @param address address of the host
      * @param partner address of the other host
      * @param startWaitTime how long it waits for the other host
+     * @param options what else is different
+     * @param options.isCopy whether it has joined an existing system
+     * @param options.state what it knows about its data
+     * @param options.epoch epoch of its data
      */
     async function startHost(
         address: string,
         partner: string,
         startWaitTime = 1_000,
+        { isCopy = false, state, epoch }: { isCopy?: boolean; state?: PairState; epoch?: number } = {},
     ): Promise<{ roles: string[]; controller: net.Socket; agent: RedundancyAgent }> {
         const network: Network = {
             holdAddress: () => Promise.resolve(void (owner = address)),
@@ -75,6 +81,7 @@ describe('Heartbeat', () => {
             announceAddress: () => Promise.resolve(),
             forgetUnsentData: isForgotten =>
                 Promise.resolve(void (isForgotten ? forgetful.add(address) : forgetful.delete(address))),
+            findMissingPrograms: () => Promise.resolve([]),
             isAddressInUse: () => Promise.resolve(owner !== null && owner !== address),
             watchRouter: onAnswer => {
                 const timer = setInterval(onAnswer, 100);
@@ -82,6 +89,10 @@ describe('Heartbeat', () => {
             },
         };
         const socketPath = path.join(dir, `${address}.sock`);
+        fs.mkdirSync(path.join(dir, address), { recursive: true });
+        if (state) {
+            fs.writeFileSync(path.join(dir, address, PAIR_STATE_FILE), JSON.stringify(state));
+        }
         const ignore = (): void => {};
         const agent = new RedundancyAgent({
             config: {
@@ -91,11 +102,13 @@ describe('Heartbeat', () => {
                 router: '127.0.0.1',
                 main: { address, partner },
                 direct: null,
-                isCopy: false,
+                isCopy,
                 port,
                 priority: 0,
                 startWaitTime,
+                outdatedWaitTime: 600_000,
             },
+            dataDir: path.join(dir, address),
             network,
             logger: { info: ignore, warn: ignore, error: ignore },
             socketPath,
@@ -109,16 +122,19 @@ describe('Heartbeat', () => {
         // the agent can end while something is written
         controller.on('error', ignore);
         const roles: string[] = [];
+        // until one of them is the master and the other one has its data
+        let own = epoch === undefined ? null : { epoch, epochId: `data ${epoch}`, seq: 1 };
         const report = (): void =>
             sendMessage(controller, {
                 type: 'report',
                 // it has no other processes
                 pid: 2 ** 30,
-                position: { objects: position, states: position, files: position },
+                position: { objects: own ?? position, states: own ?? position, files: own ?? position },
             });
         receiveMessages<AgentMessage>(controller, message => {
             if (message.type === 'role') {
                 roles.push(message.role);
+                own = null;
                 if (message.role === 'master') {
                     position = { epoch: message.epoch, epochId: message.epochId, seq: 2 };
                 }
@@ -150,6 +166,29 @@ describe('Heartbeat', () => {
         await until(() => a.roles[1] === 'master' && owner === '127.0.0.11');
         // the agent of the other host has told it, so there was no need to wait
         assert.ok(Date.now() - start < 1_000);
+    });
+
+    it('knows what the data of a host is worth, whatever its epoch says', async () => {
+        const [newer, older] = [{ epoch: 8 }, { epoch: 3 }];
+        // the newer data is from a former pair
+        let a = await startHost('127.0.0.11', '127.0.0.12', 30_000, older);
+        let b = await startHost('127.0.0.12', '127.0.0.11', 30_000, {
+            ...newer,
+            isCopy: true,
+            state: { mayBeOutdated: false, hasCopy: false },
+        });
+        await until(() => a.roles[0] === 'master' && b.roles[0] === 'slave');
+        await Promise.all([a.agent.stop(), b.agent.stop()]);
+        const readState = (address: string): PairState =>
+            JSON.parse(fs.readFileSync(path.join(dir, address, PAIR_STATE_FILE), 'utf8'));
+        assert.equal(readState('127.0.0.12').mayBeOutdated, true);
+
+        // and here the older data is a restored backup
+        const state = { mayBeOutdated: false, hasCopy: true, isRestored: true };
+        a = await startHost('127.0.0.11', '127.0.0.12', 30_000, { ...older, state });
+        b = await startHost('127.0.0.12', '127.0.0.11', 30_000, newer);
+        await until(() => a.roles[0] === 'master' && b.roles[0] === 'slave');
+        await until(() => !readState('127.0.0.11').isRestored);
     });
 
     it('makes a host the master alone, and takes the address away when the agent stops', async () => {

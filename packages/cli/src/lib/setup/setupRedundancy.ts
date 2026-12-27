@@ -1,10 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import { BlockList, isIPv4 } from 'node:net';
+import net, { BlockList, isIPv4 } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { PAIR_STATE_FILE, type PairState } from '@iobroker/js-controller-common-db/constants';
 
 type Settings = NonNullable<ioBroker.IoBrokerJson['redundancy']>;
+
+/** Port of js-controller for the other host of the pair, if none is configured */
+const DEFAULT_PORT = 9002;
 
 /** What the user says about a new redundant pair. Everything missing is found out or gets a default */
 export interface PairArguments {
@@ -148,6 +152,73 @@ export function getJoinCommand(settings: Settings, hostname: string): string {
         `--hostname ${hostname}`,
         `--key ${key}`,
     ].join(' ');
+}
+
+/**
+ * Set what a host knows about its data. The agent reads it as soon as js-controller starts
+ *
+ * @param dataDir the data directory
+ * @param state the new state, null for a host that has never belonged to a pair
+ */
+export function writePairState(dataDir: string, state: PairState | null): void {
+    const file = path.join(dataDir, PAIR_STATE_FILE);
+    if (state) {
+        const temporary = `${file}.tmp`;
+        fs.writeFileSync(temporary, JSON.stringify(state));
+        fs.renameSync(temporary, file);
+    } else {
+        fs.rmSync(file, { force: true });
+    }
+}
+
+/**
+ * Whether js-controller runs on the other host of a pair
+ *
+ * @param settings settings of the pair
+ */
+export async function isPartnerRunning(settings: Pick<Settings, 'main' | 'direct' | 'port'>): Promise<boolean> {
+    const { main, direct, port = DEFAULT_PORT } = settings;
+    const answers = await Promise.all(
+        [main, direct].map(
+            connection =>
+                new Promise<boolean>(resolve => {
+                    if (!connection) {
+                        return resolve(false);
+                    }
+                    const socket = net.connect({ host: connection.partner, port, timeout: 2_000 });
+                    const finish = (isRunning: boolean): void => {
+                        socket.destroy();
+                        resolve(isRunning);
+                    };
+                    socket.on('connect', () => finish(true));
+                    socket.on('timeout', () => finish(false));
+                    socket.on('error', () => finish(false));
+                }),
+        ),
+    );
+    return answers.includes(true);
+}
+
+/**
+ * Get the content of iobroker.json for a restored backup. Its settings of the redundancy can be missing, or be the ones of
+ * another host
+ *
+ * @param restored content in the backup
+ * @param current content on this host
+ */
+export function mergePairSettings(
+    restored: ioBroker.IoBrokerJson,
+    current: ioBroker.IoBrokerJson,
+): ioBroker.IoBrokerJson {
+    if (current.redundancy?.enabled) {
+        // both hosts must have the same name and databases
+        const { redundancy, objects, states } = current;
+        const hostname = restored.system?.hostname || current.system?.hostname;
+        return { ...restored, redundancy, objects, states, system: { ...restored.system, hostname } };
+    }
+    return restored.redundancy?.enabled
+        ? { ...restored, redundancy: { ...restored.redundancy, enabled: false } }
+        : restored;
 }
 
 /** What the service of the agent needs */

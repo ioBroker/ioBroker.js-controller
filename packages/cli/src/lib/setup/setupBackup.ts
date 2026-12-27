@@ -12,6 +12,7 @@ import { Upload } from './setupUpload.js';
 import type { CleanDatabaseHandler, ProcessExitCallback, RestartController } from '../_Types.js';
 import { dbConnect, dbConnectAsync, exitApplicationSave, resetDbConnect } from './dbConnection.js';
 import { IoBrokerError } from './customError.js';
+import { isPartnerRunning, mergePairSettings, writePairState } from '@/lib/setup/setupRedundancy.js';
 import { CLIProcess } from '@/lib/cli/cliProcess.js';
 import type { ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
 import {
@@ -907,8 +908,7 @@ export class BackupRestore {
 
         // restore ioBroker.json
         if (config) {
-            fs.writeFileSync(tools.getConfigFileName(), JSON.stringify(config, null, 2));
-            await this.connectToNewDatabase(config);
+            await this.connectToNewDatabase(await this._restoreConfig(config));
         }
 
         console.log(`host.${hostname} Clear all objects and states...`);
@@ -1014,8 +1014,7 @@ export class BackupRestore {
 
             // restore ioBroker.json
             if (restore.config) {
-                fs.writeFileSync(tools.getConfigFileName(), JSON.stringify(restore.config, null, 2));
-                await this.connectToNewDatabase(restore.config);
+                await this.connectToNewDatabase(await this._restoreConfig(restore.config));
             }
 
             console.log(`host.${hostname} Clear all objects and states...`);
@@ -1084,6 +1083,25 @@ export class BackupRestore {
         }
 
         return EXIT_CODES.NO_ERROR;
+    }
+
+    /**
+     * Restore iobroker.json. A host of a redundant pair stays in it: otherwise both hosts would control the devices
+     *
+     * @param config the content from the backup
+     * @returns the new content
+     */
+    private async _restoreConfig(config: ioBroker.IoBrokerJson): Promise<ioBroker.IoBrokerJson> {
+        const file = tools.getConfigFileName();
+        const current: ioBroker.IoBrokerJson = await fs.readJSON(file).catch(() => ({}));
+        const merged = mergePairSettings(config, current);
+        await fs.writeFile(file, JSON.stringify(merged, null, 2));
+        if (config.redundancy?.enabled && !merged.redundancy?.enabled) {
+            console.log(
+                `host.${this.hostname} The backup is from a redundant pair, but this host works alone now. "iobroker redundancy setup" makes it a pair again`,
+            );
+        }
+        return merged;
     }
 
     /**
@@ -1522,6 +1540,16 @@ export class BackupRestore {
             return { exitCode: EXIT_CODES.INVALID_ARGUMENTS, objects: this.objects, states: this.states };
         }
 
+        const { redundancy } = (await fs
+            .readJSON(tools.getConfigFileName())
+            .catch(() => ({}))) as Partial<ioBroker.IoBrokerJson>;
+        if (redundancy?.enabled && (await isPartnerRunning(redundancy))) {
+            console.error(
+                `host.${this.hostname} This host belongs to a redundant pair, and the other one (${redundancy.main.partner}) is running. It would replace the restored data. Please stop ${tools.appName} there first`,
+            );
+            return { exitCode: EXIT_CODES.CONTROLLER_RUNNING, objects: this.objects, states: this.states };
+        }
+
         const backupBasePath = path.join(this.tmpDir, 'backup');
 
         // delete /backup/backup.json
@@ -1558,6 +1586,13 @@ export class BackupRestore {
 
         this.removeTempBackupDir();
 
+        if (redundancy?.enabled && exitCode === EXIT_CODES.NO_ERROR) {
+            const dataDir = path.dirname(tools.getConfigFileName());
+            writePairState(dataDir, { mayBeOutdated: false, hasCopy: true, isRestored: true });
+            console.log(
+                `host.${this.hostname} This host belongs to a redundant pair. Please start ${tools.appName} here first. As soon as this host is the master, start the other one (${redundancy.main.partner}): it gets the restored data`,
+            );
+        }
         return { exitCode, objects: this.objects, states: this.states };
     }
 

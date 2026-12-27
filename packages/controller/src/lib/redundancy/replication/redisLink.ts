@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import net from 'node:net';
+import type { ChangePosition } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { MasterLink } from '@/lib/redundancy/databases/redisNode.js';
 import {
@@ -73,6 +74,10 @@ export interface RedisLinkOptions {
     addresses: PartnerAddress[];
     /** Key both hosts know */
     key: Buffer;
+    /** Get the position of the data before the copy */
+    getPosition: () => ChangePosition;
+    /** Store the data of this host before it is replaced, as it has changes the master does not know */
+    saveCopy: () => Promise<void>;
     /** Logger */
     logger: InternalLogger;
     /** Prefix of all log messages */
@@ -173,12 +178,16 @@ export class RedisLink implements MasterLink {
      */
     async #pass(socket: net.Socket, redis: net.Socket, database: DatabaseName): Promise<void> {
         const keepAlive = new KeepAlive(socket);
-        writeFrame(socket, { type: 'helloRedis', version: PROTOCOL_VERSION, database });
+        const { getPosition, saveCopy } = this.#options;
+        writeFrame(socket, { type: 'helloRedis', version: PROTOCOL_VERSION, database, position: getPosition() });
         let pipe: RedisPipe | null = null;
         for await (const [message, body] of readFrames<MasterMessage>(socket)) {
             if (message.type === 'refused') {
                 throw new Error(message.reason);
             } else if (message.type === 'redisReady') {
+                if (message.isConflict) {
+                    await keepAlive.handle(saveCopy);
+                }
                 pipe = new RedisPipe(socket, redis);
             } else {
                 await keepAlive.handle(() => pipe?.receive(message, body) ?? Promise.resolve());

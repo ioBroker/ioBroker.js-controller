@@ -10,6 +10,7 @@ describe('Adapters on the slave of a redundant pair', function () {
     let isSynchronized: boolean;
     let isOffline: boolean;
     let installed: Record<string, string>;
+    let sources: Record<string, string | undefined>;
     let log: string[];
     let packages: AdapterPackages;
 
@@ -22,6 +23,7 @@ describe('Adapters on the slave of a redundant pair', function () {
         isSynchronized = true;
         isOffline = false;
         installed = { admin: '7.0.0' };
+        sources = {};
         log = [];
         packages = new AdapterPackages({
             source: { getInstances: () => instances, getRevision: () => revision },
@@ -30,13 +32,14 @@ describe('Adapters on the slave of a redundant pair', function () {
             onInstalled: () => log.push('done'),
             logger: { silly() {}, debug() {}, info() {}, warn() {}, error() {} },
             logPrefix: 'host.pair',
-            getInstalledVersion: name => installed[name] ?? null,
-            install: ({ name, version }: NeededAdapter) => {
+            getInstalled: name => (installed[name] ? { version: installed[name], installedFrom: sources[name] } : null),
+            install: ({ name, version, installedFrom }: NeededAdapter) => {
                 log.push(`${name}@${version}`);
                 if (isOffline) {
                     return Promise.reject(new Error('no connection'));
                 }
                 installed[name] = version;
+                sources[name] = installedFrom?.startsWith('/') ? undefined : installedFrom;
                 return Promise.resolve();
             },
         });
@@ -76,6 +79,29 @@ describe('Adapters on the slave of a redundant pair', function () {
         await wait(2_200);
         assert.deepEqual(packages.problems, {});
         assert.equal(installed.mqtt, '6.0.1');
+    });
+
+    it('are installed again if the master has the same version from somewhere else', async () => {
+        const setSource = (installedFrom: string): void => {
+            instances = [create('admin', '7.0.0')];
+            instances[0].common.installedFrom = installedFrom as ioBroker.InstalledFrom;
+            revision++;
+        };
+        setSource('iobroker.admin@7.0.0');
+        packages.start();
+        await wait(2_200);
+        assert.deepEqual(log, []);
+
+        setSource('ioBroker/ioBroker.admin#0123abc');
+        await wait(4_200);
+        assert.deepEqual(log, ['admin@7.0.0', 'done']);
+        assert.deepEqual(packages.problems, {});
+
+        // only the master has this file
+        setSource('/tmp/iobroker.admin-7.0.0.tgz');
+        await wait(4_200);
+        assert.equal(log.length, 4, 'it does not try it all the time');
+        assert.match(packages.problems['system.adapter.admin'], /maybe other code/);
     });
 
     it('come from where the master has them from, if this host can reach it', () => {

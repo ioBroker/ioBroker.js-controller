@@ -29,10 +29,12 @@ describe('Settings of a redundant pair', () => {
             port: 9002,
             priority: 0,
             startWaitTime: 30_000,
+            outdatedWaitTime: 600_000,
             isCopy: false,
         });
         assert.equal(get({ direct: undefined })?.direct, null);
         assert.equal(get({ startWaitTime: 5 })?.startWaitTime, 5_000);
+        assert.equal(get({ outdatedWaitTime: 0 })?.outdatedWaitTime, Infinity);
     });
 
     it('tell other hosts to use the shared address', () => {

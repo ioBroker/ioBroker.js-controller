@@ -15,7 +15,7 @@ import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { createGzip, gzip as gzipWithCallback } from 'node:zlib';
-import type { ChangePosition } from './changeLog.js';
+import type { ChangeLogOptions, ChangePosition, EpochEnd } from './changeLog.js';
 
 const gzip = promisify(gzipWithCallback);
 
@@ -91,6 +91,8 @@ const LOCAL_META_PREFIX = 'redundancy.';
 
 /** Position of a change log, as it is stored in the database */
 interface StoredPosition extends ChangePosition {
+    /** The former epochs that lead to the position */
+    history?: EpochEnd[];
     /** Whether the database was closed at exactly this position */
     clean: boolean;
 }
@@ -343,22 +345,26 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
                 const position: StoredPosition = JSON.parse(meta[key]);
                 this.storedPositions.set(key.substring(LOCAL_META_PREFIX.length), position);
                 if (position.clean) {
-                    this._storePosition(key.substring(LOCAL_META_PREFIX.length), position, false);
+                    this._storePosition(key.substring(LOCAL_META_PREFIX.length), position, false, position.history);
                 }
             }
         }
     }
 
     /**
-     * Get the position to start a change log from
+     * Get the position to start a change log from, with its history
      *
      * @param channel name of the log
      */
-    protected _getStoredPosition(channel: string): ChangePosition {
-        const { epoch = 0, epochId = '', seq = 0, clean = false } = this.storedPositions.get(channel) ?? {};
+    protected _getStoredPosition(channel: string): Pick<ChangeLogOptions, 'position' | 'history'> {
+        const stored = this.storedPositions.get(channel);
+        const { epoch = 0, epochId = '', seq = 0, formerEpochId, clean = false, history } = stored ?? {};
         // Without a clean end the content can have more changes than the position says. Its number still tells how new
         // it is, but nobody shares it
-        return { epoch, epochId: clean ? epochId : randomUUID(), seq };
+        const position = clean
+            ? { epoch, epochId, seq, formerEpochId }
+            : { epoch, epochId: randomUUID(), seq, formerEpochId: formerEpochId ?? (epochId || undefined) };
+        return { position, history };
     }
 
     /**
@@ -367,13 +373,18 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
      * @param channel name of the log
      * @param position current position
      * @param clean whether nothing changes anymore before the database is closed
+     * @param history the former epochs that lead to the position
      */
-    protected _storePosition(channel: string, position: ChangePosition, clean: boolean): void {
-        const { epoch, epochId, seq } = position;
+    protected _storePosition(channel: string, position: ChangePosition, clean: boolean, history?: EpochEnd[]): void {
+        const { epoch, epochId, seq, formerEpochId } = position;
         const meta = this.dataset[META_ID] ?? {};
-        meta[LOCAL_META_PREFIX + channel] = JSON.stringify({ epoch, epochId, seq, clean } satisfies StoredPosition);
-        // Make sure the object gets re-written, especially when using an external DB
-        this.dataset[META_ID] = meta;
+        const key = LOCAL_META_PREFIX + channel;
+        const text = JSON.stringify({ epoch, epochId, seq, formerEpochId, clean, history } satisfies StoredPosition);
+        if (meta[key] !== text) {
+            meta[key] = text;
+            // Make sure the object gets re-written, especially when using an external DB
+            this.dataset[META_ID] = meta;
+        }
     }
 
     /**

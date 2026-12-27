@@ -10126,7 +10126,7 @@ export class AdapterClass extends EventEmitter {
             const oldState = await this.getForeignStateAsync(id, null);
 
             let differ = false;
-            if (!oldState) {
+            if (!oldState || this.#redundancy.mustWrite(id)) {
                 differ = true;
             } else if (state.val !== oldState.val) {
                 differ = true;
@@ -13669,7 +13669,13 @@ export class AdapterClass extends EventEmitter {
             this._reportStatus();
             this.#reportLogLevel();
             this.#reportCompactMode();
-            this._createInstancesObjects(this.adapterConfig as ioBroker.InstanceObject).catch(e =>
+            for (const [id, state] of this.#redundancy.takeConnections()) {
+                this.#setStateWithOutputCount(id, state as ioBroker.SettableState).catch(e =>
+                    this._logger.error(`${this.namespaceLog} Cannot write ${id}: ${e.message}`),
+                );
+            }
+            // the adapter may have changed the existing ones after its start, and does not do it again
+            this._createInstancesObjects(this.adapterConfig as ioBroker.InstanceObject, true).catch(e =>
                 this._logger.error(`${this.namespaceLog} Cannot create the objects of this instance: ${e.message}`),
             );
         }
@@ -13862,7 +13868,13 @@ export class AdapterClass extends EventEmitter {
         }
     }
 
-    private async _createInstancesObjects(instanceObj: ioBroker.InstanceObject): Promise<void> {
+    /**
+     * Create or update the objects every instance of this adapter has
+     *
+     * @param instanceObj object of this instance
+     * @param onlyMissing leave the existing ones as they are
+     */
+    private async _createInstancesObjects(instanceObj: ioBroker.InstanceObject, onlyMissing = false): Promise<void> {
         let objs: (IoPackageInstanceObject & { state?: ioBroker.StateValue })[];
 
         // Instances in mode "once" run like "schedule" ones: the host and the adapter write alive, sigKill, logLevel, ...
@@ -13960,6 +13972,13 @@ export class AdapterClass extends EventEmitter {
                 type: 'state',
                 native: {},
             });
+        }
+
+        if (onlyMissing) {
+            const isMissing = await Promise.all(
+                objs.map(async ({ _id }) => !(await this.#objects?.objectExists(_id).catch(() => false))),
+            );
+            objs = objs.filter((_, i) => isMissing[i]);
         }
 
         return new Promise(resolve => {

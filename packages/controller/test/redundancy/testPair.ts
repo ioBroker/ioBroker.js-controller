@@ -9,6 +9,8 @@ const KEEP_PAIR = !!process.env.KEEP_PAIR;
 const IS_REDIS = process.env.DATABASE === 'redis';
 /** Changes of this time can get lost with Redis if the master fails, in ms */
 const REDIS_LOSS = 1_000;
+/** A host that works alone writes its databases to the disk this often, in ms. What is newer is lost if it fails */
+const DISK_INTERVAL = 60_000;
 
 /**
  * Get the longest pause between two events
@@ -49,12 +51,14 @@ describe('Redundant pair in containers', function () {
      * @param options.maxConflict how long the device may get commands of both hosts from an instance that is not
      *   prepared, in ms
      * @param options.mayLoseData whether objects may get lost that only one host has got
+     * @param options.maxLoss objects of so many milliseconds before the failure may get lost
+     * @param options.isLong whether nobody is the master for so long that the instance on the ordinary host gives up
      */
     function check(
         title: string,
         test: () => Promise<void>,
         expected?: 'same' | 'other',
-        { maxConflict = 0, mayLoseData = false } = {},
+        { maxConflict = 0, mayLoseData = false, maxLoss = IS_REDIS ? REDIS_LOSS : 0, isLong = false } = {},
     ): void {
         for (let i = 1; i <= REPEAT; i++) {
             it(REPEAT > 1 ? `${title} (${i})` : title, async function () {
@@ -79,21 +83,19 @@ describe('Redundant pair in containers', function () {
                     seen.bound.every(({ host }) => host === 'a'),
                     'an instance without redundancy only runs on its host',
                 );
-                assert.equal(
-                    new Set(seen.ordinary.map(({ pid }) => pid)).size,
-                    1,
-                    'the instance on the ordinary host goes on',
-                );
+                if (!isLong) {
+                    const processes = new Set(seen.ordinary.map(({ pid }) => pid));
+                    assert.equal(processes.size, 1, 'the instance on the ordinary host goes on');
+                }
                 if (expected) {
                     assert.equal(next, expected === 'same' ? master : slave);
                 }
 
                 const { objects } = await pair.getDump(next);
-                // Redis confirms an object before the slave has it, so the last ones can get lost
+                // e.g. Redis confirms an object before the slave has it, so the last ones can get lost
                 const end = seen.commands.findLast(({ host }) => host === master)?.time ?? 0;
                 const missing = seen.objects.filter(({ id }) => !objects[`cfg.o.${id}`] && !acceptedLosses.has(id));
-                const isTooLate = (time: number): boolean =>
-                    mayLoseData || (IS_REDIS && Math.abs(time - end) < REDIS_LOSS);
+                const isTooLate = (time: number): boolean => mayLoseData || Math.abs(time - end) < maxLoss;
                 missing.filter(({ time }) => isTooLate(time)).forEach(({ id }) => acceptedLosses.add(id));
                 const lost = missing.filter(({ id }) => !acceptedLosses.has(id));
                 assert.deepEqual(lost, [], 'no confirmed object is lost');
@@ -219,6 +221,64 @@ describe('Redundant pair in containers', function () {
         },
         'same',
     );
+
+    check(
+        'router does not answer to ping',
+        async () => {
+            const rule = 'pref 1 ipproto 1 to 172.30.0.254 prohibit'.split(' ');
+            const isRedundant = async (): Promise<boolean> =>
+                /The slave can take over: +yes/.test(await pair.runCli(master, 'redundancy', 'status'));
+            assert.equal(await isRedundant(), true);
+            await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'add', ...rule)));
+            await pair.waitUntil('the user can see it', async () => !(await isRedundant()), 10_000);
+            await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'del', ...rule)));
+        },
+        'same',
+    );
+
+    check(
+        'slave is off, and the master has a second card in the same network',
+        async () => {
+            await pair.addCard(master);
+            await pair.powerOff(slave);
+            // it asks for the shared address every few seconds now
+            await wait(25_000);
+            assert.equal(await pair.getRole(master), 'master');
+            await pair.powerOn(slave);
+            await pair.removeCard(master);
+        },
+        'same',
+    );
+
+    check(
+        'host with old data starts long before the other one after a power failure',
+        async () => {
+            await pair.powerOff(slave);
+            await wait(DISK_INTERVAL + 15_000);
+            await pair.powerOff(master);
+            await pair.powerOn(slave);
+            await wait(45_000);
+            assert.equal(await pair.getRole(slave), null, 'it waits, as the other one can have newer data');
+            await pair.powerOn(master);
+        },
+        'same',
+        { isLong: true, maxLoss: DISK_INTERVAL + 1_000 },
+    );
+
+    if (IS_REDIS) {
+        check(
+            'Redis of the master crashes and comes back with old data',
+            async () => {
+                const redis = (...args: string[]): Promise<string> =>
+                    pair.exec(master, 'redis-cli', '--no-auth-warning', '-a', 'secret', ...args);
+                await redis('config', 'set', 'save', '');
+                await wait(5_000);
+                await pair.kill(master, 'KILL', '^redis-server');
+                await waitForSlave();
+            },
+            'other',
+        );
+    }
 
     // The instances do not know that they were hanging. They go on for a moment, until the agent has heard the new master
     check(

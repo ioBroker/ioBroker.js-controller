@@ -3,7 +3,7 @@ import type net from 'node:net';
 import tls from 'node:tls';
 import type { ChangePosition, ChangeRecord } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
-import type { Channel } from '@/lib/redundancy/position.js';
+import { isConflict, type Channel } from '@/lib/redundancy/position.js';
 import type { ReplicationChannel } from './channels.js';
 import { FolderSender, type FolderSource } from './folderSender.js';
 import {
@@ -24,14 +24,30 @@ const RECORDS_PER_MESSAGE = 200;
 /** Milliseconds between two checks whether the writer of an object still has to wait for the slave */
 const COPY_CHECK_INTERVAL = 100;
 
+/** A Redis server of this host that the slave copies */
+export interface RedisSource {
+    /** Connect to the server */
+    connect: () => net.Socket;
+    /** Whether it still has the data of the master. It has lost it if it was restarted without storing it */
+    isIntact: () => Promise<boolean>;
+    /**
+     * Whether the slave has changes this server does not know
+     *
+     * @param position position of the slave
+     */
+    isConflict: (position: ChangePosition) => boolean;
+}
+
 /** Options of the {@link ReplicationServer} */
 export interface ReplicationServerOptions {
     /** What can be copied. A database that copies itself is missing */
     channels: Partial<Record<Channel, ReplicationChannel>>;
     /** The directories of the instances */
     folders?: FolderSource;
-    /** Connect to the Redis servers of this host */
-    redis?: Partial<Record<DatabaseName, () => net.Socket>>;
+    /** The Redis servers of this host */
+    redis?: Partial<Record<DatabaseName, RedisSource>>;
+    /** Called if data of the slave is replaced that has changes this host does not know */
+    onConflict?: (name: Channel) => void;
     /** Whether this host is the master, or was it and waits until the partner has all changes */
     isSource: () => boolean;
     /**
@@ -134,13 +150,18 @@ class Sender {
 
     /** Send everything and wait until the slave has it. The changes made meanwhile are kept in the log */
     async #sendSnapshot(): Promise<void> {
-        const { position } = this.channel.log;
+        const { name } = this.channel;
+        const { position, history } = this.channel.log;
         const start = Date.now();
         this.#options.logger.info(
-            `${this.#options.logPrefix} The slave has other data, sending it a whole copy of the ${this.channel.name}`,
+            `${this.#options.logPrefix} The slave has other data, sending it a whole copy of the ${name}`,
         );
+        const isLost = isConflict(name, this.#sent, position, history);
+        if (isLost) {
+            this.#options.onConflict?.(name);
+        }
         this.#acknowledged = null;
-        await this.#write({ type: 'snapshot', position });
+        await this.#write({ type: 'snapshot', position, history, isConflict: isLost });
         for await (const items of this.channel.createSnapshot()) {
             await this.#write({ type: 'block', items });
             if (this.#socket.destroyed) {
@@ -389,8 +410,25 @@ export class ReplicationServer {
             }
 
             if (message.type === 'helloRedis') {
-                sender = new RedisPipe(socket, redis![message.database]!());
-                writeFrame(socket, { type: 'redisReady' });
+                const source = redis![message.database]!;
+                // First the connection: if the server is restarted later, it ends. So the slave cannot get an empty one
+                const connection = source.connect();
+                connection.on('error', () => {});
+                const isIntact = await once(connection, 'connect')
+                    .then(() => source.isIntact())
+                    .catch(() => false);
+                if (!isIntact || connection.destroyed || !isSource()) {
+                    connection.destroy();
+                    writeFrame(socket, { type: 'refused', reason: 'Redis of the master does not have its data' });
+                    isRefused = true;
+                    continue;
+                }
+                const isLost = source.isConflict(message.position);
+                if (isLost) {
+                    this.#options.onConflict?.(message.database);
+                }
+                writeFrame(socket, { type: 'redisReady', isConflict: isLost });
+                sender = new RedisPipe(socket, connection);
                 continue;
             }
 

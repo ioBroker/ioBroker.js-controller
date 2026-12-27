@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import fs from 'fs-extra';
-import type { ChangeLog, ChangePosition, ChangeRecord, SnapshotEntry } from '@iobroker/db-base';
+import type { ChangeLog, ChangePosition, ChangeRecord, EpochEnd, SnapshotEntry } from '@iobroker/db-base';
 import type { FileInfo, ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
 import type { StatesInMemoryFileDB } from '@iobroker/db-states-file';
 import type { Channel } from '@/lib/redundancy/position.js';
@@ -67,8 +67,9 @@ export interface SnapshotReceiver {
      * Everything is here: replace the content of the database
      *
      * @param position position of the copy
+     * @param history the former epochs of the master
      */
-    finish: (position: ChangePosition) => Promise<void>;
+    finish: (position: ChangePosition, history?: EpochEnd[]) => Promise<void>;
     /** Remove everything received so far, also after `finish` */
     close: () => Promise<void>;
 }
@@ -89,8 +90,12 @@ export interface ReplicationChannel {
     apply: (record: ChangeRecord, content: Buffer | null) => void;
     /** Get everything in blocks, see `_createSnapshot` */
     createSnapshot: () => Iterable<unknown[]> | AsyncIterable<unknown[]>;
-    /** Receive a whole copy */
-    receiveSnapshot: () => SnapshotReceiver;
+    /**
+     * Receive a whole copy
+     *
+     * @param isConflict whether this host has changes the master does not know, so their backup has to be kept
+     */
+    receiveSnapshot: (isConflict?: boolean) => SnapshotReceiver;
 }
 
 /**
@@ -98,8 +103,9 @@ export interface ReplicationChannel {
  *
  * @param channel name of the channel
  * @param db the database
+ * @param isConflict whether this host has changes the master does not know
  */
-function receiveEntries(channel: Channel, db: ObjectsDb | StatesDb): SnapshotReceiver {
+function receiveEntries(channel: Channel, db: ObjectsDb | StatesDb, isConflict?: boolean): SnapshotReceiver {
     const entries: SnapshotEntry[] = [];
     return {
         add: items => {
@@ -107,9 +113,9 @@ function receiveEntries(channel: Channel, db: ObjectsDb | StatesDb): SnapshotRec
             return Promise.resolve([]);
         },
         addContent: () => Promise.resolve(),
-        finish: async position => {
-            await db._saveCopy(await createBackupDir(db.dataDir, channel));
-            db._applySnapshot(entries, position);
+        finish: async (position, history) => {
+            await db._saveCopy(await createBackupDir(db.dataDir, channel, isConflict));
+            db._applySnapshot(entries, position, history);
         },
         close: () => Promise.resolve(),
     };
@@ -131,7 +137,7 @@ export function createObjectChannels(objects: ObjectsDb): Record<'objects' | 'fi
             readContent: () => Promise.resolve(null),
             apply: record => objects._applyObjectChange(record),
             createSnapshot: () => objects._createSnapshot(),
-            receiveSnapshot: () => receiveEntries('objects', objects),
+            receiveSnapshot: isConflict => receiveEntries('objects', objects, isConflict),
         },
         files: {
             name: 'files',
@@ -141,7 +147,8 @@ export function createObjectChannels(objects: ObjectsDb): Record<'objects' | 'fi
             readContent: ({ id, name }) => objects._readFileContent(id, name),
             apply: (record, content) => objects._applyFileChange(record, content),
             createSnapshot: () => objects._createFileList(),
-            receiveSnapshot: () => receiveFiles(objects, () => createBackupDir(objects.dataDir, 'files')),
+            receiveSnapshot: isConflict =>
+                receiveFiles(objects, () => createBackupDir(objects.dataDir, 'files', isConflict)),
         },
     };
 }
@@ -161,7 +168,7 @@ export function createStateChannels(states: StatesDb): Record<'states', Replicat
             readContent: () => Promise.resolve(null),
             apply: record => states._applyChange(record),
             createSnapshot: () => states._createSnapshot(),
-            receiveSnapshot: () => receiveEntries('states', states),
+            receiveSnapshot: isConflict => receiveEntries('states', states, isConflict),
         },
     };
 }
@@ -206,12 +213,13 @@ function receiveFiles(objects: ObjectsDb, createBackupDir: () => Promise<string>
                 missing.add(key);
             }
         },
-        finish: async position =>
+        finish: async (position, history) =>
             objects._applyFileList(
                 files.filter(({ id, name }) => !missing.has(`${id}/${name}`)),
                 contents,
                 await createBackupDir(),
                 position,
+                history,
             ),
         close: async () => {
             await isReady;

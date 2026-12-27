@@ -3,6 +3,7 @@
  * `iobroker redundancy service` prints the service that starts it
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { tools } from '@iobroker/js-controller-common';
 import { getConfig } from '@/lib/controller/config.js';
 import { getRedundancyConfig } from '@/lib/redundancy/config.js';
@@ -49,6 +50,7 @@ async function main(): Promise<void> {
     const agent = new RedundancyAgent({
         config,
         logger,
+        dataDir: path.dirname(tools.getConfigFileName()),
         // only root can give files away, and everybody else already has the right owner
         ...(process.getuid?.() === 0 && { owner: { uid, gid } }),
         network: new LinuxNetwork({ sharedAddress, prefixLength, router, ownAddress: addresses.address }),

@@ -11,6 +11,8 @@ export const STATUS_INTERVAL = 250;
 export type ControllerMessage =
     /** The controller works, its databases stand here */
     | { type: 'report'; pid: number; position: PairPosition }
+    /** The databases of this host have lost their data, so the one of the other host is better */
+    | { type: 'dataLost' }
     /** The user wants the other host to be the master */
     | { type: 'move' }
     /** The user wants this host to be the master although it does not have all data. Sent by the CLI */
@@ -26,11 +28,13 @@ export interface PairStatus {
     canPartnerTakeOver: boolean;
     /** Whether this host sees the router */
     isRouterVisible: boolean;
+    /** Programs the agent needs that are not installed on this host */
+    missingPrograms: string[];
     /** The other host, missing as long as it was not heard */
     partner?: {
         /** Role of the other host */
         role: Heartbeat['role'];
-        /** Whether it sees the router */
+        /** Whether it sees the router. Without it, it cannot take over */
         isRouterVisible: boolean;
         /** Position of its databases */
         position: PairPosition;

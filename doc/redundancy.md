@@ -50,12 +50,18 @@ It finds out the own address and the router, and writes the settings into `iobro
 
 `iobroker redundancy status` shows the state of the pair, `iobroker redundancy move` makes the other host the master, e.g. before an update of the operating system, and `iobroker redundancy disable` ends it. If the master is broken and the slave has not got all data, it does not take over by itself. `iobroker redundancy takeover` on the slave lets it work with what it has.
 
+An adapter from GitHub is installed on the slave from the same address. If the master has it from a file, the slave takes the same version from npm and shows it as a problem.
+
 If something does not work for five minutes, e.g. the direct line, the adapters of the other host or a USB stick that is only connected to one host, the notification `redundancy` tells it.
 
 ### Updates
 
 - **Adapters** are updated as always. The slave installs the same version by itself.
 - **js-controller, Node.js or the operating system:** first update the slave, and wait until `iobroker redundancy status` says that it can take over again. Then move the role with `iobroker redundancy move` and update the other host. The devices are without a master only for the seconds of the move. If the new js-controller is a later version, it runs its setup as soon as its host is the master.
+
+### Restore a backup
+
+The other host would replace the restored data by its own, so stop ioBroker on both hosts first. Then restore the backup on one of them and start it. As soon as it is the master, start the other one, which gets the restored data. The host stays in the pair, whatever the backup says about it.
 
 ### Settings
 
@@ -68,6 +74,7 @@ If something does not work for five minutes, e.g. the direct line, the adapters 
 | `port` | 9002 | TCP for the copy, UDP for the heartbeats |
 | `priority` | 0 | if both hosts start with the same data, the higher one becomes the master |
 | `startWaitTime` | 30 | seconds a host waits for the other one before it starts alone |
+| `outdatedWaitTime` | 600 | the same if the other host can have newer data, as it was the master or could have become it. With 0 the host never starts alone then, only with `iobroker redundancy takeover` |
 | `instanceStartInterval` | 500 | milliseconds between the starts of two instances after a takeover |
 | `copy` | false | this host has no data of its own and cannot become the master before it has got it |
 
@@ -137,7 +144,7 @@ send(command) {
 - `adapter.redundancy.active` is `true` on the master and on every host without a pair. It also is `false` if the host was hanging and the other one has taken over meanwhile, before anybody could have told it to the adapter.
 - `adapter.redundancy.role` is `single`, `master` or `slave`.
 - `adapter.redundancy.sharedAddress` is the address devices have to use, or `null`.
-- On the slave the instance gets all changes of states and objects, but no commands (`ack: false`) and no messages. Everything it writes is ignored, as the master writes the same.
+- On the slave the instance gets all changes of states and objects, but no commands (`ack: false`) and no messages. Everything it writes is ignored, as the master writes the same. Only `info.connection` is remembered and written as soon as the instance becomes active. Everything else the former master may have reset at its end has to be written again on `redundancyChange`.
 - The files of the instance (`iobroker-data/<adapter>.<instance>` and `dataFolder`) are copied from the master every 10 seconds. An instance on the slave must not write them and has to read them again when it becomes active.
 
 ## Processes
@@ -157,6 +164,7 @@ The code and its reasons are in `election.ts`. In short:
 - Linux tries to deliver the data of a killed process for more than a minute. If the network cable of the master is pulled and comes back later, a device would still get its last commands, although the other host already controls it. So the agent sets `net.ipv4.tcp_orphan_retries` to 1 as long as its host is not the master.
 - If a host stops, its agent tells it the other one, so that does not have to wait.
 - Without a master the host with the newer data wins, then the higher `priority`, then the higher address.
+- A host remembers in `iobroker-data/redundancy.json` whether the other one can have newer data. If so, it does not start alone after 30 seconds, but only after 10 minutes: after a power failure the other host may just need more time. If the other host is broken, `iobroker redundancy takeover` ends the waiting.
 - A slave without all data never takes over by itself.
 
 ## The copy of the data
@@ -165,7 +173,8 @@ The slave connects to the master, encrypted with the key of the pair (TLS with a
 
 - **jsonl and file:** every change of an object, a state or a file gets a number. The slave says its position and gets what it is missing. After a longer interruption, a crash or if both hosts have different data it gets a whole copy. Only what is different is written, and everything that is replaced goes to `iobroker-data/backup-redundancy`. An object is only confirmed to its writer when the slave has it, or if there is no slave that could take over. States are confirmed at once, so the last milliseconds can get lost if the master fails.
 - **Redis:** every host has its own Redis server, js-controller switches its replication (`REPLICAOF`). The data goes through the connection of the pair, so Redis does not have to be reachable from outside. Both servers need the same password. Everything in the server is copied, also what does not belong to ioBroker. Redis confirms objects at once too, so the last ones can get lost if the master fails. js-controller uses `CONFIG`, it must not be renamed.
-- **Directories of the instances:** every 10 seconds and before the role is moved. Files larger than 64 MB are not copied, `iobroker redundancy status` shows them.
+- **If both hosts have worked without each other**, one of them has changes the other one does not know, and they are replaced. The notification `redundancyConflict` tells it. The replaced data is kept in `iobroker-data/backup-redundancy/conflicts` on the host that had it, with Redis too (objects and states, but not the files).
+- **Directories of the instances:** every 10 seconds and before the role is moved, with very many files less often. Also the data of the adapter `history`, if it is below `iobroker-data`. Files larger than 64 MB are not copied, `iobroker redundancy status` shows them.
 
 ## Other hosts
 

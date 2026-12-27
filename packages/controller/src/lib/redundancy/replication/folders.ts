@@ -10,6 +10,10 @@ const TIME_TOLERANCE = 1_000;
 /** What js-controller has in its data directory. Everything in it is copied in another way or belongs to one host */
 const OWN_FILES =
     /^(iobroker\.json|vendor.*\.json|states.*|objects.*|files|backup.*|redundancy.*|notifications\.json|pids\.txt)$/i;
+/** Adapters that have their data at a place `common.dataFolder` does not tell */
+const KNOWN_FOLDERS: Record<string, (native: Record<string, any>) => string> = {
+    history: ({ storeDir }) => storeDir || 'history',
+};
 /** Directory for files that are not complete yet, on the same file system as the others */
 const TEMP_DIR = 'redundancy-folders.tmp';
 
@@ -59,7 +63,8 @@ export function getInstanceFolders(instances: ioBroker.InstanceObject[], hostnam
         }
         const number = instance._id.split('.').at(-1)!;
         const { name, dataFolder, redundancy } = instance.common;
-        for (const folder of [`${name}.${number}`, dataFolder, ...(redundancy?.files ?? [])]) {
+        const known = KNOWN_FOLDERS[name]?.(instance.native ?? {});
+        for (const folder of [`${name}.${number}`, dataFolder, known, ...(redundancy?.files ?? [])]) {
             const normalized = folder && normalizeFolder(folder.replace(/%INSTANCE%/g, number));
             if (normalized) {
                 folders.add(normalized);
@@ -123,6 +128,8 @@ export class FolderReceiver {
     #backupDir: string | null = null;
     /** What this host had before it followed the master goes to the backup, everything later comes from the master */
     #isFirst = true;
+    /** Whether that backup has changes the master does not know */
+    #isConflict = false;
     /** The files that are too large, with their size */
     #tooLarge: FolderFile[] = [];
 
@@ -141,6 +148,23 @@ export class FolderReceiver {
                 `the file is too large to be copied (${Math.round(size / 1024 / 1024)} MB)`,
             ]),
         );
+    }
+
+    /** What this host had before has changes the master does not know, so its backup must not be removed later */
+    async keepBackup(): Promise<void> {
+        this.#isConflict = true;
+        if (!this.#isFirst) {
+            await this.#moveBackup();
+        }
+    }
+
+    /** Move the backup to the ones that are kept */
+    async #moveBackup(): Promise<void> {
+        const from = this.#backupDir;
+        this.#backupDir = null;
+        if (from) {
+            await fs.move(from, await createBackupDir(this.#dataDir, 'folders', true));
+        }
     }
 
     /**
@@ -181,6 +205,9 @@ export class FolderReceiver {
         await fs.remove(path.join(this.#dataDir, TEMP_DIR));
         if (isComplete) {
             this.#isFirst = false;
+            if (this.#isConflict) {
+                await this.#moveBackup();
+            }
         }
         return isComplete;
     }

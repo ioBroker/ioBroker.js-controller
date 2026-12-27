@@ -1,5 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import net from 'node:net';
 import os from 'node:os';
+import path from 'node:path';
 import fs from 'fs-extra';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
 import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
@@ -9,6 +11,7 @@ import {
     getJoinCommand,
     getLoader,
     getLocalNetwork,
+    writePairState,
     type PairArguments,
 } from '@/lib/setup/setupRedundancy.js';
 import { sendToHostFromCli } from './cliTools.js';
@@ -76,8 +79,21 @@ export class CLIRedundancy extends CLICommand {
         }
         const file = tools.getConfigFileName();
         const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
+        const former = config.redundancy;
+        if (!options.key && !options.join && former?.key) {
+            // the other host may have it already
+            options.key = former.key;
+        }
         let settings;
         try {
+            const missing = tools.findMissingPrograms();
+            if (missing.length) {
+                throw new Error(`please install the missing programs first: sudo apt install ${missing.join(' ')}`);
+            }
+            const problems = tools.findPairDatabaseProblems(config);
+            if (problems.length) {
+                throw new Error(problems.join('; '));
+            }
             settings = createPairSettings(options, getLocalNetwork());
         } catch (e) {
             console.error(`Cannot set up the pair: ${e.message}`);
@@ -85,17 +101,34 @@ export class CLIRedundancy extends CLICommand {
         }
         const name = options.hostname ?? tools.getHostName();
         config.system.hostname = name;
-        config.redundancy = settings;
+        // what the user has added by hand stays
+        const { port, priority, startWaitTime, outdatedWaitTime, instanceStartInterval } = former ?? {};
+        config.redundancy = JSON.parse(
+            JSON.stringify({ port, priority, startWaitTime, outdatedWaitTime, instanceStartInterval, ...settings }),
+        );
+        if (settings.copy) {
+            // the data of a former pair must not count
+            writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: false });
+        } else if (!former?.enabled) {
+            writePairState(path.dirname(file), null);
+        }
         fs.writeFileSync(file, JSON.stringify(config, null, 2));
 
         const { main, sharedAddress, router } = settings;
+        if (spawnSync('ping', ['-n', '-c', '3', '-i', '0.3', '-W', '1', router]).status !== 0) {
+            console.warn(
+                `WARNING: The router ${router} does not answer to ping. No host can take over if it does not see the router, so please check the address (--router) and the settings of the router.`,
+            );
+        }
         console.log(`This host ${main.address} works together with ${main.partner} now, both have the name "${name}".`);
         console.log(`The devices use the address ${sharedAddress}, the router is ${router}.`);
         console.log('');
         console.log('Install the agent on this host and restart ioBroker:');
         console.log(`    iobroker redundancy service | sudo tee ${SERVICE_FILE}`);
         console.log('    sudo systemctl daemon-reload');
-        console.log('    sudo systemctl enable --now iobroker-redundancy');
+        console.log('    sudo systemctl enable iobroker-redundancy');
+        // it can be running already with other settings
+        console.log('    sudo systemctl restart iobroker-redundancy');
         console.log('    iobroker restart');
         if (settings.copy) {
             console.log('');

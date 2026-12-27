@@ -1,4 +1,4 @@
-import type { ChangePosition } from '@iobroker/db-base';
+import { countUnknownChanges, type ChangePosition, type EpochEnd } from '@iobroker/db-base';
 
 /** What is copied to the partner, each over its own connection: a large file must not delay the states */
 export const CHANNELS = ['objects', 'states', 'files'] as const;
@@ -64,6 +64,30 @@ export function getEpoch(position: PairPosition): number {
 export function comparePositions(a: PairPosition, b: PairPosition): number {
     const count = (position: PairPosition): number => position.objects.seq + position.states.seq + position.files.seq;
     return getEpoch(a) - getEpoch(b) || count(a) - count(b);
+}
+
+/**
+ * A master that fails has often made some changes of states the other host does not know. Only more of them are a reason
+ * to tell the user
+ */
+const MAX_LOST_STATES = 1_000;
+
+/**
+ * Whether data that is going to be replaced by a copy has changes the user would miss, as both hosts have worked without
+ * each other
+ *
+ * @param channel what is replaced
+ * @param other position of the data that is replaced
+ * @param position position of the master
+ * @param history the former epochs of the master
+ */
+export function isConflict(
+    channel: Channel,
+    other: ChangePosition,
+    position: ChangePosition,
+    history: EpochEnd[],
+): boolean {
+    return countUnknownChanges(other, position, history) > (channel === 'states' ? MAX_LOST_STATES : 0);
 }
 
 /**

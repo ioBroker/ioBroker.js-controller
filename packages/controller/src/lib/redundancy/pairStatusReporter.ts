@@ -25,6 +25,10 @@ export interface ReportedPair {
     behind: number | null;
     /** Why this host has become the master, if it was the slave and the former master has failed */
     takeoverReason: string | null;
+    /** IDs of the enabled instances that only work on the other host */
+    instancesOfPartner: string[];
+    /** What was replaced on the other host although it had changes this one does not know */
+    replacedData: string | null;
 }
 
 /** Options of the {@link PairStatusReporter} */
@@ -32,7 +36,7 @@ export interface PairStatusReporterOptions {
     /** The pair */
     pair: ReportedPair;
     /** Settings of the pair in iobroker.json */
-    settings: Pick<NonNullable<ioBroker.IoBrokerJson['redundancy']>, 'main' | 'direct' | 'sharedAddress'>;
+    settings: Pick<NonNullable<ioBroker.IoBrokerJson['redundancy']>, 'main' | 'direct' | 'router' | 'sharedAddress'>;
     /** The states database */
     states: Pick<StatesClient, 'setState' | 'subscribe'>;
     /** ID of the host object */
@@ -93,8 +97,8 @@ export function getPairObjects(id: string): TaskObject[] {
             role: 'json',
         }),
         create('problems', {
-            name: 'What does not work on the other host',
-            desc: 'JSON object with the reasons per instance',
+            name: 'What does not work',
+            desc: 'JSON object with the reasons per instance, on the other host or because of it',
             type: 'string',
             role: 'json',
         }),
@@ -125,6 +129,7 @@ export class PairStatusReporter {
     #warningSince: number | null = null;
     /** What the user knows already */
     #warning: string | null = null;
+    #replacedData: string | null = null;
 
     /**
      * @param options the options
@@ -159,10 +164,15 @@ export class PairStatusReporter {
         }
     }
 
-    /** Whether the other host could take over right now */
-    get isRedundant(): boolean {
+    /** Whether the other host can become the master if this one gives its role away */
+    get #canMove(): boolean {
         const { status } = this.#options.pair;
         return !!status?.canPartnerTakeOver && status.partner?.role === 'slave';
+    }
+
+    /** Whether the other host could take over right now if this one fails. Without the router it would not do it */
+    get isRedundant(): boolean {
+        return this.#canMove && !!this.#options.pair.status?.partner?.isRouterVisible;
     }
 
     /**
@@ -174,7 +184,7 @@ export class PairStatusReporter {
     async move(onAccepted?: () => void): Promise<void> {
         const { logger, logPrefix, settings, move } = this.#options;
         const { partner } = settings.main;
-        if (!this.isRedundant) {
+        if (!this.#canMove) {
             throw new Error(`The other host ${partner} is not ready to be the master`);
         }
         logger.info(`${logPrefix} The user gives the role of the master to ${partner}`);
@@ -196,9 +206,17 @@ export class PairStatusReporter {
 
     #report(): void {
         const { pair, settings } = this.#options;
-        const { status, slaveInfo, behind } = pair;
+        const { status, slaveInfo, behind, instancesOfPartner } = pair;
         const { address, partner } = settings.main;
-        const problems = this.#getProblems();
+        const problems = {
+            ...Object.fromEntries(
+                instancesOfPartner.map(id => [
+                    id,
+                    `only works on ${partner}, so it does not run while that is the slave`,
+                ]),
+            ),
+            ...(slaveInfo && this.#getProblems()),
+        };
         this.#write('master', address);
         this.#write('slave', partner);
         this.#write('sharedAddress', settings.sharedAddress.split('/')[0]);
@@ -209,8 +227,9 @@ export class PairStatusReporter {
         this.#write('router', !!status?.isRouterVisible);
         this.#write('behind', behind);
         this.#write('devices', JSON.stringify({ [address]: this.#devices, [partner]: slaveInfo?.devices ?? [] }));
-        this.#write('problems', JSON.stringify(slaveInfo ? problems : {}));
+        this.#write('problems', JSON.stringify(problems));
         this.#checkWarning();
+        this.#checkReplacedData();
     }
 
     /** What does not work on the other host */
@@ -230,6 +249,9 @@ export class PairStatusReporter {
         const { pair, settings } = this.#options;
         const { partner } = settings.main;
         const { status, slaveInfo } = pair;
+        if (this.#canMove && !status!.partner!.isRouterVisible && !status!.isRouterVisible) {
+            return `No host sees the router ${settings.router}, so ${partner} cannot take over if this one fails. Please check the address, and whether the router answers to ping`;
+        }
         if (!this.isRedundant) {
             const reason = !status?.partner
                 ? 'It does not answer'
@@ -243,6 +265,9 @@ export class PairStatusReporter {
         }
         if (settings.direct && !status.paths.direct) {
             return `The direct line to the other host ${partner} does not work`;
+        }
+        if (status.missingPrograms.length) {
+            return `Please install ${status.missingPrograms.join(', ')} on ${settings.main.address}, the pair needs it`;
         }
         const [problem] = Object.entries(slaveInfo ? this.#getProblems() : {});
         return problem ? `Not everything works on the other host ${partner}: ${problem[0]}: ${problem[1]}` : null;
@@ -272,10 +297,23 @@ export class PairStatusReporter {
         }
     }
 
-    #notify(message: string): void {
+    /** Tell the user that both hosts have worked without each other, so changes of one of them are gone */
+    #checkReplacedData(): void {
+        const { pair, settings } = this.#options;
+        const { replacedData } = pair;
+        if (replacedData && replacedData !== this.#replacedData) {
+            this.#replacedData = replacedData;
+            this.#notify(
+                `The other host ${settings.main.partner} had changes of ${replacedData} that this one does not know, as both have worked without each other. They were replaced by the data of this host. A backup is on the other host in iobroker-data/backup-redundancy/conflicts`,
+                'redundancyConflict',
+            );
+        }
+    }
+
+    #notify(message: string, category: 'redundancy' | 'redundancyConflict' = 'redundancy'): void {
         const { notificationHandler, hostObjectPrefix, logger, logPrefix } = this.#options;
         notificationHandler
-            .addMessage({ scope: 'system', category: 'redundancy', message, instance: hostObjectPrefix })
+            .addMessage({ scope: 'system', category, message, instance: hostObjectPrefix })
             .catch(e => logger.error(`${logPrefix} Cannot add a notification: ${e.message}`));
     }
 

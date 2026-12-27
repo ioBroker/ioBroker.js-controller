@@ -14,7 +14,15 @@ export interface ChangePosition {
     epochId: string;
     /** Number of the last change, rises by one with every change and goes on over the epochs */
     seq: number;
+    /**
+     * Only after a crash: the ID the epoch had. The content can have more changes than `seq` says, so nobody shares the
+     * position anymore, but it still tells where the data is from
+     */
+    formerEpochId?: string;
 }
+
+/** The last change of an epoch, which another host has continued with the next one */
+export type EpochEnd = Pick<ChangePosition, 'epochId' | 'seq'>;
 
 /** One change with its position */
 export interface ChangeRecord extends ChangePosition {
@@ -31,6 +39,8 @@ export interface ChangeLogOptions {
      * content the database already has is unknown to every other host, which then needs a whole copy
      */
     position?: ChangePosition;
+    /** The former epochs that lead to the position, the latest one last */
+    history?: EpochEnd[];
     /** Number of changes to keep at most */
     maxRecords?: number;
     /** Length of all kept changes at most, in characters */
@@ -39,8 +49,39 @@ export interface ChangeLogOptions {
 
 const DEFAULT_MAX_RECORDS = 100_000;
 const DEFAULT_MAX_LENGTH = 32 * 1024 * 1024;
+/** Number of former epochs to remember */
+const MAX_HISTORY = 20;
 /** Dropped records are cut off the array in blocks, so dropping one does not move all others */
 const COMPACT_AFTER = 1_024;
+
+/**
+ * Get the former epochs after the next one has started
+ *
+ * @param history the former epochs so far
+ * @param position last position of the epoch that ends
+ */
+export function endEpoch(history: EpochEnd[], position: ChangePosition): EpochEnd[] {
+    const { epochId, formerEpochId, seq } = position;
+    return [...history, { epochId: formerEpochId ?? epochId, seq }].slice(-MAX_HISTORY);
+}
+
+/**
+ * Get the number of changes another host has made that are missing here, as both have gone on without each other
+ *
+ * @param other position of the other host
+ * @param position position of this host
+ * @param history the former epochs of this host
+ * @returns the number, `Infinity` if the epoch of the other host is unknown here. It is only an estimate after a crash
+ */
+export function countUnknownChanges(other: ChangePosition, position: ChangePosition, history: EpochEnd[]): number {
+    if (other.epoch <= 0) {
+        // this data has never belonged to the pair
+        return 0;
+    }
+    const id = other.formerEpochId ?? other.epochId;
+    const known = [position, ...history].find(({ epochId }) => epochId === id);
+    return known ? Math.max(0, other.seq - known.seq) : Infinity;
+}
 
 /**
  * Numbers the changes of a database and keeps the latest of them, so that a copy on another host can catch up after
@@ -56,6 +97,8 @@ export class ChangeLog<TChange> {
     #position: ChangePosition;
     /** Last position of the epoch before, up to it both epochs share their history */
     #previous: ChangePosition | null = null;
+    /** The former epochs, the latest one last. Also the ones whose changes are not kept anymore */
+    #history: EpochEnd[];
 
     #records: ChangeRecord[] = [];
     /** Index of the oldest kept record */
@@ -71,6 +114,7 @@ export class ChangeLog<TChange> {
      */
     constructor(options: ChangeLogOptions = {}) {
         this.#position = { ...(options.position ?? { epoch: 0, epochId: randomUUID(), seq: 0 }) };
+        this.#history = options.history ?? [];
         this.#maxRecords = options.maxRecords ?? DEFAULT_MAX_RECORDS;
         this.#maxLength = options.maxLength ?? DEFAULT_MAX_LENGTH;
     }
@@ -78,6 +122,11 @@ export class ChangeLog<TChange> {
     /** Position of the last change */
     get position(): ChangePosition {
         return { ...this.#position };
+    }
+
+    /** The former epochs that lead to the position, the latest one last */
+    get history(): EpochEnd[] {
+        return this.#history;
     }
 
     /** Number of changes which are kept */
@@ -129,6 +178,7 @@ export class ChangeLog<TChange> {
 
         if (record.epochId !== epochId) {
             this.#previous = this.#position;
+            this.#history = endEpoch(this.#history, this.#position);
         }
         this.#add(record);
     }
@@ -139,8 +189,9 @@ export class ChangeLog<TChange> {
      *
      * @param position position of the copy
      * @param apply writes the copy to the database, everything it writes must happen synchronously
+     * @param history the former epochs of the master
      */
-    replace(position: ChangePosition, apply: () => void): void {
+    replace(position: ChangePosition, apply: () => void, history: EpochEnd[] = []): void {
         this.#records = [];
         this.#first = 0;
         this.#length = 0;
@@ -154,6 +205,7 @@ export class ChangeLog<TChange> {
             this.#following = false;
         }
         this.#position = { ...position };
+        this.#history = history;
     }
 
     /**
@@ -171,6 +223,7 @@ export class ChangeLog<TChange> {
         if (this.#previous?.seq !== this.#position.seq) {
             this.#previous = this.#position;
         }
+        this.#history = endEpoch(this.#history, this.#position);
         this.#position = { epoch, epochId, seq: this.#position.seq };
     }
 

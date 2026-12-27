@@ -18,6 +18,7 @@ import {
     META_ID,
     type ChangeLogOptions,
     type ChangePosition,
+    type EpochEnd,
     type ChangeRecord,
     type FileDbSettings,
     type MetaObject,
@@ -167,13 +168,16 @@ function getAllFiles(dir: string): string[] {
     const list = fs.readdirSync(dir);
     list.forEach(file => {
         file = `${dir}/${file}`;
-        const stat = fs.statSync(file);
-        if (stat?.isDirectory()) {
-            /* Recurse into a subdirectory */
-            results = results.concat(getAllFiles(file));
-        } else {
-            /* Is a file */
-            results.push(file);
+        try {
+            if (fs.statSync(file).isDirectory()) {
+                /* Recurse into a subdirectory */
+                results = results.concat(getAllFiles(file));
+            } else {
+                /* Is a file */
+                results.push(file);
+            }
+        } catch {
+            // nobody can read it, e.g. a link to something that does not exist anymore. The others count
         }
     });
     return results;
@@ -1309,10 +1313,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         files: ChangeLog<FileChange>;
     } {
         this.objectLog = new ChangeLog<ObjectChange>({
-            position: this._getStoredPosition('objects'),
+            ...this._getStoredPosition('objects'),
             ...options.objects,
         });
-        this.fileLog = new ChangeLog<FileChange>({ position: this._getStoredPosition('files'), ...options.files });
+        this.fileLog = new ChangeLog<FileChange>({ ...this._getStoredPosition('files'), ...options.files });
         return { objects: this.objectLog, files: this.fileLog };
     }
 
@@ -1337,8 +1341,8 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      */
     _storePositions(clean: boolean): void {
         if (this.objectLog && this.fileLog) {
-            this._storePosition('objects', this.objectLog.position, clean);
-            this._storePosition('files', this.fileLog.position, clean);
+            this._storePosition('objects', this.objectLog.position, clean, this.objectLog.history);
+            this._storePosition('files', this.fileLog.position, clean, this.fileLog.history);
         }
     }
 
@@ -1378,9 +1382,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      *
      * @param entries everything the master has
      * @param position position of the copy
+     * @param history the former epochs of the master
      */
-    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition): void {
-        this._getEnabled(this.objectLog).replace(position, () => {
+    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition, history?: EpochEnd[]): void {
+        const apply = (): void => {
             const ids = new Set(entries.map(([id]) => id));
             Object.keys(this.dataset)
                 .filter(id => id !== this.META_ID && !ids.has(id))
@@ -1394,7 +1399,8 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                     this._setObjectDirect(id, value as ioBroker.AnyObject);
                 }
             }
-        });
+        };
+        this._getEnabled(this.objectLog).replace(position, apply, history);
     }
 
     /**
@@ -1466,16 +1472,17 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      *
      * @param id The object ID owning the file
      * @param name The file name
-     * @returns the content or null if the file does not exist
+     * @returns the content or null if the file does not exist or cannot be read
      */
     async _readFileContent(id: string, name: string): Promise<Buffer | null> {
         try {
             return await fs.readFile(path.join(this.objectsDir, id, name));
         } catch (e) {
-            if (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'EISDIR') {
-                return null;
+            if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR' && e.code !== 'EISDIR') {
+                // one file must not stop the copy of all others
+                this.log.warn(`${this.namespace} Cannot read the file ${id}/${name}, it is not copied: ${e.message}`);
             }
-            throw e;
+            return null;
         }
     }
 
@@ -1486,14 +1493,16 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * @param contents path of a file with the new content, for each file that is different: `<id>/<name>`
      * @param backupDir directory for the backup
      * @param position position of the copy
+     * @param history the former epochs of the master
      */
     _applyFileList(
         files: FileInfo[],
         contents: Map<string, string>,
         backupDir: string,
         position: ChangePosition,
+        history?: EpochEnd[],
     ): void {
-        this._getEnabled(this.fileLog).replace(position, () => {
+        const apply = (): void => {
             const getPath = (id: string, name: string): string => path.join(this.objectsDir, id, name);
             const existing = fs.existsSync(this.objectsDir)
                 ? fs
@@ -1533,7 +1542,8 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             for (const id of new Set([...existing, ...files.map(({ id }) => id)])) {
                 fs.outputFileSync(getPath(id, OPTIONS_FILE), JSON.stringify(this.fileOptions[id]));
             }
-        });
+        };
+        this._getEnabled(this.fileLog).replace(position, apply, history);
     }
 
     /**

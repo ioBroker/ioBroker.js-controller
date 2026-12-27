@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ChangeLog, type ChangeRecord } from './changeLog.js';
+import { ChangeLog, countUnknownChanges, type ChangePosition, type ChangeRecord } from './changeLog.js';
 
 /**
  * Get the numbers of the changes
@@ -218,6 +218,31 @@ describe('ChangeLog', () => {
 
         assert.equal(copy.since(master.position), null);
         assert.throws(() => master.follow(copy.since({ ...copy.position, seq: 3 })![0], apply), /does not follow/);
+    });
+
+    it('knows how many changes of another host are missing', () => {
+        const count = (log: ChangeLog<string>, other: ChangePosition): number =>
+            countUnknownChanges(other, log.position, log.history);
+        const former = new ChangeLog<string>({ position: { epoch: 1, epochId: 'first', seq: 7 } });
+        const master = new ChangeLog<string>({ position: former.position });
+        former.append('lost');
+        former.append('lost');
+        for (let epoch = 2; epoch < 6; epoch++) {
+            master.startEpoch(epoch, `epoch ${epoch}`);
+            master.append('new');
+        }
+        assert.equal(count(master, former.position), 2);
+        assert.equal(count(master, { epoch: 1, epochId: 'first', seq: 5 }), 0);
+        assert.equal(count(master, { epoch: 3, epochId: 'epoch 3', seq: 9 }), 0);
+        assert.equal(count(master, { epoch: 3, epochId: 'other', seq: 1 }), Infinity);
+        // after a crash
+        assert.equal(count(master, { epoch: 1, epochId: 'random', formerEpochId: 'first', seq: 8 }), 1);
+        // it has never belonged to the pair
+        assert.equal(count(master, { epoch: 0, epochId: 'new', seq: 100 }), 0);
+
+        const copy = new ChangeLog<string>();
+        copy.replace(master.position, () => {}, master.history);
+        assert.equal(count(copy, former.position), 2);
     });
 
     it('does not mix two hosts that both became the master with the same epoch', () => {

@@ -1,5 +1,5 @@
 import type { Socket } from 'node:net';
-import type { ChangePosition, ChangeRecord } from '@iobroker/db-base';
+import type { ChangePosition, ChangeRecord, EpochEnd } from '@iobroker/db-base';
 import type { Channel } from '@/lib/redundancy/position.js';
 import type { FolderFile, FolderList } from './folders.js';
 
@@ -30,8 +30,8 @@ export type SlaveMessage =
     | { type: 'hello'; version: number; channel: Channel; position: ChangePosition }
     /** First message of the connection for the directories of the instances */
     | { type: 'helloFolders'; version: number }
-    /** First message of the connection of a Redis server */
-    | { type: 'helloRedis'; version: number; database: DatabaseName }
+    /** First message of the connection of a Redis server. The position is the one of its data before the copy */
+    | { type: 'helloRedis'; version: number; database: DatabaseName; position: ChangePosition }
     /** Data of the Redis server of the slave */
     | { type: 'data' }
     /** The slave needs the content of a file of an instance */
@@ -53,13 +53,16 @@ export type MasterMessage =
     | { type: 'records'; records: ChangeRecord[] }
     /** A change of a file with its content as body, `hasContent` distinguishes an empty file from a missing one */
     | { type: 'file'; record: ChangeRecord; hasContent: boolean }
-    /** A whole copy follows. It has at least all changes up to this position */
-    | { type: 'snapshot'; position: ChangePosition }
+    /**
+     * A whole copy follows. It has at least all changes up to this position. `isConflict`: the slave has changes the
+     * master does not know, so it has to keep them in a backup
+     */
+    | { type: 'snapshot'; position: ChangePosition; history: EpochEnd[]; isConflict: boolean }
     | { type: 'block'; items: unknown[] }
     /** Answer to `get`, the content is the body */
     | { type: 'content'; id: string; name: string; hasContent: boolean }
-    /** The Redis server of the slave is connected with the one of the master */
-    | { type: 'redisReady' }
+    /** The Redis server of the slave is connected with the one of the master. `isConflict`: see `snapshot` */
+    | { type: 'redisReady'; isConflict: boolean }
     /** Data of the Redis server of the master */
     | { type: 'data' }
     /** What the instances have on the disk. The slave requests what is new and confirms the ID */

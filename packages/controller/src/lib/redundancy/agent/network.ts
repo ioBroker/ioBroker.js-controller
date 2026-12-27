@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
-import { execFileAsync } from '@iobroker/js-controller-common-db/tools';
+import { execFileAsync, findMissingPrograms } from '@iobroker/js-controller-common-db/tools';
 
 /** What the agent does in the network */
 export interface Network {
@@ -11,6 +11,8 @@ export interface Network {
     dropAddress: () => Promise<void>;
     /** Tell all devices that the shared address is here now */
     announceAddress: () => Promise<void>;
+    /** Get the names of the programs that are needed, but not installed */
+    findMissingPrograms: () => Promise<string[]>;
     /** Ask whether another host has the shared address */
     isAddressInUse: () => Promise<boolean>;
     /**
@@ -110,16 +112,21 @@ export class LinuxNetwork implements Network {
         }
     }
 
+    /** Get the names of the programs that are needed, but not installed */
+    findMissingPrograms(): Promise<string[]> {
+        return Promise.resolve(findMissingPrograms());
+    }
+
     /** Ask whether another host has the shared address */
     isAddressInUse(): Promise<boolean> {
         return new Promise((resolve, reject) => {
-            // Ends with 1 as soon as another host answers, and does not say who asks (duplicate address detection)
+            const { ownAddress, sharedAddress } = this.#options;
+            // Ends as soon as someone answers. It asks with the address of this host and not without one (`-D`): if this
+            // host has a second card in the same network, Linux would answer there, as if another host had the address
             const arping = spawn(
                 'arping',
-                ['-D', '-q', '-c', '1', '-w', '1', '-I', this.#interface, this.#options.sharedAddress],
-                {
-                    stdio: 'ignore',
-                },
+                ['-q', '-f', '-c', '1', '-w', '1', '-I', this.#interface, '-s', ownAddress, sharedAddress],
+                { stdio: 'ignore' },
             );
             const timer = setTimeout(() => {
                 arping.kill();
@@ -131,7 +138,11 @@ export class LinuxNetwork implements Network {
             });
             arping.on('exit', code => {
                 clearTimeout(timer);
-                resolve(code === 1);
+                if (code === 0 || code === 1) {
+                    resolve(code === 0);
+                } else {
+                    reject(new Error(`arping has ended with ${code}`));
+                }
             });
         });
     }

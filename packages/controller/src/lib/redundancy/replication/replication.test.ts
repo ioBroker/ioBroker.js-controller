@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { setTimeout as wait } from 'node:timers/promises';
 import * as objectsFile from '@iobroker/db-objects-file';
 import * as objectsJsonl from '@iobroker/db-objects-jsonl';
@@ -116,6 +117,8 @@ for (const [type, Objects, States] of [
         let clients: ReplicationClient[];
         let isSource: boolean;
         let canSlaveTakeOver: boolean;
+        /** What was replaced although it had changes the master did not know */
+        let conflicts: string[];
 
         /**
          * Open the databases of a host
@@ -174,6 +177,7 @@ for (const [type, Objects, States] of [
                 folders: { list: () => Promise.resolve({ folders: [], files: [] }), read: () => Promise.resolve(null) },
                 isSource: () => isSource,
                 canSlaveTakeOver: () => canSlaveTakeOver,
+                onConflict: name => conflicts.push(`master: ${name}`),
                 key: KEY,
                 logger,
                 logPrefix: 'master',
@@ -196,6 +200,7 @@ for (const [type, Objects, States] of [
                 logger,
                 logPrefix: 'slave',
                 folders: new FolderReceiver(dir),
+                onConflict: name => conflicts.push(`slave: ${name}`),
                 getInfo: () => Promise.resolve(info),
             });
             clients.push(client);
@@ -285,6 +290,7 @@ for (const [type, Objects, States] of [
             hosts = [];
             clients = [];
             isSource = true;
+            conflicts = [];
             canSlaveTakeOver = false;
             dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iobroker-replication-'));
         });
@@ -322,6 +328,7 @@ for (const [type, Objects, States] of [
             assert.equal(fs.readFileSync(path.join(backup, 'files', files, FILE_ID, 'main/image.png'), 'utf8'), 'old');
             assert.equal(fs.readdirSync(path.join(backup, 'objects')).length, 1);
             assert.equal(fs.readdirSync(path.join(backup, 'states')).length, 1);
+            assert.deepEqual(conflicts, []);
             await until(() => !fs.existsSync(path.join(dir, 'B', 'redundancy-files.tmp')));
         });
 
@@ -468,6 +475,53 @@ for (const [type, Objects, States] of [
                 infos.filter(info => /whole copy/.test(info)),
                 [],
             );
+        });
+
+        it('keeps the changes of a former master that the new one does not know', async () => {
+            const master = await openHost('A');
+            let slave = await openHost('B');
+            for (const db of [master.objects, master.states]) {
+                db._startEpoch(1, 'first');
+            }
+            await serve(master);
+            const client = follow(slave);
+            change(master, 0);
+            await until(() => isEqual(master, slave));
+            await client.close();
+            cable.close();
+            await server.close();
+
+            // both go on without each other, and the one with the new object was off when the other one started
+            master.objects._setObjectDirect('test.0.newer', { type: 'state', common: { name: 'newer' } });
+            await slave.close();
+            slave = await openHost('B');
+            for (const db of [slave.objects, slave.states]) {
+                db._startEpoch(2, 'second');
+            }
+            await serve(slave);
+            follow(master);
+            await until(() => isEqual(master, slave));
+            assertEqual(master, slave);
+            assert.deepEqual(conflicts.sort(), ['master: objects', 'slave: objects']);
+            const backup = path.join(dir, 'A', 'backup-redundancy', 'conflicts', 'objects');
+            const [time] = fs.readdirSync(backup);
+            const [name] = fs.readdirSync(path.join(backup, time));
+            const content = JSON.parse(gunzipSync(fs.readFileSync(path.join(backup, time, name))).toString());
+            assert.equal(content['test.0.newer'].common.name, 'newer');
+        });
+
+        it('copies all other files if one cannot be read', async () => {
+            const master = await openHost('A');
+            const slave = await openHost('B');
+            master.objects._writeFile(FILE_ID, 'main/a.json', 'a');
+            const location = path.join(master.objects.objectsDir, FILE_ID, 'main');
+            fs.symlinkSync(path.join(dir, 'missing'), path.join(location, 'link.json'));
+            master.objects._writeFile(FILE_ID, 'main/z.json', 'z');
+            await serve(master);
+            follow(slave);
+            await until(() => isEqual(master, slave));
+            const names = fs.readdirSync(path.join(slave.objects.objectsDir, FILE_ID, 'main')).sort();
+            assert.deepEqual(names, ['a.json', 'z.json']);
         });
 
         it('answers the writer of an object when the slave has it', async () => {

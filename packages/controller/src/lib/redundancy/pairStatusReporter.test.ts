@@ -18,6 +18,7 @@ function createStatus(change: Partial<PairStatus> = {}): PairStatus {
         isSynchronized: false,
         canPartnerTakeOver: true,
         isRouterVisible: true,
+        missingPrograms: [],
         partner: {
             role: 'slave',
             isRouterVisible: true,
@@ -49,12 +50,15 @@ describe('Status of a redundant pair', () => {
             slaveInfo: { version: '8.1.0', problems: {}, devices: ['/dev/ttyUSB7'] },
             behind: 0,
             takeoverReason: null,
+            instancesOfPartner: [],
+            replacedData: null,
         };
         reporter = new PairStatusReporter({
             pair,
             settings: {
                 main: { address: '192.168.1.11', partner: '192.168.1.12' },
                 direct: { address: '10.10.10.1', partner: '10.10.10.2' },
+                router: '192.168.1.1',
                 sharedAddress: '192.168.1.10/24',
             },
             hostObjectPrefix: HOST,
@@ -153,6 +157,36 @@ describe('Status of a redundant pair', () => {
             'The direct line to the other host 192.168.1.12 does not work',
             'Not everything works on the other host 192.168.1.12: system.adapter.zigbee.0: the stick is missing',
         ]);
+    });
+
+    it('knows that nobody can take over if the router does not answer', async () => {
+        const status = createStatus({ isRouterVisible: false });
+        status.partner!.isRouterVisible = false;
+        pair.status = status;
+        reporter.start();
+        assert.equal(states.synchronized, false);
+        clock.tick(6 * MINUTE);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], /No host sees the router 192\.168\.1\.1/);
+        // both hosts hear each other, so this does not need the router
+        await reporter.move();
+        assert.equal(moves, 1);
+    });
+
+    it('shows the instances that only work on the slave, but does not warn as the user wants it', () => {
+        pair.instancesOfPartner = ['system.adapter.zigbee.0'];
+        reporter.start();
+        assert.match(JSON.parse(states.problems as string)['system.adapter.zigbee.0'], /only works on 192\.168\.1\.12/);
+        clock.tick(6 * MINUTE);
+        assert.deepEqual(messages, []);
+    });
+
+    it('tells the user once that changes of the other host were replaced', () => {
+        reporter.start();
+        pair.replacedData = 'objects';
+        clock.tick(3_000);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], /192\.168\.1\.12 had changes of objects/);
     });
 
     it('tells the user that this host has replaced the other one', () => {

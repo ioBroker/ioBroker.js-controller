@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type tls from 'node:tls';
-import type { ChangePosition } from '@iobroker/db-base';
+import type { ChangePosition, EpochEnd } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { Channel } from '@/lib/redundancy/position.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
@@ -38,6 +38,8 @@ export interface ReplicationClientOptions {
     logPrefix: string;
     /** Called after every change of a position */
     onProgress?: () => void;
+    /** Called before data is replaced that has changes the master does not know */
+    onConflict?: (channel: Channel) => void;
     /** Get what the master shows about this host. It is sent together with `folders` */
     getInfo?: () => Promise<SlaveInfo>;
 }
@@ -64,6 +66,7 @@ class Session {
     #copy: {
         receiver: SnapshotReceiver;
         position: ChangePosition;
+        history: EpochEnd[];
         /** Contents to request */
         requests: ContentRequest[];
         /** Number of requested contents that are not here yet */
@@ -108,9 +111,13 @@ class Session {
                 return;
             case 'snapshot':
                 this.#log(`The master has other data, getting a whole copy of the ${name}`);
+                if (message.isConflict) {
+                    this.#options.onConflict?.(name);
+                }
                 this.#copy = {
-                    receiver: this.#channel.receiveSnapshot(),
+                    receiver: this.#channel.receiveSnapshot(message.isConflict),
                     position: message.position,
+                    history: message.history,
                     requests: [],
                     openRequests: 0,
                     isEnd: false,
@@ -161,7 +168,7 @@ class Session {
             copy.openRequests++;
         }
         if (copy.isEnd && !copy.openRequests) {
-            await copy.receiver.finish(copy.position);
+            await copy.receiver.finish(copy.position, copy.history);
             await this.close();
             this.#log(`This host has a whole copy of the ${this.#channel.name} now`);
             this.#acknowledge();

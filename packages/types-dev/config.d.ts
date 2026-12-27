@@ -251,6 +251,11 @@ export interface RedundancySettings {
     /** Seconds to wait for the other host at the start before this one works alone. Absent: 30 */
     startWaitTime?: number;
     /**
+     * The same if the other host can have newer data, as it was the master or could have become it. 0: this host never
+     * starts alone then, only with `iobroker redundancy takeover`. Absent: 600
+     */
+    outdatedWaitTime?: number;
+    /**
      * The databases of this host are worthless until it has got the ones of the other host, so it cannot become the
      * master before. For a host that joins an existing system. Has no effect afterwards. Absent: false
      */

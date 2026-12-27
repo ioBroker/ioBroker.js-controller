@@ -123,6 +123,24 @@ describe('RedundancyRoleManager', () => {
         assert.deepEqual(written, ['a', 'b']);
     });
 
+    it('remembers the connection to the devices', async () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        const states = { setState: (id: string, _state?: unknown) => Promise.resolve(id) };
+        manager.guard(states, 'states');
+        const id = 'mqtt.0.info.connection';
+        assert.equal(manager.mustWrite(id), true);
+        assert.equal(manager.mustWrite('mqtt.0.info.connections'), false);
+        await states.setState(id, { val: false, ack: true });
+        await states.setState(id, { val: true, ack: true });
+        assert.deepEqual(events, []);
+
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        assert.equal(manager.mustWrite(id), false);
+        assert.deepEqual(manager.takeConnections(), [[id, { val: true, ack: true }]]);
+        assert.deepEqual(manager.takeConnections(), []);
+    });
+
     it('uses the settings of this host', () => {
         const instance = {
             common: {

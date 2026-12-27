@@ -54,6 +54,8 @@ services:
     init: true
     entrypoint: [sleep, infinity]
     network_mode: host
+    # it can give a card to another container
+    pid: host
     privileged: true
 
 networks:

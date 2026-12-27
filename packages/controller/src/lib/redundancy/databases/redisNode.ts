@@ -1,14 +1,26 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import zlib from 'node:zlib';
+import fs from 'fs-extra';
 import { Redis, type RedisOptions } from 'ioredis';
-import type { ChangePosition } from '@iobroker/db-base';
+import { endEpoch, type ChangePosition, type EpochEnd } from '@iobroker/db-base';
+import { REDIS_POSITION_KEY } from '@iobroker/js-controller-common-db/constants';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
-import { NO_DATA_EPOCH } from '@/lib/redundancy/position.js';
+import { NO_DATA_EPOCH, isConflict } from '@/lib/redundancy/position.js';
+
+const gzip = promisify<string, Buffer>(zlib.gzip);
 
 /** Where the data of a server stands, stored in its first database. The slave gets it together with the data */
-const POSITION_KEY = 'iobroker.redundancy';
+const POSITION_KEY = REDIS_POSITION_KEY;
 /** Milliseconds between two new positions of the master. The slave has everything up to the position it has got */
 const BEAT_INTERVAL = 200;
+/**
+ * A master that fails has often made some changes the other host does not know. Only more new positions than this are a
+ * reason to tell the user, it is 10 seconds
+ */
+const MAX_LOST_BEATS = 50;
 /** Milliseconds between two looks at the position on the slave */
 const POLL_INTERVAL = 100;
 /** Milliseconds between two checks whether the server was restarted and has lost its settings */
@@ -21,6 +33,15 @@ const IMPOSSIBLE_REPLICAS = 99;
 const BACKLOG_SIZE = 32 * 1024 * 1024;
 /** The last data of the former master is in the database within this time, in ms */
 const LINK_END_TIMEOUT = 300;
+
+/** Keys of the objects and states with their ID */
+const DATA_KEY = /^([^.]+\.o|io)\.(.+)$/s;
+
+/** Position of the data as it is stored */
+interface RedisPosition extends ChangePosition {
+    /** The former epochs that lead to the position */
+    history?: EpochEnd[];
+}
 
 /** Position without any data */
 const NO_POSITION: ChangePosition = { epoch: NO_DATA_EPOCH, epochId: '', seq: 0 };
@@ -45,8 +66,11 @@ export interface RedisNodeOptions {
     connection: RedisOptions;
     /** Way to the server of the master */
     link: MasterLink;
-    /** Called on the master if the server has lost changes or does not work. Returns whether the other host takes over */
-    onDataLost: (reason: string) => boolean;
+    /**
+     * Called on the master if the server has lost changes or does not work. `rest` is the position of what is left, null
+     * if this is not known. Returns whether this host stops to be the master
+     */
+    onDataLost: (reason: string, rest: ChangePosition | null) => boolean;
     /** Called after every change of the position */
     onProgress: () => void;
     /** Logger */
@@ -63,7 +87,7 @@ export class RedisNode {
     readonly #options: RedisNodeOptions;
     readonly #client: Redis;
     #mode: 'locked' | 'slave' | 'master' = 'locked';
-    #position: ChangePosition = NO_POSITION;
+    #position: RedisPosition = NO_POSITION;
     /** Rises with every change of the mode, so an answer of the server to an older question is ignored */
     #generation = 0;
     #linkPort = 0;
@@ -98,7 +122,29 @@ export class RedisNode {
 
     /** Where the data stands */
     get position(): ChangePosition {
-        return this.#position;
+        const { epoch, epochId, seq } = this.#position;
+        return { epoch, epochId, seq };
+    }
+
+    /**
+     * Whether the slave has changes this server does not know
+     *
+     * @param position position of the slave
+     */
+    isConflict(position: ChangePosition): boolean {
+        const { seq, history = [] } = this.#position;
+        // it counts the positions, not the changes
+        const other = { ...position, seq: position.seq - MAX_LOST_BEATS };
+        return seq > 0 && isConflict('objects', other, this.#position, history);
+    }
+
+    /** Whether the server still has all changes. If it was restarted, it can have lost the last ones or everything */
+    async isIntact(): Promise<boolean> {
+        const { epochId, seq } = this.#position;
+        const text = await this.#client.get(POSITION_KEY);
+        const stored: ChangePosition | null = text ? JSON.parse(text) : null;
+        // the next one can just have been stored
+        return !!stored && stored.epochId === epochId && stored.seq >= seq && stored.seq <= this.#position.seq + 1;
     }
 
     /** Connect to the server. Nobody can change its data until this host is the master */
@@ -134,6 +180,10 @@ export class RedisNode {
             await this.#client.config('SET', 'min-replicas-to-write', 0);
             return;
         }
+        if (this.#mode === 'locked') {
+            // the server may just have been restarted, then everybody could change it
+            await this.#client.config('SET', 'min-replicas-to-write', IMPOSSIBLE_REPLICAS).catch(() => {});
+        }
         if (this.#mode !== 'master') {
             return;
         }
@@ -163,7 +213,8 @@ export class RedisNode {
             // objects and states are on the same server
             return;
         }
-        const next = { epoch, epochId, seq: this.#position.seq + 1 };
+        const { seq, history = [] } = this.#position;
+        const next = { epoch, epochId, seq: seq + 1, history: endEpoch(history, this.#position) };
         this.#setMode('master');
         this.#position = next;
         await this.#client.call('REPLICAOF', 'NO', 'ONE');
@@ -211,6 +262,38 @@ export class RedisNode {
         }
     }
 
+    /**
+     * Store all objects and states in compressed files, in the format of the backups
+     *
+     * @param dir the directory
+     */
+    async saveCopy(dir: string): Promise<void> {
+        const { connection } = this.#options;
+        const client = new Redis({ ...connection, maxRetriesPerRequest: 0, connectionName: 'iobroker-redundancy' });
+        client.on('error', () => {});
+        try {
+            const content: Record<'objects' | 'states', Record<string, unknown>> = { objects: {}, states: {} };
+            for await (const keys of client.scanStream({ count: 1_000 }) as AsyncIterable<string[]>) {
+                const known = keys.filter(key => DATA_KEY.test(key));
+                const values = known.length ? await client.mget(known) : [];
+                known.forEach((key, i) => {
+                    const [, name, id] = DATA_KEY.exec(key)!;
+                    const value = parseJson(values[i]);
+                    if (value !== undefined) {
+                        content[name.endsWith('.o') ? 'objects' : 'states'][id] = value;
+                    }
+                });
+            }
+            for (const [name, values] of Object.entries(content)) {
+                if (Object.keys(values).length) {
+                    await fs.outputFile(path.join(dir, `${name}.json.gz`), await gzip(JSON.stringify(values)));
+                }
+            }
+        } finally {
+            client.disconnect();
+        }
+    }
+
     /** Use another path to the partner if this one does not work anymore */
     checkAddresses(): void {
         this.#options.link.checkAddresses();
@@ -234,7 +317,7 @@ export class RedisNode {
         this.#generation++;
     }
 
-    #setPosition(position: ChangePosition): void {
+    #setPosition(position: RedisPosition): void {
         const { epochId, seq, epoch } = this.#position;
         const isNew = position.epochId !== epochId || position.seq !== seq || position.epoch !== epoch;
         this.#position = position;
@@ -315,19 +398,27 @@ export class RedisNode {
             return;
         }
         this.#isReading = true;
-        const generation = this.#generation;
+        let generation = this.#generation;
         const expected = this.#position;
         try {
             const text = await this.#client.get(POSITION_KEY);
             if (generation !== this.#generation) {
                 return;
             }
-            const stored: ChangePosition | null = text ? JSON.parse(text) : null;
+            const stored: RedisPosition | null = text ? JSON.parse(text) : null;
             const isSame = stored?.epochId === expected.epochId && stored.seq === expected.seq;
-            if (!isSame && this.#options.onDataLost('Redis was restarted and has lost the last changes')) {
+            if (!isSame) {
+                // At once: otherwise the last position would be stored again, as if nothing was missing, and the slave
+                // would replace its good data
                 this.#setMode('locked');
                 this.#position = stored ?? createPosition();
-                return;
+                const reason = 'Redis was restarted and has lost the last changes';
+                if (this.#options.onDataLost(reason, this.#position)) {
+                    return;
+                }
+                // nobody has more, so it goes on with what is left
+                this.#setMode('master');
+                generation = this.#generation;
             }
             const next = { ...expected, seq: expected.seq + 1 };
             await this.#client.set(POSITION_KEY, JSON.stringify(next));
@@ -339,7 +430,7 @@ export class RedisNode {
         } catch (e) {
             this.#setError(e.message);
             const isDead = generation === this.#generation && performance.now() - this.#workedAt >= MAX_SILENCE;
-            if (isDead && this.#options.onDataLost(`Redis does not work: ${e.message}`)) {
+            if (isDead && this.#options.onDataLost(`Redis does not work: ${e.message}`, null)) {
                 this.#setMode('locked');
                 this.#position = NO_POSITION;
             }
@@ -370,6 +461,19 @@ export class RedisNode {
         } catch (e) {
             this.#setError(e.message);
         }
+    }
+}
+
+/**
+ * Parse a value
+ *
+ * @param text the value, null if it was deleted meanwhile
+ */
+function parseJson(text: string | null): unknown {
+    try {
+        return text ? JSON.parse(text) : undefined;
+    } catch {
+        return undefined;
     }
 }
 

@@ -180,6 +180,35 @@ export class Pair {
     }
 
     /**
+     * Give a host a second card in the main network, e.g. as it uses the cable and the WLAN
+     *
+     * @param host the host
+     */
+    async addCard(host: HostName): Promise<void> {
+        const bridge = await docker('network', 'inspect', '--format', '{{slice .Id 0 12}}', 'iob-pair_main');
+        const pid = await docker('inspect', '--format', '{{.State.Pid}}', container(host));
+        for (const command of [
+            'link add card type veth peer name eth9',
+            `link set card master br-${bridge}`,
+            'link set card up',
+            `link set eth9 netns ${pid}`,
+        ]) {
+            await this.exec('cables', 'ip', ...command.split(' '));
+        }
+        await this.exec(host, 'ip', 'addr', 'add', '172.30.0.99/24', 'dev', 'eth9');
+        await this.exec(host, 'ip', 'link', 'set', 'eth9', 'up');
+    }
+
+    /**
+     * Remove the second card
+     *
+     * @param host the host
+     */
+    async removeCard(host: HostName): Promise<void> {
+        await this.exec(host, 'ip', 'link', 'del', 'eth9');
+    }
+
+    /**
      * Get what the device has seen
      *
      * @param since from which time on

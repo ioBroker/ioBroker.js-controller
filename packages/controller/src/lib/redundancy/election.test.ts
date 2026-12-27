@@ -205,6 +205,49 @@ describe('Election of the master', () => {
             sim.repair('router');
             checkHealthy(sim);
         });
+
+        for (const old of ['slave', 'master'] as const) {
+            simulate(`a former ${old} with old data waits longer for the other host`, (sim, A, B) => {
+                startPair(sim);
+                const [outdated, current] = old === 'slave' ? [B, A] : [A, B];
+                sim.powerOff(outdated);
+                sim.runUntil(() => sim.master === current, 5_000);
+                sim.run(20_000 + sim.random() * MINUTE);
+                sim.powerOff(current);
+                sim.run(sim.random() * MINUTE);
+
+                // after a power failure one host can start much faster than the other one
+                sim.powerOn(outdated);
+                sim.run(31_000 + sim.random() * 8 * MINUTE);
+                assert.equal(sim.master, null);
+                sim.powerOn(current);
+                sim.runUntil(() => sim.master === current, 10_000);
+                // this also checks that no confirmed object is lost
+                checkHealthy(sim);
+            });
+        }
+
+        simulate('starts with data that may be old, if the other host does not come back', (sim, A, B) => {
+            startPair(sim);
+            sim.powerOff(B);
+            sim.run(MINUTE);
+            sim.powerOff(A);
+            sim.powerOn(B);
+            const isForced = sim.random() < 0.5;
+            if (isForced) {
+                sim.run(5_000);
+                B.process!.election.force(B.now(sim.time));
+            }
+            const time = sim.runUntil(() => sim.master === B, 11 * MINUTE);
+            assert.ok(isForced ? time < 5_000 : time >= 10 * MINUTE, `became the master after ${time} ms`);
+            assert.equal(sim.roles.at(-1)?.reason, 'No other host found, it may have newer data');
+
+            // nobody has newer data now
+            sim.run(10_000);
+            sim.restartProcess(B, 1_000);
+            sim.runUntil(() => sim.master === null, 1_000);
+            sim.runUntil(() => sim.master === B, 40_000);
+        });
     });
 
     describe('failures', () => {

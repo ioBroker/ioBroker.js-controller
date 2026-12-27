@@ -6,11 +6,12 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { RedundancyConfig } from '@/lib/redundancy/config.js';
 import { Election, type Heartbeat, type HeartbeatPath, type RedundancyRole } from '@/lib/redundancy/election.js';
-import { CHANNELS, type PairPosition } from '@/lib/redundancy/position.js';
+import { CHANNELS, NO_DATA_EPOCH, getEpoch, type PairPosition } from '@/lib/redundancy/position.js';
 import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
 import { STATUS_INTERVAL, receiveMessages, sendMessage, type ControllerMessage, type PairStatus } from './messages.js';
 import type { Network } from './network.js';
+import { PairStateFile } from './pairState.js';
 import { ProcessWatcher } from './processes.js';
 
 /** Milliseconds between two heartbeats */
@@ -23,6 +24,8 @@ const ANNOUNCE_AFTER = [0, 500, 2_000, 10_000];
 const PROCESS_INTERVAL = 1_000;
 /** A path works if a heartbeat arrived within this time, in ms */
 const PATH_TIMEOUT = 1_000;
+/** With a restored backup the epoch rises so much that the other host cannot have a newer one */
+const RESTORED_EPOCHS = 1_000;
 /** A controller that does not report for this time hangs, and the other host takes over, in ms */
 const CONTROLLER_TIMEOUT = 15_000;
 
@@ -50,6 +53,8 @@ export interface RedundancyAgentOptions {
     socketPath?: string;
     /** Path of the file that tells the instances until when this host is the master */
     leasePath?: string;
+    /** The data directory of ioBroker */
+    dataDir: string;
     /** User and group that may use the socket if the agent runs as root */
     owner?: { uid: number; gid: number };
 }
@@ -93,12 +98,16 @@ export class RedundancyAgent {
     #leaseFile: number | null = null;
     /** The kernel cannot be told to forget the data of killed instances. The user knows it already */
     #isUnsentDataKept = false;
+    readonly #pairState: PairStateFile;
+    /** Programs this agent needs that are not installed */
+    #missingPrograms: string[] = [];
 
     /**
      * @param options the options
      */
     constructor(options: RedundancyAgentOptions) {
         this.#options = options;
+        this.#pairState = new PairStateFile(options.dataDir, message => this.#log('error', message), options.owner);
     }
 
     /** Wait for the controller */
@@ -110,6 +119,7 @@ export class RedundancyAgent {
             leasePath = REDUNDANCY_LEASE_FILE,
             owner,
         } = this.#options;
+        await this.#checkPrograms();
         // the last run could have ended without cleaning up
         await network.dropAddress();
         await this.#forgetUnsentData(true);
@@ -139,6 +149,14 @@ export class RedundancyAgent {
         this.#log('info', 'Waiting for the controller');
     }
 
+    /** Without them this host could not take over, and nobody would notice it before */
+    async #checkPrograms(): Promise<void> {
+        this.#missingPrograms = await this.#options.network.findMissingPrograms();
+        if (this.#missingPrograms.length) {
+            this.#log('error', `Please install ${this.#missingPrograms.join(', ')}, this host cannot work without it`);
+        }
+    }
+
     /** End everything and take the shared address away from this host */
     async stop(): Promise<void> {
         this.#disconnect('The agent stops');
@@ -153,6 +171,7 @@ export class RedundancyAgent {
         }
         await this.#dropAddress();
         await this.#forgetUnsentData(false);
+        await this.#pairState.close();
     }
 
     /**
@@ -184,6 +203,8 @@ export class RedundancyAgent {
                 this.#report(socket, message);
             } else if (message.type === 'force') {
                 this.#force(socket);
+            } else if (message.type === 'dataLost') {
+                this.#pairState.setOutdated(true);
             } else if (this.#session?.socket === socket) {
                 this.#move(this.#session);
             }
@@ -197,10 +218,11 @@ export class RedundancyAgent {
      * @param report its report
      */
     #report(socket: net.Socket, report: Extract<ControllerMessage, { type: 'report' }>): void {
-        const { position } = report;
+        const position = this.#getEffectivePosition(report.position);
         if (this.#session?.socket !== socket) {
             this.#disconnect('Another controller has connected');
-            this.#startSession(socket, report);
+            this.#pairState.reload();
+            this.#startSession(socket, { ...report, position: this.#getEffectivePosition(report.position) });
             return;
         }
         this.#session.reportedAt = performance.now();
@@ -208,6 +230,29 @@ export class RedundancyAgent {
         if (this.#session.election.role !== 'master' || position.objects.epochId === this.#session.epochId) {
             this.#session.position = position;
         }
+    }
+
+    /**
+     * Get the position that counts in the election.
+     *
+     * The data of a host that has joined an existing system counts nothing before it has the one of the other host. It
+     * can be from a former pair, so the number of its epoch does not tell it. And a restored backup counts more than
+     * everything else, although it is older
+     *
+     * @param position what the controller says
+     */
+    #getEffectivePosition(position: PairPosition): PairPosition {
+        const { isRestored, hasCopy = getEpoch(position) > 0 } = this.#pairState.state;
+        const isWorthless = this.#options.config.isCopy && !hasCopy;
+        if (!isRestored && !isWorthless) {
+            return position;
+        }
+        const result = { ...position };
+        for (const channel of CHANNELS) {
+            const { epoch } = position[channel];
+            result[channel] = { ...position[channel], epoch: isRestored ? epoch + RESTORED_EPOCHS : NO_DATA_EPOCH };
+        }
+        return result;
     }
 
     /**
@@ -233,12 +278,16 @@ export class RedundancyAgent {
                 priority: config.priority,
                 heartbeatInterval: HEARTBEAT_INTERVAL,
                 startWaitTime: config.startWaitTime,
+                outdatedWaitTime: config.outdatedWaitTime,
+                mayBeOutdated: this.#pairState.state.mayBeOutdated,
                 getPosition: () => session.position,
                 onRole: (role, reason, epoch) => this.#onRole(session, role, reason, epoch),
             }),
         };
         this.#session = session;
         this.#log('info', 'The controller has connected, looking for the other host');
+        // they can have been installed meanwhile
+        void this.#checkPrograms();
         session.timers.add(setInterval(() => this.#tick(session), HEARTBEAT_INTERVAL));
         session.timers.add(setInterval(() => this.#sendStatus(session), STATUS_INTERVAL));
         session.timers.add(setInterval(() => session.processes.update(), PROCESS_INTERVAL));
@@ -295,6 +344,10 @@ export class RedundancyAgent {
 
         const { heartbeat, checkAddress } = session.election.tick(now);
         this.#writeLease(session.election.isActive(now));
+        this.#pairState.setOutdated(session.election.mayBeOutdated);
+        if (session.election.synchronized) {
+            this.#pairState.setCopied();
+        }
         this.#isRouterVisible = heartbeat.router;
         const message = encodeHeartbeat(heartbeat, this.#options.config.key);
         Object.values(this.#sockets).forEach(socket => socket.send(message));
@@ -304,8 +357,8 @@ export class RedundancyAgent {
                 .isAddressInUse()
                 .catch(e => {
                     this.#log('error', `Cannot check the shared address: ${e.message}`);
-                    // without this check there could be two masters
-                    return true;
+                    // Without this check there could be two masters. But a master that works must not stop because of it
+                    return session.election.role !== 'master';
                 })
                 .then(
                     isInUse => session === this.#session && session.election.addressChecked(performance.now(), isInUse),
@@ -367,6 +420,9 @@ export class RedundancyAgent {
     }
 
     #onRole(session: ControllerSession, role: RedundancyRole, reason: string, epoch: number): void {
+        if (role === 'slave') {
+            this.#pairState.setOutdated(true);
+        }
         this.#log('info', `This host is ${role === 'starting' ? 'not the master anymore' : `the ${role}`}: ${reason}`);
         if (role === 'master') {
             session.epochId = randomUUID();
@@ -468,6 +524,7 @@ export class RedundancyAgent {
             isSynchronized: session.election.synchronized,
             canPartnerTakeOver: session.election.canPartnerTakeOver,
             isRouterVisible: this.#isRouterVisible,
+            missingPrograms: this.#missingPrograms,
             paths,
         };
         if (this.#partner && (paths.main || paths.direct)) {

@@ -21,6 +21,9 @@ export interface NeededAdapter {
     installedFrom?: string;
 }
 
+/** An adapter that is installed on this host */
+export type InstalledAdapter = Pick<NeededAdapter, 'version' | 'installedFrom'>;
+
 /** Options of the {@link AdapterPackages} */
 export interface AdapterPackagesOptions {
     /** Where the instances come from */
@@ -35,8 +38,8 @@ export interface AdapterPackagesOptions {
     logger: InternalLogger;
     /** Prefix of all log messages */
     logPrefix: string;
-    /** Get the installed version of an adapter, only for tests */
-    getInstalledVersion?: (name: string) => string | null;
+    /** Get an installed adapter, only for tests */
+    getInstalled?: (name: string) => InstalledAdapter | null;
     /** Install an adapter, only for tests */
     install?: (adapter: NeededAdapter) => Promise<void>;
 }
@@ -82,7 +85,7 @@ export class AdapterPackages {
 
     /** Install what is missing, one adapter after another */
     async #check(): Promise<void> {
-        const { source, isSynchronized, getInstalledVersion = getVersion } = this.#options;
+        const { source, isSynchronized, getInstalled = readInstalled } = this.#options;
         if (this.#isBusy || !isSynchronized()) {
             return;
         }
@@ -102,7 +105,7 @@ export class AdapterPackages {
                 const { name, version } = adapter;
                 const problem = this.#problems.get(name);
                 const isWaiting = problem?.version === version && Date.now() < problem.retryAt;
-                if (this.#timer && !isWaiting && getInstalledVersion(name) !== version) {
+                if (this.#timer && !isWaiting && !isSame(getInstalled(name), adapter)) {
                     await this.#install(adapter);
                 }
             }
@@ -131,22 +134,31 @@ export class AdapterPackages {
      */
     async #install(adapter: NeededAdapter): Promise<void> {
         const { logger, logPrefix, onInstalled, install = installAdapter } = this.#options;
-        const { getInstalledVersion = getVersion } = this.#options;
-        const { name, version } = adapter;
-        const former = getInstalledVersion(name);
+        const { getInstalled = readInstalled } = this.#options;
+        const { name, version, installedFrom } = adapter;
+        const former = getInstalled(name);
+        const describe = (from: InstalledAdapter): string => {
+            const url = getUrl(from.installedFrom);
+            return from.version + (url ? ` from ${url}` : '');
+        };
         logger.info(
-            `${logPrefix} Installing adapter "${name}@${version}" like on the master${former ? `, this host has ${former}` : ''}`,
+            `${logPrefix} Installing adapter "${name}" ${describe(adapter)} like on the master${former ? `, this host has ${describe(former)}` : ''}`,
         );
         this.#problems.set(name, { version, message: `version ${version} is being installed`, retryAt: 0 });
         try {
             await install(adapter);
-            const installed = getInstalledVersion(name);
-            if (installed !== version) {
-                throw new Error(`got version ${installed} instead`);
+            const installed = getInstalled(name);
+            if (installed?.version !== version) {
+                throw new Error(`got version ${installed?.version} instead`);
             }
             this.#problems.delete(name);
             logger.info(`${logPrefix} Adapter "${name}@${version}" is installed`);
             onInstalled();
+            if (!isSame(installed, adapter)) {
+                const message = `has the same version, but maybe other code: the master has it from ${installedFrom}, which this host cannot reach`;
+                this.#problems.set(name, { version, message, retryAt: Date.now() + RETRY_DELAY });
+                logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
+            }
         } catch (e) {
             const message = `cannot install version ${version}: ${e.message}`;
             this.#problems.set(name, { version, message, retryAt: Date.now() + RETRY_DELAY });
@@ -156,16 +168,36 @@ export class AdapterPackages {
 }
 
 /**
- * Get the installed version of an adapter
+ * Get an adapter that is installed on this host
  *
  * @param name name of the adapter
  */
-function getVersion(name: string): string | null {
+function readInstalled(name: string): InstalledAdapter | null {
     try {
-        return fs.readJSONSync(path.join(tools.getAdapterDir(name)!, 'io-package.json')).common.version;
+        const { common } = fs.readJSONSync(path.join(tools.getAdapterDir(name)!, 'io-package.json'));
+        return { version: common.version, installedFrom: common.installedFrom };
     } catch {
         return null;
     }
+}
+
+/**
+ * Get where an adapter is from if this is not npm, e.g. a version of GitHub
+ *
+ * @param installedFrom `common.installedFrom` of the adapter
+ */
+function getUrl(installedFrom?: string): string | null {
+    return installedFrom && isUrlInstallSource(installedFrom) ? installedFrom : null;
+}
+
+/**
+ * Whether an adapter is the same on both hosts. The number of a version on GitHub often stays the same
+ *
+ * @param installed the adapter on this host
+ * @param needed the adapter on the master
+ */
+function isSame(installed: InstalledAdapter | null, needed: NeededAdapter): boolean {
+    return installed?.version === needed.version && getUrl(installed.installedFrom) === getUrl(needed.installedFrom);
 }
 
 /**
@@ -192,8 +224,8 @@ async function installAdapter(adapter: NeededAdapter): Promise<void> {
     let error = '';
     for (const url of getPackageUrls(adapter)) {
         const { success, stderr, exitCode } = await tools.installNodeModule(url);
-        if (success && getVersion(adapter.name) === adapter.version) {
-            await setInstalledFrom(adapter);
+        if (success && readInstalled(adapter.name)?.version === adapter.version) {
+            await setInstalledFrom({ ...adapter, installedFrom: url });
             return;
         }
         error = stderr.trim().split('\n')[0] || `npm has ended with code ${exitCode}`;

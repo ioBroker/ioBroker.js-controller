@@ -1,6 +1,7 @@
 import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import type { ChangePosition } from '@iobroker/db-base';
 import { tools } from '@iobroker/js-controller-common';
 import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
@@ -13,19 +14,22 @@ import {
     type PairStatus,
 } from './agent/messages.js';
 import type { RedundancyConfig } from './config.js';
+import { REASON_OUTDATED } from './election.js';
+import { isAllowedOnThisHost } from './instanceMode.js';
 import { AdapterPackages } from './adapterPackages.js';
-import { CHANNELS, NO_DATA_EPOCH, positionToString, type PairPosition } from './position.js';
+import { positionToString, type Channel, type PairPosition } from './position.js';
 import { findMissingDevices, listDevices } from './deviceCheck.js';
 import { openFileObjects, openFileStates } from './databases/fileDatabase.js';
 import type { PairDatabase, PairObjects, PairStates } from './databases/pairDatabase.js';
 import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/redisDatabase.js';
 import { RedisNode } from './databases/redisNode.js';
 import type { DatabaseName, SlaveInfo } from './replication/frames.js';
+import { createBackupDir } from './replication/backups.js';
 import { FolderReceiver, getInstanceFolders, listFolders, readFolderFile } from './replication/folders.js';
 import type { PartnerAddress } from './replication/partner.js';
 import { RedisLink } from './replication/redisLink.js';
 import { ReplicationClient } from './replication/replicationClient.js';
-import { ReplicationServer } from './replication/replicationServer.js';
+import { ReplicationServer, type RedisSource } from './replication/replicationServer.js';
 import { StandbyInstances } from './standbyInstances.js';
 
 /** Pause before the next attempt to connect to the agent, in ms */
@@ -93,7 +97,7 @@ export class RedundancyManager {
     /** The Redis servers of this host, per address. Both databases can use the same one */
     readonly #redisNodes = new Map<string, RedisNode>();
     /** Connect to the Redis servers of this host */
-    readonly #redis: Partial<Record<DatabaseName, () => net.Socket>> = {};
+    readonly #redis: Partial<Record<DatabaseName, RedisSource>> = {};
     #server!: ReplicationServer;
     #client: ReplicationClient | null = null;
     #agent: net.Socket | null = null;
@@ -112,8 +116,11 @@ export class RedundancyManager {
     #lostTimer: NodeJS.Timeout | null = null;
     #standby!: StandbyInstances;
     #packages!: AdapterPackages;
-    #folders!: FolderReceiver;
+    readonly #dataDir = path.dirname(tools.getConfigFileName());
+    readonly #folders = new FolderReceiver(this.#dataDir);
     #takeoverReason: string | null = null;
+    /** The data of the other host that had changes this one does not know */
+    readonly #replaced = new Set<Channel>();
     #formerRole: string | null = null;
 
     /** Called once if this host is not the master anymore. The instances must stop at once */
@@ -172,6 +179,19 @@ export class RedundancyManager {
         return this.#server.behind;
     }
 
+    /** IDs of the enabled instances that only work on the other host, so nobody runs them while this one is the master */
+    get instancesOfPartner(): string[] {
+        return this.#databases.objects
+            .getInstances()
+            .filter(
+                instance =>
+                    instance.common?.enabled &&
+                    tools.isInstanceAssignedToHost(instance, tools.getHostName()) &&
+                    !isAllowedOnThisHost(instance.common, this.#options.iobJson),
+            )
+            .map(({ _id }) => _id);
+    }
+
     /** What the master shows about this host while it is the slave */
     async #getSlaveInfo(): Promise<SlaveInfo> {
         const own = this.#databases.objects
@@ -180,6 +200,7 @@ export class RedundancyManager {
         return {
             version: this.#options.version,
             problems: {
+                ...Object.fromEntries((this.status?.missingPrograms ?? []).map(name => [name, 'is not installed'])),
                 ...(await findMissingDevices(own, this.#options.iobJson.redundancy!)),
                 ...this.#standby.errors,
                 ...this.#packages.problems,
@@ -196,16 +217,12 @@ export class RedundancyManager {
 
     /** Where the databases of this host stand */
     get position(): PairPosition {
-        const { isCopy } = this.#options.config;
-        const position = { ...this.#databases.objects.position, ...this.#databases.states.position } as PairPosition;
-        if (isCopy) {
-            for (const channel of CHANNELS) {
-                if (!position[channel].epoch) {
-                    position[channel] = { ...position[channel], epoch: NO_DATA_EPOCH };
-                }
-            }
-        }
-        return position;
+        return { ...this.#databases.objects.position, ...this.#databases.states.position } as PairPosition;
+    }
+
+    /** What was replaced on the other host although it had changes this one does not know, null if this did not happen */
+    get replacedData(): string | null {
+        return this.#replaced.size ? [...this.#replaced].sort().join(', ') : null;
     }
 
     /** Open the databases and take part in the pair */
@@ -217,11 +234,14 @@ export class RedundancyManager {
 
         const hostname = tools.getHostName();
         const channels = { ...objects.channels, ...states.channels };
-        const dataDir = path.dirname(tools.getConfigFileName());
-        this.#folders = new FolderReceiver(dataDir);
+        const dataDir = this.#dataDir;
         this.#server = new ReplicationServer({
             channels,
             redis: this.#redis,
+            onConflict: name => {
+                logger.warn(`${logPrefix} The ${name} of the other host had changes this one does not know`);
+                this.#replaced.add(name);
+            },
             folders: {
                 list: () => listFolders(dataDir, getInstanceFolders(objects.getInstances(), hostname)),
                 read: file => readFolderFile(dataDir, file),
@@ -363,37 +383,74 @@ export class RedundancyManager {
         const logger = this.#forwardingLogger;
         const options = getRedisOptions(connection);
         const { path: socketPath, host, port } = options;
-        this.#redis[name] = () => (socketPath ? net.connect(socketPath) : net.connect(port!, host));
-
         const address = socketPath ?? `${host}:${port}`;
+        const addSource = (node: RedisNode): void => {
+            this.#redis[name] = {
+                connect: () => (socketPath ? net.connect(socketPath) : net.connect(port!, host)),
+                isIntact: () => node.isIntact(),
+                isConflict: position => node.isConflict(position),
+            };
+        };
         const existing = this.#redisNodes.get(address);
         if (existing) {
+            addSource(existing);
             return existing;
         }
-        const node = new RedisNode({
+        const node: RedisNode = new RedisNode({
             connection: options,
             link: new RedisLink({
                 database: name,
                 addresses: this.#partnerAddresses,
                 key: config.key,
+                getPosition: () => node.position,
+                saveCopy: async () => {
+                    this.#onConflict(name);
+                    await node.saveCopy(await createBackupDir(this.#dataDir, 'redis', true));
+                },
                 logger,
                 logPrefix,
             }),
-            onDataLost: reason => {
+            onDataLost: (reason, rest) => {
                 logger.error(`${logPrefix} ${reason}`);
-                const canTakeOver = !!this.status?.canPartnerTakeOver;
-                if (canTakeOver) {
+                const { partner } = this.status ?? {};
+                // even if it had not everything, it can have more than what is left here
+                const isPartnerBetter = !!rest && !!partner && isNewer(partner.position[name], rest);
+                // without any data nothing works here, so it is better to wait for the other host
+                const isEmpty = rest?.epoch === 0;
+                const mustStop = !!this.status?.canPartnerTakeOver || isPartnerBetter || isEmpty;
+                if (mustStop) {
+                    if (rest && this.#agent) {
+                        sendMessage(this.#agent, { type: 'dataLost' });
+                    }
                     this.#lose(reason);
                 }
-                return canTakeOver;
+                return mustStop;
             },
             onProgress: () => this.#reportSoon(),
             logger,
             logPrefix,
         });
         this.#redisNodes.set(address, node);
+        addSource(node);
         await node.open();
         return node;
+    }
+
+    /**
+     * Data of this host is going to be replaced that has changes the master does not know
+     *
+     * @param name what is replaced
+     */
+    #onConflict(name: Channel): void {
+        const { logPrefix } = this.#options;
+        this.#forwardingLogger.warn(
+            `${logPrefix} The ${name} of this host had changes the master does not know, they are kept in backup-redundancy/conflicts`,
+        );
+        this.#folders
+            .keepBackup()
+            .catch(e =>
+                this.#forwardingLogger.error(`${logPrefix} Cannot keep the backup of the folders: ${e.message}`),
+            );
     }
 
     /** Addresses of the other host. The direct line may be slow, it is only used if the main network does not work */
@@ -484,7 +541,7 @@ export class RedundancyManager {
         logger.info(`${logPrefix} This host is ${role === 'starting' ? 'not the master' : `the ${role}`}: ${reason}`);
         // if the user has moved the role, the former master still answers
         const isTakeover = role === 'master' && this.#formerRole === 'slave' && !this.status?.partner;
-        this.#takeoverReason = isTakeover ? reason : null;
+        this.#takeoverReason = isTakeover || reason === REASON_OUTDATED ? reason : null;
         this.#formerRole = role;
         if (this.#lostTimer) {
             clearTimeout(this.#lostTimer);
@@ -536,6 +593,7 @@ export class RedundancyManager {
                 logger,
                 logPrefix,
                 onProgress: () => this.#reportSoon(),
+                onConflict: name => this.#onConflict(name),
                 getInfo: () => this.#getSlaveInfo(),
             });
             this.#client.start();
@@ -612,4 +670,14 @@ export class RedundancyManager {
             sendMessage(this.#agent, { type: 'report', pid: process.pid, position });
         }
     }
+}
+
+/**
+ * Whether a position is a newer one than another
+ *
+ * @param position the position
+ * @param other the other one
+ */
+function isNewer(position: ChangePosition, other: ChangePosition): boolean {
+    return (position.epoch - other.epoch || position.seq - other.seq) > 0;
 }

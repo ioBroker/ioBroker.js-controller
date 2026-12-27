@@ -10,6 +10,9 @@ import type { AdapterRedundancyInfo, RedundancyRole } from '@/lib/_Types.js';
 /** How long the content of the lease file is used before it is read again, in ms */
 const LEASE_CACHE_TIME = 100;
 
+/** States of an instance that tell whether it is connected with its devices */
+const CONNECTION_ID = /^[^.]+\.\d+\.info\.connection$/;
+
 /** Methods of the database clients that change something. On the slave they do nothing */
 const WRITE_METHODS = {
     states: ['setState', 'setRawState', 'delState', 'setSession', 'destroySession', 'pushMessage'],
@@ -52,6 +55,8 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     readonly #options: RedundancyRoleManagerOptions;
     #role: RedundancyRole = 'single';
     #lease = { isValid: false, checkedAt: -Infinity };
+    /** The connections to devices this instance has reported on the slave, by the ID of the state */
+    readonly #connections = new Map<string, unknown>();
 
     /**
      * @param options the options
@@ -94,6 +99,25 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     }
 
     /**
+     * Get what this instance has reported about its connections to devices on the slave. Everything else is the same on
+     * the master, but that instance resets them when it ends, and this one does not report them again
+     */
+    takeConnections(): [id: string, state: unknown][] {
+        const connections = [...this.#connections];
+        this.#connections.clear();
+        return connections;
+    }
+
+    /**
+     * Whether a state has to be written although it has the same value. On the slave the value is the one of the master
+     *
+     * @param id ID of the state
+     */
+    mustWrite(id: string): boolean {
+        return this.isSlave && CONNECTION_ID.test(id);
+    }
+
+    /**
      * Let a database client do nothing instead of a change as long as this host is the slave. The master does the same
      * change, and this host gets it from there
      *
@@ -112,7 +136,11 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
                     return original.apply(client, args);
                 }
                 const [id, value] = args;
-                this.#options.onIgnored(name, id);
+                if (name === 'setState' && CONNECTION_ID.test(id)) {
+                    this.#connections.set(id, value);
+                } else {
+                    this.#options.onIgnored(name, id);
+                }
                 const results: Record<string, unknown> = {
                     setState: id,
                     setRawState: id,

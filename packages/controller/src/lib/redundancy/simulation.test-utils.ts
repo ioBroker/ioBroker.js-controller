@@ -36,6 +36,8 @@ function toPairPosition(position: ChangePosition): PairPosition {
 interface Disk {
     data: Map<string, number | string>;
     position: ChangePosition;
+    /** Whether the partner can have newer data */
+    mayBeOutdated: boolean;
 }
 
 type Message =
@@ -89,7 +91,7 @@ export class SimulatedHost {
         this.name = name;
         this.clockOffset = Math.floor(random() * 1e6);
         this.clockRate = 1 + (random() - 0.5) * 4e-4;
-        this.disk = { data: new Map(), position: { epoch: 0, epochId: `new ${name}`, seq: 0 } };
+        this.disk = { data: new Map(), position: { epoch: 0, epochId: `new ${name}`, seq: 0 }, mayBeOutdated: false };
     }
 
     /**
@@ -389,6 +391,7 @@ export class Simulation {
                 session: `${host.name}${host.starts}`,
                 priority: this.#priority[host.name],
                 random: this.random,
+                mayBeOutdated: host.disk.mayBeOutdated,
                 getPosition: () => {
                     const { position } = process.log;
                     const hasData = position.epoch || !host.isCopy;
@@ -403,7 +406,7 @@ export class Simulation {
         this.#every(host, HEARTBEAT_INTERVAL, () => this.#pingRouter(host));
         this.#every(host, 30, () => this.#write(host));
         this.#every(host, 5_000, () => {
-            host.disk = { data: new Map(process.data), position: process.log.position };
+            host.disk = { ...host.disk, data: new Map(process.data), position: process.log.position };
         });
         this.#every(host, 500, () => this.#connect(host));
     }
@@ -448,7 +451,7 @@ export class Simulation {
             return;
         }
 
-        const isAlone = reason === 'No other host found';
+        const isAlone = reason.startsWith('No other host found');
         for (const key of this.#confirmed) {
             if (!process.data.has(key)) {
                 if (isAlone) {
@@ -467,6 +470,7 @@ export class Simulation {
     #tick(host: SimulatedHost): void {
         const process = host.process!;
         const { heartbeat, checkAddress } = process.election.tick(host.now(this.time));
+        host.disk.mayBeOutdated = process.election.mayBeOutdated;
         if (process.election.role === 'master') {
             host.addressUntil = this.time + ADDRESS_LIFETIME;
         }

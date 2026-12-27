@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -8,6 +10,8 @@ import {
     getAgentService,
     getJoinCommand,
     getLoader,
+    isPartnerRunning,
+    mergePairSettings,
     parseDefaultRoute,
     type LocalNetwork,
 } from './setupRedundancy.js';
@@ -74,6 +78,36 @@ describe('Setup of a redundant pair', () => {
         ].join('\n');
         assert.equal(parseDefaultRoute(routes), '192.168.1.1');
         assert.equal(parseDefaultRoute(''), null);
+    });
+
+    it('stays the same after a backup was restored', () => {
+        const create = (type: string, hostname?: string, redundancy?: object): ioBroker.IoBrokerJson =>
+            ({ system: { hostname, memLimitWarn: 100 }, objects: { type }, states: { type }, redundancy }) as any;
+        const pair = createPairSettings(args, network);
+        const current = create('redis', 'raspi', pair);
+
+        // without it both hosts would control the devices
+        assert.deepEqual(mergePairSettings(create('jsonl'), current), current);
+        // the address in the backup can be the one of the other host
+        const other = { ...pair, main: { address: '192.168.1.12', partner: '192.168.1.11' } };
+        assert.deepEqual(mergePairSettings(create('jsonl', 'raspi', other), current), current);
+        // the agent may not be installed here, then ioBroker would never start
+        const { redundancy } = mergePairSettings(create('jsonl', 'raspi', pair), create('jsonl'));
+        assert.equal(redundancy?.enabled, false);
+        const alone = create('jsonl');
+        assert.equal(mergePairSettings(alone, create('jsonl')), alone);
+    });
+
+    it('knows whether the other host is running', async () => {
+        const server = net.createServer(socket => socket.destroy()).listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const { port } = server.address() as net.AddressInfo;
+        const path = { address: '127.0.0.2', partner: '127.0.0.1' };
+        const unused = { address: '127.0.0.2', partner: '127.0.0.3' };
+        assert.equal(await isPartnerRunning({ main: unused, direct: path, port }), true);
+        server.close();
+        await once(server, 'close');
+        assert.equal(await isPartnerRunning({ main: unused, direct: path, port }), false);
     });
 
     it('starts the agent of this installation without root', () => {

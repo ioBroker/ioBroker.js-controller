@@ -24,6 +24,9 @@ export type RedundancyRole = 'starting' | 'master' | 'slave';
  */
 const ADDRESS_EXPIRY_TIME = 1_500;
 
+/** Why a host has become the master although its partner can have newer data. The user has to know it */
+export const REASON_OUTDATED = 'No other host found, it may have newer data';
+
 /** The two connections between the hosts */
 export type HeartbeatPath = 'main' | 'direct';
 
@@ -67,6 +70,10 @@ export interface ElectionOptions {
     takeoverTime?: number;
     /** Milliseconds a host that starts alone waits for its partner */
     startWaitTime?: number;
+    /** The same if the partner can have newer data. `Infinity` if only the user may decide it */
+    outdatedWaitTime?: number;
+    /** What {@link Election.mayBeOutdated} said before this host was started */
+    mayBeOutdated?: boolean;
     /** Milliseconds the partner has to get the last changes if the master gives its role away */
     handoverTime?: number;
     /**
@@ -112,6 +119,9 @@ export interface ElectionStep {
  *   confirmed that it knows this data, so both come to the same result
  * - if there are two masters anyway, the one with the older epoch stops. If they do not hear each other, one of them
  *   finds the shared address in use and stops
+ *
+ * What keeps old data from replacing newer data: a host remembers whether its partner could have been the master without
+ * it. If so, it waits much longer before it starts alone, as the partner may only need more time to start
  */
 export class Election {
     readonly #hostId: string;
@@ -120,6 +130,7 @@ export class Election {
     readonly #leaseTime: number;
     readonly #takeoverTime: number;
     readonly #startWaitTime: number;
+    readonly #outdatedWaitTime: number;
     readonly #handoverTime: number;
     readonly #addressCheckInterval: number;
     readonly #random: () => number;
@@ -127,8 +138,10 @@ export class Election {
     readonly #onRole: ElectionOptions['onRole'];
 
     #role: RedundancyRole = 'starting';
-    /** How long to wait for the partner before starting alone */
-    #waitTime: number;
+    /** How long to wait for the partner before starting alone, null if it depends on the data */
+    #waitTime: number | null = null;
+    /** Whether `#waitTime` only counts as long as this host sees the router, so it would find a partner that is the master */
+    #waitsConnected = false;
     #waitSince: number;
     #lastTick: number;
 
@@ -151,6 +164,7 @@ export class Election {
     #routerSince = -Infinity;
     /** Highest epoch of both hosts */
     #highestEpoch = 0;
+    #mayBeOutdated: boolean;
 
     /** Slave: whether it has everything the master has */
     #synchronized = false;
@@ -192,6 +206,8 @@ export class Election {
         this.#leaseTime = options.leaseTime ?? 1_000;
         this.#takeoverTime = options.takeoverTime ?? 2_000;
         this.#startWaitTime = options.startWaitTime ?? 30_000;
+        this.#outdatedWaitTime = options.outdatedWaitTime ?? 600_000;
+        this.#mayBeOutdated = !!options.mayBeOutdated;
         this.#handoverTime = options.handoverTime ?? 10_000;
         this.#addressCheckInterval = options.addressCheckInterval ?? 5_000;
         this.#random = options.random ?? Math.random;
@@ -206,7 +222,6 @@ export class Election {
             );
         }
 
-        this.#waitTime = this.#startWaitTime;
         this.#waitSince = now;
         this.#lastTick = now;
         this.#aliveAt = now;
@@ -226,6 +241,14 @@ export class Election {
     /** Whether the partner could become the master if this host fails now, so it must have every change */
     get canPartnerTakeOver(): boolean {
         return this.#role === 'master' && this.#partnerCanTakeOver;
+    }
+
+    /**
+     * Whether the partner can have newer data than this host, as it is the master or could have become it. It has to be
+     * stored for the next start
+     */
+    get mayBeOutdated(): boolean {
+        return this.#mayBeOutdated;
     }
 
     /** Whether this host was the master and waits for the partner to take over with all changes */
@@ -283,6 +306,9 @@ export class Election {
     routerSeen(now: number): void {
         if (!this.#seesRouter(now)) {
             this.#routerSince = now;
+            if (this.#waitsConnected) {
+                this.#waitTime = null;
+            }
             // this host may have been cut off from the network, and another one could take the address
             this.#nextAddressCheck &&= now;
         }
@@ -342,7 +368,9 @@ export class Election {
         this.#checkingSince = null;
         if (this.#role === 'master') {
             if (inUse && !isOutdated && this.#nextAddressCheck !== null) {
-                this.#lookForPartner(now, 'Another host has the shared address', this.#startWaitTime);
+                // most likely the partner is the master, it only cannot be heard
+                this.#mayBeOutdated = true;
+                this.#lookForPartner(now, 'Another host has the shared address');
             }
             return;
         }
@@ -351,7 +379,12 @@ export class Election {
             return;
         }
         if (!inUse) {
-            const reason = this.#role === 'slave' ? 'The master does not answer' : 'No other host found';
+            const reason =
+                this.#role === 'slave' && !this.#isForced
+                    ? 'The master does not answer'
+                    : this.#mayBeOutdated && this.#waitTime === null
+                      ? REASON_OUTDATED
+                      : 'No other host found';
             this.#becomeMaster(now, reason);
             return;
         }
@@ -363,6 +396,8 @@ export class Election {
         // a sign of life: the master works, only its heartbeats do not arrive
         this.#aliveAt = now;
         this.#waitSince = now;
+        this.#waitTime = null;
+        this.#mayBeOutdated = true;
         this.#addressInUse++;
         if (this.#addressInUse > 1) {
             // so its changes do not arrive either
@@ -383,13 +418,16 @@ export class Election {
             this.#aliveAt = -Infinity;
         }
 
-        if (now - this.#lastTick >= this.#leaseTime) {
+        const pause = now - this.#lastTick;
+        if (pause >= this.#leaseTime) {
             // this host was hanging: what it knows about the others is old, they had no chance to be heard
             this.#aliveAt = now;
             this.#aloneSince = null;
             this.#cutOffSince = null;
             if (this.#role === 'master') {
-                this.#lookForPartner(now, 'This host was hanging', this.#takeoverTime);
+                // after a long time the partner can have been the master and be off again
+                const waitTime = pause < this.#startWaitTime ? this.#takeoverTime : null;
+                this.#lookForPartner(now, 'This host was hanging', waitTime);
             }
         }
         this.#lastTick = now;
@@ -496,6 +534,7 @@ export class Election {
                 this.#partnerCanTakeOver = false;
             }
         }
+        this.#mayBeOutdated = this.#partnerCanTakeOver;
 
         if (!heard) {
             this.#nextAddressCheck ??= now + this.#addressCheckInterval * (0.5 + this.#random());
@@ -506,7 +545,7 @@ export class Election {
                 return;
             }
             if (!router) {
-                this.#lookForPartner(now, 'Neither the other host nor the router answers', this.#startWaitTime);
+                this.#lookForPartner(now, 'Neither the other host nor the router answers');
             } else if (
                 partner?.router &&
                 heard &&
@@ -515,7 +554,7 @@ export class Election {
                 // not right after the connection is back, the partner needs a moment to answer
                 now - this.#receivedSince >= this.#leaseTime
             ) {
-                this.#lookForPartner(now, 'The other host does not hear this one', this.#startWaitTime);
+                this.#lookForPartner(now, 'The other host does not hear this one', this.#startWaitTime, true);
             }
             return;
         }
@@ -529,7 +568,7 @@ export class Election {
         const isCutOff = this.#cutOffSince !== null && now - this.#cutOffSince >= this.#leaseTime;
         if (this.#moveRequested || isCutOff) {
             const reason = isCutOff ? 'Only the other host sees the router' : 'The user moves the role';
-            this.#lookForPartner(now, reason, this.#startWaitTime);
+            this.#lookForPartner(now, reason, router ? this.#startWaitTime : null, true);
             this.#yieldsUntil = now + this.#handoverTime;
         }
     }
@@ -622,9 +661,10 @@ export class Election {
         if (!this.#seesRouter(now) || now - this.#routerSince < this.#leaseTime) {
             return false;
         }
+        const waitTime = this.#waitTime ?? (this.#mayBeOutdated ? this.#outdatedWaitTime : this.#startWaitTime);
         return (
             (this.#role === 'slave' && this.#synchronized && this.#echoedAt >= this.#synchronizedSince) ||
-            (this.#role === 'starting' && now - Math.max(this.#waitSince, this.#aliveAt) >= this.#waitTime)
+            (this.#role === 'starting' && now - Math.max(this.#waitSince, this.#aliveAt) >= waitTime)
         );
     }
 
@@ -674,6 +714,7 @@ export class Election {
         this.#nextAddressCheck = null;
         // A former master that does not answer is off or hangs. If it goes on, it looks for this host first
         this.#partnerCanTakeOver = !!this.#partner && this.#canBecomeMaster(this.#partner);
+        this.#mayBeOutdated = this.#partnerCanTakeOver;
         this.#setRole(now, 'master', reason);
     }
 
@@ -682,10 +723,12 @@ export class Election {
      *
      * @param now the current time
      * @param reason why this host stops
-     * @param waitTime how long to wait for the partner before starting alone
+     * @param waitTime how long to wait for the partner before starting alone, if this does not depend on the data
+     * @param isConnected whether this only counts as long as this host sees the router
      */
-    #lookForPartner(now: number, reason: string, waitTime: number): void {
+    #lookForPartner(now: number, reason: string, waitTime: number | null = null, isConnected = false): void {
         this.#waitTime = waitTime;
+        this.#waitsConnected = isConnected;
         this.#waitSince = now;
         this.#setRole(now, 'starting', reason);
     }
@@ -705,6 +748,9 @@ export class Election {
         this.#addressInUse = 0;
         this.#isForced = false;
         this.#claimSince = now;
+        if (role === 'slave') {
+            this.#mayBeOutdated = true;
+        }
         this.#onRole(role, reason, this.#highestEpoch);
     }
 }

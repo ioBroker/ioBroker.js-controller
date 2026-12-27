@@ -1,5 +1,4 @@
 import { isIPv4 } from 'node:net';
-import os from 'node:os';
 import { tools } from '@iobroker/js-controller-common';
 
 /** A connection between the two hosts */
@@ -25,18 +24,18 @@ export interface RedundancyConfig {
     priority: number;
     /** Milliseconds to wait for the other host at the start */
     startWaitTime: number;
+    /** The same if the other host can have newer data, `Infinity` if only the user may decide it */
+    outdatedWaitTime: number;
     /** This host cannot become the master before it has the data of the other one */
     isCopy: boolean;
 }
-
-/** Get the addresses of this host */
-const findOwnIps = (): string[] =>
-    Object.values(os.networkInterfaces()).flatMap(list => (list ?? []).map(({ address }) => address));
 
 /** Port if none is configured */
 const DEFAULT_PORT = 9002;
 /** Seconds to wait for the other host at the start if nothing is configured */
 const DEFAULT_START_WAIT_TIME = 30;
+/** The same if the other host can have newer data */
+const DEFAULT_OUTDATED_WAIT_TIME = 600;
 
 /**
  * Check the settings of a redundant pair
@@ -53,27 +52,13 @@ export function getRedundancyConfig(
         return null;
     }
 
-    const problems: string[] = [];
+    const problems = tools.findPairDatabaseProblems({ objects, states });
     const checkAddress = (name: string, address: string | undefined): void => {
         if (!address || !isIPv4(address)) {
             problems.push(`${name} is not an IPv4 address: ${address}`);
         }
     };
 
-    for (const [name, { type, host, port, options }] of Object.entries({ objects, states })) {
-        if (type !== 'redis') {
-            continue;
-        }
-        // Sentinel would change the direction of the replication too
-        if (Array.isArray(host)) {
-            problems.push(`${name} uses Redis Sentinel, a pair does not need it`);
-        } else if (port !== 0 && !tools.isLocalAddress(host) && host !== 'localhost' && !findOwnIps().includes(host)) {
-            problems.push(`${name}.host is ${host}, but every host of a pair needs its own Redis`);
-        }
-        if (options?.tls) {
-            problems.push(`${name}.options.tls is not supported, the connection of the pair is encrypted anyway`);
-        }
-    }
     if (!/^[0-9a-f]{64}$/i.test(redundancy.key ?? '')) {
         problems.push('key does not have 64 hexadecimal digits');
     }
@@ -107,6 +92,7 @@ export function getRedundancyConfig(
         port: redundancy.port ?? DEFAULT_PORT,
         priority: redundancy.priority ?? 0,
         startWaitTime: (redundancy.startWaitTime ?? DEFAULT_START_WAIT_TIME) * 1_000,
+        outdatedWaitTime: (redundancy.outdatedWaitTime ?? DEFAULT_OUTDATED_WAIT_TIME) * 1_000 || Infinity,
         isCopy: !!redundancy.copy,
     };
 }

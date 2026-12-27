@@ -6,6 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { gunzipSync } from 'node:zlib';
 import fs from 'fs-extra';
 import { Redis } from 'ioredis';
 import { RedisLink } from '@/lib/redundancy/replication/redisLink.js';
@@ -28,6 +29,8 @@ interface Host {
     /** Why this host has lost data, and whether the other one takes over */
     lost: string[];
     canPartnerTakeOver: boolean;
+    /** Directory with the data of this host that was replaced although it had changes the master did not know */
+    backup: string;
 }
 
 (isInstalled ? describe : describe.skip)('Redis of a redundant pair', function () {
@@ -96,9 +99,16 @@ interface Host {
                 isSource: false,
                 lost: [],
                 canPartnerTakeOver: true,
+                backup: path.join(dir, `backup ${i}`),
                 server: new ReplicationServer({
                     channels: {},
-                    redis: { states: () => net.connect(port, '127.0.0.1') },
+                    redis: {
+                        states: {
+                            connect: () => net.connect(port, '127.0.0.1'),
+                            isIntact: () => host.node.isIntact(),
+                            isConflict: position => host.node.isConflict(position),
+                        },
+                    },
                     isSource: () => host.isSource,
                     canSlaveTakeOver: () => true,
                     key: KEY,
@@ -118,6 +128,8 @@ interface Host {
                             },
                         ],
                         key: KEY,
+                        getPosition: () => host.node.position,
+                        saveCopy: () => host.node.saveCopy(host.backup),
                         logger,
                         logPrefix: 'host',
                     }),
@@ -233,6 +245,61 @@ interface Host {
         await until(() => a.lost.length > 0);
         assert.match(a.lost[0], /has lost the last changes/);
         await until(() => a.node.position.epoch === 0);
+    });
+
+    it('does not give the slave the data of a server that has lost it', async () => {
+        const [a, b] = await startPair();
+        await a.node.open();
+        await b.node.open();
+        await lead(a, 1);
+        await b.node.follow();
+        await a.client.set('key', 1);
+        await until(async () => isSynchronized(a, b) && (await b.client.get('key')) === '1');
+        const { seq } = a.node.position;
+
+        // the new one is empty, and the slave connects to it at once
+        a.process.kill('SIGKILL');
+        a.process = await startRedis(a.port);
+        await until(() => a.lost.length > 0);
+        // the controller locks the database then
+        await a.node.setReadOnly(true);
+        await wait(3_000);
+        assert.equal(a.node.position.epoch, 0);
+        assert.equal(await b.client.get('key'), '1');
+        assert.ok(b.node.position.epochId === 'epoch 1' && b.node.position.seq >= seq - 1);
+        await assert.rejects(a.client.set('new', 1), /NOREPLICAS/);
+
+        // now the other way round
+        a.isSource = false;
+        await lead(b, 2);
+        await a.node.follow();
+        await until(async () => isSynchronized(b, a) && (await a.client.get('key')) === '1');
+        assert.ok(!fs.existsSync(a.backup));
+    });
+
+    it('stores what is replaced if the master does not know it', async () => {
+        const [a, b] = await startPair();
+        await a.node.open();
+        await b.node.open();
+        await lead(a, 1);
+        await b.node.follow();
+        await until(() => isSynchronized(a, b));
+
+        // both work without each other
+        await lead(b, 2);
+        await a.client.set('cfg.o.test.0.newer', '{"type":"state"}');
+        await a.client.set('io.test.0.newer', '{"val":1}');
+        await a.client.set('other', 'something');
+        await until(() => a.node.position.seq > 60);
+        a.isSource = false;
+        await a.node.setReadOnly(true);
+        await a.node.follow();
+        await until(() => isSynchronized(b, a));
+        assert.equal(await a.client.get('cfg.o.test.0.newer').catch(() => 'loading'), null);
+        const read = async (name: string): Promise<unknown> =>
+            JSON.parse(gunzipSync(await fs.readFile(path.join(a.backup, `${name}.json.gz`))).toString());
+        assert.deepEqual(await read('objects'), { 'test.0.newer': { type: 'state' } });
+        assert.deepEqual(await read('states'), { 'test.0.newer': { val: 1 } });
     });
 
     it('goes on with what the server still has if nobody else has more', async () => {

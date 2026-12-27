@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import zlib from 'node:zlib';
-import { exec, execFile, type ExecOptions } from 'node:child_process';
+import { exec, execFile, spawnSync, type ExecOptions } from 'node:child_process';
 import { URLSearchParams } from 'node:url';
 import events from 'node:events';
 import { setDefaultResultOrder } from 'node:dns';
@@ -4375,6 +4375,51 @@ export function isLocalAddress(ip: string): boolean {
     const localAddresses = ['::1', '127.0.0.1', 'localhost'];
 
     return localAddresses.includes(ip);
+}
+
+/**
+ * Find out why a redundant pair could not work with the databases of this host
+ *
+ * @param config the content of iobroker.json
+ * @returns the problems, empty if there are none
+ */
+export function findPairDatabaseProblems(config: Pick<ioBroker.IoBrokerJson, 'objects' | 'states'>): string[] {
+    const problems: string[] = [];
+    const ownIps = Object.values(os.networkInterfaces()).flatMap(list => (list ?? []).map(({ address }) => address));
+    for (const [name, { type, host, port, options }] of Object.entries({
+        objects: config.objects,
+        states: config.states,
+    })) {
+        if (type !== 'redis') {
+            continue;
+        }
+        // Sentinel would change the direction of the replication too
+        if (Array.isArray(host)) {
+            problems.push(`${name} uses Redis Sentinel, a pair does not need it`);
+        } else if (port !== 0 && !isLocalAddress(host) && !ownIps.includes(host)) {
+            problems.push(`${name}.host is ${host}, but every host of a pair needs its own Redis`);
+        }
+        if (options?.tls) {
+            problems.push(`${name}.options.tls is not supported, the connection of the pair is encrypted anyway`);
+        }
+    }
+    return problems;
+}
+
+/** What a host of a redundant pair needs besides js-controller, with the text its program shows about itself */
+const PAIR_PROGRAMS = { ip: /iproute2/, ping: /ping/, arping: /iputils/ };
+
+/**
+ * Get the names of the programs that a host of a redundant pair needs, but does not have
+ *
+ * @returns the packages to install
+ */
+export function findMissingPrograms(): string[] {
+    return Object.entries(PAIR_PROGRAMS).flatMap(([program, expected]) => {
+        const { stdout, stderr } = spawnSync(program, ['-V'], { encoding: 'utf8', timeout: 5_000 });
+        // there is another arping with other options
+        return expected.test(`${stdout}${stderr}`) ? [] : [program === 'ip' ? 'iproute2' : `iputils-${program}`];
+    });
 }
 
 /**

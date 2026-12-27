@@ -27,3 +27,22 @@ export const REDUNDANCY_AGENT_SOCKET = '/run/iobroker-redundancy/agent.sock';
  * now, it is too old, before anybody could have told the instances
  */
 export const REDUNDANCY_LEASE_FILE = '/run/iobroker-redundancy/lease';
+
+/**
+ * File in the data directory with what a host of a redundant pair has to know about its data after a restart. The setup
+ * and the restore of a backup change it too
+ */
+export const PAIR_STATE_FILE = 'redundancy.json';
+
+/** Content of the {@link PAIR_STATE_FILE} */
+export interface PairState {
+    /** Whether the other host can have newer data */
+    mayBeOutdated: boolean;
+    /** Only on a host that has joined an existing system: whether it has got the data of the other host since then */
+    hasCopy?: boolean;
+    /** A backup was restored on this host, so its data replaces the one of the other host */
+    isRestored?: boolean;
+}
+
+/** Key with the position of the data in Redis, if the host belongs to a redundant pair */
+export const REDIS_POSITION_KEY = 'iobroker.redundancy';

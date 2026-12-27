@@ -12,6 +12,14 @@ export {
 } from './lib/inMemFileDB.js';
 export { RedisHandler } from './lib/redisHandler.js';
 export { FenceGate } from './lib/fenceGate.js';
-export { ChangeLog, type ChangeLogOptions, type ChangePosition, type ChangeRecord } from './lib/changeLog.js';
+export {
+    ChangeLog,
+    countUnknownChanges,
+    endEpoch,
+    type ChangeLogOptions,
+    type ChangePosition,
+    type ChangeRecord,
+    type EpochEnd,
+} from './lib/changeLog.js';
 export { sentinelLookupWarning, sentinelMasterAddress } from './lib/sentinel.js';
 export { tools } from '@iobroker/js-controller-common-db';

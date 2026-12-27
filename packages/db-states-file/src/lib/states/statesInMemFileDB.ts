@@ -15,6 +15,7 @@ import {
     tools,
     type ChangeLogOptions,
     type ChangePosition,
+    type EpochEnd,
     type ChangeRecord,
     type FileDbSettings,
     type MetaObject,
@@ -342,7 +343,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
      * @param options position to start from, by default the stored one, and the limits of the log
      */
     _enableChangeLog(options?: ChangeLogOptions): ChangeLog<StateChange> {
-        this.changeLog = new ChangeLog<StateChange>({ position: this._getStoredPosition('states'), ...options });
+        this.changeLog = new ChangeLog<StateChange>({ ...this._getStoredPosition('states'), ...options });
         return this.changeLog;
     }
 
@@ -366,7 +367,7 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
      */
     _storePositions(clean: boolean): void {
         if (this.changeLog) {
-            this._storePosition('states', this.changeLog.position, clean);
+            this._storePosition('states', this.changeLog.position, clean, this.changeLog.history);
         }
     }
 
@@ -394,9 +395,10 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
      *
      * @param entries everything the master has
      * @param position position of the copy
+     * @param history the former epochs of the master
      */
-    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition): void {
-        this._getChangeLog().replace(position, () => {
+    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition, history?: EpochEnd[]): void {
+        const apply = (): void => {
             const ids = new Set(entries.map(([id]) => id));
             Object.keys(this.dataset)
                 .filter(id => id !== this.META_ID && !ids.has(id))
@@ -413,7 +415,8 @@ export class StatesInMemoryFileDB<THandler extends SubscriptionClient> extends I
                 }
                 this._setExpire(id, expire);
             }
-        });
+        };
+        this._getChangeLog().replace(position, apply, history);
     }
 
     /**
