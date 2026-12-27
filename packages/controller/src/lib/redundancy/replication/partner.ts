@@ -40,7 +40,13 @@ export async function connectToPartner(
     socket.on('error', () => {});
     socket.setNoDelay(true);
     try {
-        await once(socket, 'secureConnect', { signal: AbortSignal.timeout(CONNECT_TIMEOUT) });
+        await Promise.race([
+            once(socket, 'secureConnect', { signal: AbortSignal.timeout(CONNECT_TIMEOUT) }),
+            // whoever ends the attempt does not wait for the timeout, e.g. if this host has to take over
+            once(socket, 'close').then(() => {
+                throw new Error('The attempt was ended');
+            }),
+        ]);
     } catch (e) {
         socket.destroy();
         throw e;
