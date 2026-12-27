@@ -118,7 +118,10 @@ describe('Redundant pair in containers', function () {
     }
 
     before(async () => {
-        await pair.start();
+        await pair.start().catch(async e => {
+            console.log(await pair.getLogs());
+            throw e;
+        });
     });
 
     after(async () => {
