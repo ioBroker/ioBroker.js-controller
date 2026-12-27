@@ -30,9 +30,10 @@ async function ready() {
     counter = (await adapter.getStateAsync('counter'))?.val ?? 0;
     // the first instance does not know the redundancy, as most adapters
     const send = () => {
+        const checkedAt = Date.now();
         if (instance === 0 || adapter.redundancy.active) {
             counter++;
-            post('/command', { host, counter, instance, place: config.place });
+            post('/command', { host, counter, instance, place: config.place, checkedAt });
         }
     };
     if (instance === 3) {

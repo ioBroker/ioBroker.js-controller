@@ -25,11 +25,14 @@ function getLongestGap(events: { time: number }[]): number {
  * Get how long the former master still sent commands after the first one of the new master
  *
  * @param commands all commands
+ * @param former the former master
+ * @param key which time counts
  */
-function getConflict(commands: Command[]): number {
-    const former = commands[0]?.host;
-    const start = commands.find(({ host }) => host !== former)?.time ?? Infinity;
-    const end = commands.findLast(({ host }) => host === former)?.time ?? 0;
+function getConflict(commands: Command[], former: HostName, key: 'time' | 'checkedAt'): number {
+    const getTimes = (isFormer: boolean): number[] =>
+        commands.filter(({ host }) => (host === former) === isFormer).map(command => command[key]);
+    const start = Math.min(...getTimes(false));
+    const end = Math.max(...getTimes(true));
     return Math.max(0, end - start);
 }
 
@@ -72,9 +75,11 @@ describe('Redundant pair in containers', function () {
                 const seen = await pair.getReport(start);
 
                 assert.deepEqual(await pair.getAddressOwners(), [next], 'one host has the shared address');
-                const conflict = getConflict(seen.commands);
+                const conflict = getConflict(seen.commands, master, 'time');
                 assert.ok(conflict <= maxConflict, `the device got commands of both hosts for ${conflict} ms`);
-                assert.equal(getConflict(seen.prepared), 0, 'a prepared instance is only active on one host');
+                // a command that is under way when its host hangs arrives late, the instance cannot do anything about it
+                const preparedConflict = getConflict(seen.prepared, master, 'checkedAt');
+                assert.equal(preparedConflict, 0, 'a prepared instance is only active on one host');
                 assert.ok(
                     [...seen.prepared].every(({ host, place }) => host === place),
                     'every host uses its own settings',

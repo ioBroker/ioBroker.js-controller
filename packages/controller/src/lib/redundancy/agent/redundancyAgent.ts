@@ -343,7 +343,7 @@ export class RedundancyAgent {
         }
 
         const { heartbeat, checkAddress } = session.election.tick(now);
-        this.#writeLease(session.election.isActive(now));
+        this.#writeLease(session.election.isActive(now), now);
         this.#pairState.setOutdated(session.election.mayBeOutdated);
         if (session.election.synchronized) {
             this.#pairState.setCopied();
@@ -501,12 +501,16 @@ export class RedundancyAgent {
      * host that was hanging does not disturb the new master
      *
      * @param isMaster whether this host is the master
+     * @param now when this was found out. If the host was hanging since then, the lease is over already
      */
-    #writeLease(isMaster: boolean): void {
+    #writeLease(isMaster: boolean, now = performance.now()): void {
         if (this.#leaseFile === null) {
             return;
         }
-        const until = isMaster ? process.hrtime.bigint() + BigInt(LEASE_TIME) * 1_000_000n : 0n;
+        // the instances use this clock. It is read first, so hanging right here cannot make the lease longer either
+        const time = process.hrtime.bigint();
+        const rest = LEASE_TIME - (performance.now() - now);
+        const until = isMaster ? time + BigInt(Math.round(rest * 1_000_000)) : 0n;
         const data = Buffer.alloc(8);
         data.writeBigInt64LE(until);
         // in memory and so small that nobody can read only a part of it

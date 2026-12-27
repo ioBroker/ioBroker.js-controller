@@ -21,6 +21,8 @@ export interface Command {
     counter: number;
     /** Setting of the instance that is different on both hosts */
     place: string;
+    /** When the instance found out that it may send the command. All containers have the same clock */
+    checkedAt: number;
 }
 
 /** What the device has seen */
@@ -32,7 +34,7 @@ export interface Report {
     /** Commands of an instance that only works on the first host */
     bound: Command[];
     /** Commands of an instance on an ordinary host that uses the databases of the pair. Each one is a confirmed state */
-    ordinary: (Omit<Command, 'host' | 'place'> & { host: 'c'; pid: number })[];
+    ordinary: (Omit<Command, 'host' | 'place' | 'checkedAt'> & { host: 'c'; pid: number })[];
     /** Answers of the shared address */
     answers: { time: number; host: HostName; counter: number }[];
     /** All objects the adapter got a confirmation for, since the start */
