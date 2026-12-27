@@ -3,6 +3,9 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@GermanBluefox) `system.config` is given to users without administrator rights without the internal settings
+
 ## 8.0.3 (2026-12-27)
 * (@GermanBluefox) Docker: the container can be updated to the newest image of its tag from admin, through the new [iob-docker-agent](https://github.com/ioBroker/iob-docker-agent) on the Docker host. The controller creates the mailbox `iobroker-data/docker-agent` for it and reports the agent in `system.host.<host>.dockerAgent`; host command `updateDockerImage` (with `backup: true` after `iobroker backup`) asks for the update, `checkDockerImage` for a check, the progress is in `dockerUpdateStatus`, the result in the notifications `dockerImageUpdated` and `dockerImageUpdateFailed`. Feature `CONTROLLER_DOCKER_UPDATE`
 * (@GermanBluefox) Host command `upgradeOs` upgrades all OS packages with updates, or with `full: true` the whole system (`apt-get full-upgrade`), with its progress in `system.host.<host>.osUpgradeStatus`; host command `rebootSystem` restarts the system (Linux, not Docker); the states `rebootRequired` and `rebootRequiredPackages` of the host say whether the system has to be restarted, now also on Debian and Raspberry Pi OS (newer or rewritten kernel), and are checked on start and after every OS upgrade; the notification `systemRebootRequired` goes away after the restart. Features `CONTROLLER_OS_UPGRADE` and `CONTROLLER_OS_REBOOT`

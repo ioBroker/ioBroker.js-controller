@@ -483,6 +483,75 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
             }
         });
 
+        it('gives the secret of the system to administrators only and keeps it on a write', async () => {
+            const { adapter, objects } = context;
+            const id = 'system.config';
+            const before = await objects.getObject(id);
+            const secret = 'secret-of-the-system';
+            const admin = { user: 'system.user.admin' } as const;
+            const read = async (): Promise<any> => objects.getObject(id);
+            await objects.setObject(id, {
+                type: 'config',
+                common: { name: 'System configuration', language: 'en', custom: { 'x.0': {} } },
+                native: { secret, vendor: { id: 'v' } },
+                // everybody may read and write it, as far as the rights of the object are concerned
+                acl: { object: 0x666, ...admins },
+            } as any);
+            await objects.setObject('_design/limited', {
+                language: 'javascript',
+                views: { config: { map: "function(doc) { if (doc.type === 'config') { emit(doc._id, doc) } }" } },
+            } as any);
+            try {
+                // a new one for every call, as the views change it
+                const range = (): ioBroker.GetObjectViewParams => ({ startkey: id, endkey: id });
+                const fromView = async (design: string, opts?: any): Promise<any> =>
+                    (await objects.getObjectView(design, 'config', range(), opts)).rows.find(
+                        ({ value }: any) => value._id === id,
+                    )!.value;
+                const readers: Record<string, (opts?: any) => Promise<any>> = {
+                    getObject: opts => objects.getObject(id, opts),
+                    getObjects: async opts => (await objects.getObjects([id], opts))[0],
+                    getObjectsByPattern: async opts => (await objects.getObjectsByPattern(id, opts))![0],
+                    getObjectList: async opts => (await objects.getObjectList(range(), opts)).rows[0].value,
+                    'getObjectList doc': async opts => (await objects.getObjectList(range(), opts)).rows[0].doc,
+                    'view config': opts => fromView('system', opts),
+                    'own view': opts => fromView('limited', opts),
+                    getForeignObject: opts => adapter.getForeignObjectAsync(id, opts),
+                    extendObject: async opts =>
+                        (await objects.extendObject(id, { common: { language: 'de' } }, opts)).value,
+                };
+                for (const [name, reader] of Object.entries(readers)) {
+                    const limited = await reader(options);
+                    assert.equal(limited.native.secret, undefined, name);
+                    assert.deepEqual(limited.native.vendor, { id: 'v' }, name);
+                    assert.ok(limited.common.language, name);
+                    assert.equal((await reader(admin)).native.secret, secret, name);
+                    assert.equal((await reader()).native.secret, secret, name);
+                }
+
+                // what was read without the secret is written back
+                const limited: any = await objects.getObject(id, options);
+                limited.common.language = 'fr';
+                await objects.setObject(id, limited, options);
+                assert.equal((await read()).common.language, 'fr');
+                assert.deepEqual((await read()).native, { vendor: { id: 'v' }, secret });
+                await objects.setObject(id, { ...limited, native: undefined }, options);
+                assert.equal((await read()).native.secret, secret);
+                await objects.extendObject(id, { native: { secret: 'other' } }, options);
+                assert.equal((await read()).native.secret, secret);
+
+                await objects.extendObject(id, { native: { secret: 'other' } }, admin);
+                assert.equal((await read()).native.secret, 'other');
+            } finally {
+                await objects.delObject('_design/limited');
+                if (before) {
+                    await objects.setObject(id, before);
+                } else {
+                    await objects.delObject(id);
+                }
+            }
+        }).timeout(5_000);
+
         it('getForeignStates with a pattern leaves out what the user may not read', async () => {
             const { adapter } = context;
             const read = async (pattern: string, opts?: typeof options): Promise<Record<string, unknown>> => {
