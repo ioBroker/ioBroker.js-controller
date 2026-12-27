@@ -22,6 +22,7 @@ export const REG_CHECK_ID = CONSTS.REG_CHECK_ID;
 
 const USER_STARTS_WITH = CONSTS.USER_STARTS_WITH;
 const GROUP_STARTS_WITH = CONSTS.GROUP_STARTS_WITH;
+const SYSTEM_CONFIG_ID = 'system.config';
 
 /** Resolved permission context of the user performing a request */
 export interface UserContext {
@@ -657,6 +658,19 @@ export function checkObject(
 }
 
 /**
+ * Check if the user is the administrator or a member of the administrator group
+ *
+ * @param userContext The user and the rights of the user
+ */
+function isAdministrator(userContext: UserContext): boolean {
+    return (
+        userContext.user === CONSTS.SYSTEM_ADMIN_USER ||
+        userContext.group === CONSTS.SYSTEM_ADMIN_GROUP ||
+        !!userContext.groups?.includes(CONSTS.SYSTEM_ADMIN_GROUP)
+    );
+}
+
+/**
  * Check the rights for users and groups (`acl.users` of the groups of the user), which `system.user.*` and
  * `system.group.*` need in addition to the rights for objects. Every other object passes.
  *
@@ -672,11 +686,7 @@ function checkUsersRight(
     if (typeof id !== 'string' || (!id.startsWith(USER_STARTS_WITH) && !id.startsWith(GROUP_STARTS_WITH))) {
         return true;
     }
-    if (
-        userContext.user === CONSTS.SYSTEM_ADMIN_USER ||
-        userContext.group === CONSTS.SYSTEM_ADMIN_GROUP ||
-        userContext.groups?.includes(CONSTS.SYSTEM_ADMIN_GROUP)
-    ) {
+    if (isAdministrator(userContext)) {
         return true;
     }
     // who is logged in may know his own name and icon
@@ -711,6 +721,43 @@ export function mayWriteObject(
         checkObject(oldObj, userContext, CONSTS.ACCESS_WRITE) &&
         checkUsersRight(id, userContext, isDelete ? 'delete' : oldObj ? 'write' : 'create')
     );
+}
+
+/**
+ * Remove the secret of the system from `system.config`, if the user is no administrator. Everybody may read this object
+ * because of the language and the formats, but the secret decrypts the passwords of all instances.
+ *
+ * @param obj The object read for the user, it is changed in place
+ * @param userContext The user and the rights of the user
+ */
+export function hideSystemSecret<T extends ioBroker.AnyObject | null>(obj: T, userContext: UserContext): T {
+    if (obj?._id === SYSTEM_CONFIG_ID && obj.native?.secret !== undefined && !isAdministrator(userContext)) {
+        delete obj.native.secret;
+    }
+    return obj;
+}
+
+/**
+ * Take over the stored secret of the system into the new `system.config`, if the user is no administrator: such a user
+ * gets the object without the secret and would delete it with the next write.
+ *
+ * @param id The id of the object
+ * @param oldObj The stored object, null if there is none yet
+ * @param obj The object (or the part of it) to write, it is changed in place
+ * @param obj.native The native part with the secret
+ * @param userContext The user and the rights of the user
+ */
+export function keepSystemSecret(
+    id: string,
+    oldObj: ioBroker.AnyObject | null,
+    obj: { native?: Record<string, any> },
+    userContext: UserContext,
+): void {
+    const oldNative: Record<string, any> | undefined = id === SYSTEM_CONFIG_ID ? oldObj?.native : undefined;
+    const secret = oldNative?.secret;
+    if (secret !== undefined && !isAdministrator(userContext)) {
+        obj.native = { ...obj.native, secret };
+    }
 }
 
 /**
