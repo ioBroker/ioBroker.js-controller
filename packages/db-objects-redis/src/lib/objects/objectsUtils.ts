@@ -576,6 +576,11 @@ export function sanitizePath(
     id = id.replace(/[\][*,;'"`<>\\?/]/g, ''); // remove all invalid characters from states plus slashes
     id = id.replace(/\.\./g, ''); // do not allow to write in parent directories
 
+    // Prevent prototype pollution through special property names used as object keys
+    if (id === '__proto__' || id === 'prototype' || id === 'constructor') {
+        throw new Error(`Invalid ID: "${id}"`);
+    }
+
     if (name.includes('..')) {
         name = path.normalize(`/${name}`);
     }

@@ -10,6 +10,8 @@
 * (@GermanBluefox) Renaming a directory in the file or JSONL objects DB no longer moves the files of sibling directories whose name starts the same (renaming `demo` broke `demo-next`) (#3781)
 * (@GermanBluefox) Avoid DB closed errors of the controller and compact groups during shutdown (#3783)
 * (@GermanBluefox) The objects and states server of the jsonl and file databases looks up subscriptions without wildcard directly instead of testing a regex for each of them on every change. With many aliases, whose source states are all subscribed individually, this took most of the CPU time of the controller (#3785)
+* (@GermanBluefox) Fixed renaming in the file and JSONL objects DB failing with `Cannot convert undefined or null to object` if no file of the same ID was read or written since the start of the controller: the files were renamed on the disk, but their rights and mime types were lost
+* (@GermanBluefox) Fixed the file and JSONL objects DB losing the rights and mime types of files written within the last second when an empty directory of the same ID was deleted
 
 ## 8.0.2 (2026-12-16)
 * (@AlanSRU) **Behaviour change for multihost with Redis Sentinel:** where the fence is on (`system.fence`, else with more than one host) and both databases are Redis Sentinel, a host stops all its instances if a database does not answer for 60 s, also in a network partition that never closes the connection. Before, this needed `system.dbLossTimeout` in `iobroker.json`. The controller logs an info line at start when this default applies; set `system.dbLossTimeout` to `0` for the old behaviour. A value in `iobroker.json` still wins; `fence: false`, a single Redis server and file or JSONL databases are unchanged (#3520)
