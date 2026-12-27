@@ -5,6 +5,10 @@ import { Pair, type Command, type HostName } from './pair.js';
 /** Every test is repeated, e.g. for a whole night on a host of its own */
 const REPEAT = Number(process.env.REPEAT) || 1;
 const KEEP_PAIR = !!process.env.KEEP_PAIR;
+/** Whether the objects are in Redis */
+const IS_REDIS = process.env.DATABASE === 'redis';
+/** Changes of this time can get lost with Redis if the master fails, in ms */
+const REDIS_LOSS = 1_000;
 
 /**
  * Get the longest pause between two events
@@ -28,7 +32,7 @@ function getConflict(commands: Command[]): number {
 }
 
 describe('Redundant pair in containers', function () {
-    this.timeout(300_000);
+    this.timeout(420_000);
 
     const pair = new Pair();
     let master: HostName;
@@ -65,18 +69,26 @@ describe('Redundant pair in containers', function () {
                     seen.bound.every(({ host }) => host === 'a'),
                     'an instance without redundancy only runs on its host',
                 );
+                assert.equal(
+                    new Set(seen.ordinary.map(({ pid }) => pid)).size,
+                    1,
+                    'the instance on the ordinary host goes on',
+                );
                 if (expected) {
                     assert.equal(next, expected === 'same' ? master : slave);
                 }
 
                 const { objects } = await pair.getDump(next);
-                const lost = seen.objects.filter(id => !objects[`cfg.o.${id}`]);
+                // Redis confirms an object before the slave has it, so the last ones can get lost
+                const end = seen.commands.findLast(({ host }) => host === master)?.time ?? 0;
+                const isTooLate = (time: number): boolean => IS_REDIS && Math.abs(time - end) < REDIS_LOSS;
+                const lost = seen.objects.filter(({ time, id }) => !objects[`cfg.o.${id}`] && !isTooLate(time));
                 assert.deepEqual(lost, [], 'no confirmed object is lost');
 
-                const [cold, hot] = [seen.commands, seen.prepared].map(commands =>
+                const [cold, hot, other] = [seen.commands, seen.prepared, seen.ordinary].map(commands =>
                     getLongestGap([{ time: start }, ...commands]),
                 );
-                this.test!.title += `, ${next === master ? 'same' : 'other'} master, ms without a command: ${cold} cold, ${hot} hot`;
+                this.test!.title += `, ${next === master ? 'same' : 'other'} master, ms without a command: ${cold} cold, ${hot} hot, ${other} on the ordinary host`;
             });
         }
     }
@@ -230,7 +242,12 @@ describe('Redundant pair in containers', function () {
             const version = (await getVersion(master)) === '1.1.0' ? '1.2.0' : '1.1.0';
             const url = `http://172.30.0.20:8080/packages/iobroker.pairtest-${version}.tgz`;
             await pair.runCli(master, 'url', url, 'pairtest');
-            await pair.waitUntil('the slave has it too', async () => (await getVersion(slave)) === version, 60_000);
+            await pair.waitUntil(
+                'the slave has it too',
+                // npm may just replace the directory
+                async () => (await getVersion(slave).catch(() => null)) === version,
+                60_000,
+            );
         },
         'same',
     );

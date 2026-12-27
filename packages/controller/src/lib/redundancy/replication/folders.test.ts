@@ -175,7 +175,7 @@ describe('Directories of the instances', function () {
     it('are copied over the network, and at once if the master gives its role away', async () => {
         const logger = { silly() {}, debug() {}, info() {}, warn() {}, error() {} };
         const server = new ReplicationServer({
-            channels: {} as any,
+            channels: {},
             folders: { list: () => listFolders(master, folders), read: file => readFolderFile(master, file) },
             isSource: () => true,
             canSlaveTakeOver: () => true,

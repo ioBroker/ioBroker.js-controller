@@ -19,6 +19,13 @@
     "native": { "place": "" },
     "objects": [],
     "instanceObjects": [
+        { "_id": "", "type": "meta", "common": { "name": "Files", "type": "meta.user" }, "native": {} },
+        {
+            "_id": "expires",
+            "type": "state",
+            "common": { "name": "Expires", "type": "number", "role": "value", "read": true, "write": false },
+            "native": {}
+        },
         {
             "_id": "counter",
             "type": "state",

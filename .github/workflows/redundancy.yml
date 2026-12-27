@@ -21,10 +21,14 @@ permissions:
 
 jobs:
   pair:
-    name: Pair in containers
+    name: Pair in containers with ${{ matrix.database }}
     if: github.repository == 'ioBroker/ioBroker.js-controller'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [jsonl, redis, mixed]
 
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +43,7 @@ jobs:
         run: npm run build
 
       - name: Simulate failures
+        if: matrix.database == 'jsonl'
         run: npx mocha src/lib/redundancy/election.test.ts --exit
         working-directory: packages/controller
         env:
@@ -47,4 +52,5 @@ jobs:
       - name: Test the pair
         run: npm run test-redundancy
         env:
+          DATABASE: ${{ matrix.database }}
           REPEAT: ${{ inputs.repeat || (github.event_name == 'push' && '1' || '5') }}

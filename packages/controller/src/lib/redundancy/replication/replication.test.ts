@@ -10,8 +10,9 @@ import * as objectsJsonl from '@iobroker/db-objects-jsonl';
 import * as statesFile from '@iobroker/db-states-file';
 import * as statesJsonl from '@iobroker/db-states-jsonl';
 import { CHANNELS, type Channel } from '@/lib/redundancy/position.js';
-import { createChannels, type ReplicationChannel } from './channels.js';
+import { createObjectChannels, createStateChannels, type ReplicationChannel } from './channels.js';
 import { ReplicationClient } from './replicationClient.js';
+import { FolderReceiver } from './folders.js';
 import { ReplicationServer } from './replicationServer.js';
 
 const KEY = Buffer.alloc(32, 7);
@@ -148,7 +149,7 @@ for (const [type, Objects, States] of [
                 objects,
                 states,
                 client: objectsClient,
-                channels: createChannels(objects, states),
+                channels: { ...createObjectChannels(objects), ...createStateChannels(states) },
                 close: async () => {
                     hosts = hosts.filter(other => other !== host);
                     await objectsClient.destroy();
@@ -167,6 +168,7 @@ for (const [type, Objects, States] of [
         async function serve(host: Host): Promise<void> {
             server = new ReplicationServer({
                 channels: host.channels,
+                folders: { list: () => Promise.resolve({ folders: [], files: [] }), read: () => Promise.resolve(null) },
                 isSource: () => isSource,
                 canSlaveTakeOver: () => canSlaveTakeOver,
                 key: KEY,
@@ -190,6 +192,7 @@ for (const [type, Objects, States] of [
                 key,
                 logger,
                 logPrefix: 'slave',
+                folders: new FolderReceiver(dir),
                 getInfo: () => ({ version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' } }),
             });
             clients.push(client);
@@ -502,7 +505,7 @@ for (const [type, Objects, States] of [
             assert.equal(server.behind, null);
 
             const client = follow(b);
-            await until(() => server.behind === 0);
+            await until(() => server.behind === 0 && server.slaveInfo !== null);
             assert.deepEqual(server.slaveInfo, { version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' } });
             cable.isPulled = true;
             change(a, 1);

@@ -1,9 +1,6 @@
 import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { ChangePosition } from '@iobroker/db-base';
-import type { ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
-import type { StatesInMemoryFileDB } from '@iobroker/db-states-file';
 import { tools } from '@iobroker/js-controller-common';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import {
@@ -17,13 +14,18 @@ import {
 } from './agent/messages.js';
 import type { RedundancyConfig } from './config.js';
 import { AdapterPackages } from './adapterPackages.js';
-import { NO_DATA_EPOCH, positionToString, type Channel, type PairPosition } from './position.js';
-import { createChannels, type ReplicationChannel } from './replication/channels.js';
-import type { SlaveInfo } from './replication/frames.js';
+import { CHANNELS, NO_DATA_EPOCH, positionToString, type PairPosition } from './position.js';
+import { openFileObjects, openFileStates } from './databases/fileDatabase.js';
+import type { PairDatabase, PairObjects, PairStates } from './databases/pairDatabase.js';
+import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/redisDatabase.js';
+import { RedisNode } from './databases/redisNode.js';
+import type { DatabaseName, SlaveInfo } from './replication/frames.js';
 import { FolderReceiver, getInstanceFolders, listFolders, readFolderFile } from './replication/folders.js';
+import type { PartnerAddress } from './replication/partner.js';
+import { RedisLink } from './replication/redisLink.js';
 import { ReplicationClient } from './replication/replicationClient.js';
 import { ReplicationServer } from './replication/replicationServer.js';
-import { StandbyInstances, createInstanceSource } from './standbyInstances.js';
+import { StandbyInstances } from './standbyInstances.js';
 
 /** Pause before the next attempt to connect to the agent, in ms */
 const RECONNECT_INTERVAL = 1_000;
@@ -40,17 +42,19 @@ const AGENT_TIMEOUT = 1_500;
 const DECISION_TIME = 1_500;
 /** The agent answers within this time, in ms */
 const MOVE_TIMEOUT = 1_000;
+/** Redis does not tell how many changes are missing. It works if the other host is not more positions behind */
+const MAX_REDIS_DELAY = 10;
 /** The other host gets the last files of the instances within this time, in ms */
 const FOLDERS_TIMEOUT = 5_000;
 /** The other host gets the last changes within this time, else this one ends without it, in ms */
 const HANDOVER_TIMEOUT = 12_000;
 
-/** The databases of this host in this process */
+/** The databases of this host */
 export interface RedundantDatabases {
     /** Objects and files */
-    objects: ObjectsInMemoryFileDB<any>;
+    objects: PairObjects;
     /** States */
-    states: StatesInMemoryFileDB<any>;
+    states: PairStates;
 }
 
 /** Options of the {@link RedundancyManager} */
@@ -85,7 +89,10 @@ export class RedundancyManager {
     /** Logs into the current logger, for everything that is created here */
     readonly #forwardingLogger: InternalLogger;
     #databases!: RedundantDatabases;
-    #channels!: Record<Channel, ReplicationChannel>;
+    /** The Redis servers of this host, per address. Both databases can use the same one */
+    readonly #redisNodes = new Map<string, RedisNode>();
+    /** Connect to the Redis servers of this host */
+    readonly #redis: Partial<Record<DatabaseName, () => net.Socket>> = {};
     #server!: ReplicationServer;
     #client: ReplicationClient | null = null;
     #agent: net.Socket | null = null;
@@ -147,8 +154,15 @@ export class RedundancyManager {
         return this.#server.slaveInfo;
     }
 
-    /** Number of changes the slave does not have yet, null if it is not connected */
+    /** Number of changes the slave does not have yet, null if it is not connected or needs a whole copy */
     get behind(): number | null {
+        const { position } = this;
+        for (const name of Object.keys(this.#redis) as DatabaseName[]) {
+            const partner = this.status?.partner?.position[name];
+            if (partner?.epochId !== position[name].epochId || position[name].seq - partner.seq > MAX_REDIS_DELAY) {
+                return null;
+            }
+        }
         return this.#server.behind;
     }
 
@@ -165,10 +179,15 @@ export class RedundancyManager {
     /** Where the databases of this host stand */
     get position(): PairPosition {
         const { isCopy } = this.#options.config;
-        const get = ({ log: { position } }: ReplicationChannel): ChangePosition =>
-            isCopy && !position.epoch ? { ...position, epoch: NO_DATA_EPOCH } : position;
-        const { objects, states, files } = this.#channels;
-        return { objects: get(objects), states: get(states), files: get(files) };
+        const position = { ...this.#databases.objects.position, ...this.#databases.states.position } as PairPosition;
+        if (isCopy) {
+            for (const channel of CHANNELS) {
+                if (!position[channel].epoch) {
+                    position[channel] = { ...position[channel], epoch: NO_DATA_EPOCH };
+                }
+            }
+        }
+        return position;
     }
 
     /** Open the databases and take part in the pair */
@@ -177,16 +196,16 @@ export class RedundancyManager {
         const logger = this.#forwardingLogger;
         this.#databases = await this.#openDatabases();
         const { objects, states } = this.#databases;
-        this.#channels = createChannels(objects, states);
 
-        const source = createInstanceSource(objects, () => this.#channels.objects.log.position);
         const hostname = tools.getHostName();
+        const channels = { ...objects.channels, ...states.channels };
         const dataDir = path.dirname(tools.getConfigFileName());
         this.#folders = new FolderReceiver(dataDir);
         this.#server = new ReplicationServer({
-            channels: this.#channels,
+            channels,
+            redis: this.#redis,
             folders: {
-                list: () => listFolders(dataDir, getInstanceFolders(source.getInstances(), hostname)),
+                list: () => listFolders(dataDir, getInstanceFolders(objects.getInstances(), hostname)),
                 read: file => readFolderFile(dataDir, file),
             },
             isSource: () => this.isMaster || !!this.#role?.yields,
@@ -198,7 +217,7 @@ export class RedundancyManager {
         });
         objects.waitForCopy = () => this.#server.waitForCopy('objects');
         const followerOptions = {
-            source,
+            source: objects,
             hostname,
             isSynchronized: () => this.#role?.role === 'slave' && !!this.status?.isSynchronized,
             logger,
@@ -219,6 +238,13 @@ export class RedundancyManager {
         );
     }
 
+    /** Close the database servers in this process. The controller does it itself if it has started completely */
+    async destroyServers(): Promise<void> {
+        for (const { server } of this.#allDatabases) {
+            await (server as { destroy: () => Promise<void> } | undefined)?.destroy();
+        }
+    }
+
     /** Resolves as soon as this host is the master for the first time */
     waitForMaster(): Promise<void> {
         return this.#master;
@@ -237,6 +263,9 @@ export class RedundancyManager {
         this.onLost = null;
         if (this.isMaster && this.#agent && this.status?.partner) {
             await Promise.race([this.#server.syncFolders(), wait(FOLDERS_TIMEOUT)]);
+            // after the last change, so the other host knows what it has to wait for
+            await Promise.all([...this.#redisNodes.values()].map(node => node.flush()));
+            this.#report();
             sendMessage(this.#agent, { type: 'move' });
             for (const end = Date.now() + MOVE_TIMEOUT; this.isMaster && Date.now() < end;) {
                 await wait(20);
@@ -269,26 +298,94 @@ export class RedundancyManager {
         await this.#queue;
         await this.#client?.close();
         await this.#server?.close();
+        for (const database of this.#allDatabases) {
+            await database.close();
+        }
     }
 
-    /** Open the database servers of this host. Nobody can change anything until this host is the master */
+    get #allDatabases(): PairDatabase[] {
+        return this.#databases ? [this.#databases.objects, this.#databases.states] : [];
+    }
+
+    /** Open the databases of this host. Nobody can change anything until this host is the master */
     async #openDatabases(): Promise<RedundantDatabases> {
-        const { iobJson, logPrefix } = this.#options;
+        const { objects, states } = this.#options.iobJson;
+        const { logPrefix } = this.#options;
         const logger = this.#forwardingLogger;
-        const open = async (name: 'objects' | 'states'): Promise<any> => {
-            const { DbServer } = await import(`@iobroker/db-${name}-${iobJson[name].type}`);
-            return new Promise(resolve => {
-                const db = new DbServer({
-                    namespace: `${logPrefix}-Server`,
-                    connection: iobJson[name],
-                    logger,
-                    hostname: tools.getHostName(),
-                    connected: () => resolve(db),
-                });
-                db._setReadOnly(true);
-            });
+        const namespace = (objects as { redisNamespace?: string }).redisNamespace ?? 'cfg';
+        return {
+            objects:
+                objects.type === 'redis'
+                    ? await openRedisObjects(
+                          await this.#openRedis('objects', objects),
+                          getRedisOptions(objects),
+                          namespace,
+                          logger,
+                          logPrefix,
+                      )
+                    : await openFileObjects(objects, logger, logPrefix),
+            states:
+                states.type === 'redis'
+                    ? openRedisStates(await this.#openRedis('states', states), getRedisOptions(states))
+                    : await openFileStates(states, logger, logPrefix),
         };
-        return { objects: await open('objects'), states: await open('states') };
+    }
+
+    /**
+     * Open the Redis server of a database
+     *
+     * @param name which database
+     * @param connection its settings in iobroker.json
+     */
+    async #openRedis(
+        name: DatabaseName,
+        connection: ioBroker.ObjectsDatabaseOptions | ioBroker.StatesDatabaseOptions,
+    ): Promise<RedisNode> {
+        const { config, logPrefix } = this.#options;
+        const logger = this.#forwardingLogger;
+        const options = getRedisOptions(connection);
+        const { path: socketPath, host, port } = options;
+        this.#redis[name] = () => (socketPath ? net.connect(socketPath) : net.connect(port!, host));
+
+        const address = socketPath ?? `${host}:${port}`;
+        const existing = this.#redisNodes.get(address);
+        if (existing) {
+            return existing;
+        }
+        const node = new RedisNode({
+            connection: options,
+            link: new RedisLink({
+                database: name,
+                addresses: this.#partnerAddresses,
+                key: config.key,
+                logger,
+                logPrefix,
+            }),
+            onDataLost: reason => {
+                logger.error(`${logPrefix} ${reason}`);
+                const canTakeOver = !!this.status?.canPartnerTakeOver;
+                if (canTakeOver) {
+                    this.#lose(reason);
+                }
+                return canTakeOver;
+            },
+            onProgress: () => this.#reportSoon(),
+            logger,
+            logPrefix,
+        });
+        this.#redisNodes.set(address, node);
+        await node.open();
+        return node;
+    }
+
+    /** Addresses of the other host. The direct line may be slow, it is only used if the main network does not work */
+    get #partnerAddresses(): PartnerAddress[] {
+        const { config } = this.#options;
+        return (['main', 'direct'] as const).flatMap(name => {
+            const connection = config[name];
+            const isReachable = (): boolean => !!this.status?.paths[name];
+            return connection ? [{ host: connection.partner, port: config.port, isReachable }] : [];
+        });
     }
 
     /**
@@ -338,15 +435,15 @@ export class RedundancyManager {
             if (message.type === 'status') {
                 ({ status: this.status } = message);
                 this.#client?.checkAddresses();
+                this.#allDatabases.forEach(database => database.checkAddresses());
             } else if (message.type === 'error') {
                 logger.error(`${logPrefix} ${message.message}`);
             } else {
                 // changes are refused at once, everything else has its order
-                if (message.role !== 'master') {
-                    this.#setReadOnly(true);
-                }
+                const isLocked = message.role === 'master' ? null : this.#setReadOnly(true);
                 this.#role = message;
                 this.#queue = this.#queue
+                    .then(() => isLocked)
                     .then(() => this.#changeRole(message))
                     .catch(e => logger.error(`${logPrefix} Cannot change the role: ${e.message}`));
             }
@@ -376,16 +473,22 @@ export class RedundancyManager {
             this.#lostTimer = null;
         }
 
+        const { objects, states } = this.#databases;
         // Everything that has arrived is in the databases afterwards
         await this.#client?.close();
         this.#client = null;
         if (role === 'master') {
             this.#server.disconnect();
-            this.#databases.objects._startEpoch(epoch, epochId);
-            this.#databases.states._startEpoch(epoch, epochId);
-            this.#storePositions();
-            this.#setReadOnly(false);
-            this.#clearAlive();
+            for (const database of this.#allDatabases) {
+                await database.stopFollowing();
+                await database.startEpoch(epoch, epochId);
+            }
+            if (this.#role !== change) {
+                // it has changed again meanwhile
+                return;
+            }
+            await this.#setReadOnly(false);
+            await this.#clearAlive();
             this.#standby.activate();
             this.#packages.stop();
             this.#report();
@@ -404,15 +507,13 @@ export class RedundancyManager {
         }
         if (role === 'slave') {
             this.#server.disconnect();
+            for (const database of this.#allDatabases) {
+                await database.follow();
+            }
             this.#client = new ReplicationClient({
-                channels: this.#channels,
+                channels: { ...objects.channels, ...states.channels },
                 folders: this.#folders,
-                // the direct line may be slow, it is only used if the main network does not work
-                addresses: (['main', 'direct'] as const).flatMap(name => {
-                    const path = config[name];
-                    const isReachable = (): boolean => !!this.status?.paths[name];
-                    return path ? [{ host: path.partner, port: config.port, isReachable }] : [];
-                }),
+                addresses: this.#partnerAddresses,
                 key: config.key,
                 logger,
                 logPrefix,
@@ -440,37 +541,39 @@ export class RedundancyManager {
      * @param reason why
      */
     #lose(reason: string): void {
-        this.#setReadOnly(true);
+        void this.#setReadOnly(true);
         this.#standby.kill();
         const { onLost } = this;
         this.onLost = null;
         onLost?.(reason);
     }
 
-    #setReadOnly(isReadOnly: boolean): void {
-        this.#databases.objects._setReadOnly(isReadOnly);
-        this.#databases.states._setReadOnly(isReadOnly);
+    /**
+     * Refuse or allow the changes of all clients
+     *
+     * @param isReadOnly whether clients can only read
+     */
+    async #setReadOnly(isReadOnly: boolean): Promise<void> {
+        const { logPrefix } = this.#options;
+        // started together, so the databases in this process refuse everything at once
+        await Promise.all(this.#allDatabases.map(database => database.setReadOnly(isReadOnly))).catch(e =>
+            this.#forwardingLogger.error(`${logPrefix} Cannot lock or unlock the databases: ${e.message}`),
+        );
     }
 
     /**
      * The instances of the former master do not run anymore, but their `alive` may not have expired yet. An instance
      * that finds it at its start would end and only start again after 30 seconds
      */
-    #clearAlive(): void {
+    async #clearAlive(): Promise<void> {
         const { objects, states } = this.#databases;
-        for (const id of states._getKeys('system.adapter.*.alive')) {
-            const instanceId = id.substring(0, id.length - '.alive'.length);
-            const instance = objects._getObject(instanceId) as ioBroker.InstanceObject | undefined;
-            // instances of other hosts, which only use the databases of the pair, go on
-            if (instance?.common?.host === tools.getHostName()) {
-                states._delState(id);
-            }
-        }
+        // instances of other hosts, which only use the databases of the pair, go on
+        const own = objects.getInstances().filter(({ common }) => common?.host === tools.getHostName());
+        await states.deleteStates(own.map(({ _id }) => `${_id}.alive`));
     }
 
     #storePositions(): void {
-        this.#databases.objects._storePositions(false);
-        this.#databases.states._storePositions(false);
+        this.#allDatabases.forEach(database => database.storePosition());
     }
 
     /** Report a new position, but not every change */

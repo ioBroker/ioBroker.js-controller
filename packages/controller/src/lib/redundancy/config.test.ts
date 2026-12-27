@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getRedundancyConfig } from './config.js';
+import { getDatabasesForOtherHosts, getRedundancyConfig } from './config.js';
 
 describe('Settings of a redundant pair', () => {
     const redundancy = {
@@ -35,6 +35,20 @@ describe('Settings of a redundant pair', () => {
         assert.equal(get({ startWaitTime: 5 })?.startWaitTime, 5_000);
     });
 
+    it('tell other hosts to use the shared address', () => {
+        const objects = { type: 'jsonl', host: '0.0.0.0', port: 9001, options: { db: 1 } };
+        const states = { type: 'jsonl', host: '0.0.0.0', port: 9000 };
+        const getDatabases = (change?: object): ReturnType<typeof getDatabasesForOtherHosts> =>
+            getDatabasesForOtherHosts({ objects, states, redundancy: { ...redundancy, ...change } } as any);
+        const shared = getDatabases();
+        assert.equal(shared.objects.host, '192.168.1.10');
+        assert.equal(shared.objects.port, 9001);
+        assert.equal(shared.objects.options.db, 1);
+        assert.equal(shared.states.host, '192.168.1.10');
+        assert.equal(shared.states.options.retry_max_delay, 500);
+        assert.deepEqual(getDatabases({ enabled: false }), { objects, states });
+    });
+
     it('are refused if both hosts could not work with them', () => {
         assert.throws(() => get({ key: 'short' }), /64 hexadecimal digits/);
         assert.throws(() => get({ sharedAddress: '192.168.1.10' }), /no valid prefix/);
@@ -42,6 +56,12 @@ describe('Settings of a redundant pair', () => {
         assert.throws(() => get({ router: undefined }), /router is not an IPv4 address/);
         assert.throws(() => get({ main: undefined }), /main\.address is not.*main\.partner is not/);
         assert.throws(() => get({ direct: { address: '10.10.10.1', partner: '192.168.1.11' } }), /used twice/);
-        assert.throws(() => get({}, 'redis'), /objects\.type is redis.*states\.type is redis/);
+        const getRedis = (connection: object): unknown =>
+            getRedundancyConfig({ redundancy, objects: { type: 'redis', ...connection }, states: {} } as any);
+        assert.ok(getRedis({ host: '127.0.0.1', port: 6379 }));
+        assert.ok(getRedis({ host: '/run/redis.sock', port: 0 }));
+        assert.throws(() => getRedis({ host: ['a', 'b'], port: 26379 }), /objects uses Redis Sentinel/);
+        assert.throws(() => getRedis({ host: '192.0.2.1', port: 6379 }), /needs its own Redis/);
+        assert.throws(() => getRedis({ host: 'localhost', port: 6379, options: { tls: {} } }), /tls is not supported/);
     });
 });

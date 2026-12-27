@@ -29,6 +29,15 @@ async function ready() {
             post('/command', { host, counter, instance, place: config.place });
         }
     };
+    if (instance === 3) {
+        // It runs on a host of its own and only uses the databases of the pair, so it counts what they have confirmed
+        adapter.setInterval(async () => {
+            if (await adapter.setState('counter', ++counter, true).catch(() => false)) {
+                post('/command', { host, counter, instance, pid: process.pid });
+            }
+        }, 100);
+        return;
+    }
     adapter.on('redundancyChange', send);
     adapter.setInterval(async () => {
         send();

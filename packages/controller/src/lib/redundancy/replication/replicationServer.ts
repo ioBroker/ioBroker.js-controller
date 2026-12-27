@@ -11,10 +11,12 @@ import {
     PROTOCOL_VERSION,
     readFrames,
     writeFrame,
+    type DatabaseName,
     type MasterMessage,
     type SlaveInfo,
     type SlaveMessage,
 } from './frames.js';
+import { RedisPipe } from './redisLink.js';
 import { getTlsOptions } from './security.js';
 
 /** Changes of a message at most */
@@ -24,10 +26,12 @@ const COPY_CHECK_INTERVAL = 100;
 
 /** Options of the {@link ReplicationServer} */
 export interface ReplicationServerOptions {
-    /** What can be copied */
-    channels: Record<Channel, ReplicationChannel>;
+    /** What can be copied. A database that copies itself is missing */
+    channels: Partial<Record<Channel, ReplicationChannel>>;
     /** The directories of the instances */
     folders?: FolderSource;
+    /** Connect to the Redis servers of this host */
+    redis?: Partial<Record<DatabaseName, () => net.Socket>>;
     /** Whether this host is the master, or was it and waits until the partner has all changes */
     isSource: () => boolean;
     /**
@@ -265,7 +269,7 @@ export class ReplicationServer {
      * @returns the promise, or null if there is no need to wait
      */
     waitForCopy(name: Channel): Promise<void> | null {
-        const { seq } = this.#options.channels[name].log.position;
+        const { seq } = this.#options.channels[name]!.log.position;
         if (!this.#options.canSlaveTakeOver() || this.#hasCopy(name, seq)) {
             return null;
         }
@@ -283,7 +287,7 @@ export class ReplicationServer {
      */
     #hasCopy(name: Channel, seq: number): boolean {
         const acknowledged = this.#senders.get(name)?.acknowledged;
-        return acknowledged?.epochId === this.#options.channels[name].log.position.epochId && acknowledged.seq >= seq;
+        return acknowledged?.epochId === this.#options.channels[name]!.log.position.epochId && acknowledged.seq >= seq;
     }
 
     /** Answer everyone who does not have to wait anymore */
@@ -327,9 +331,9 @@ export class ReplicationServer {
         socket.setNoDelay(true);
         const keepAlive = new KeepAlive(socket);
 
-        let sender: Sender | FolderSender | null = null;
+        let sender: Sender | FolderSender | RedisPipe | null = null;
         let isRefused = false;
-        for await (const [message] of readFrames<SlaveMessage>(socket)) {
+        for await (const [message, body] of readFrames<SlaveMessage>(socket)) {
             if (message.type === 'info') {
                 if (sender) {
                     this.#slaveInfo = message.info;
@@ -338,7 +342,7 @@ export class ReplicationServer {
             }
             if (sender) {
                 const current = sender;
-                await keepAlive.handle(() => current.receive(message));
+                await keepAlive.handle(() => current.receive(message, body));
                 if (message.type === 'ack' && this.#waiting.length) {
                     this.#checkWaiting();
                 }
@@ -347,15 +351,20 @@ export class ReplicationServer {
             if (isRefused) {
                 continue;
             }
-            if (message.type !== 'hello' && message.type !== 'helloFolders') {
+            if (message.type !== 'hello' && message.type !== 'helloFolders' && message.type !== 'helloRedis') {
                 throw new Error(`Unexpected message ${message.type}`);
             }
-            const { channels, folders, isSource } = this.#options;
-            const isKnown = message.type === 'hello' ? !!channels[message.channel] : !!folders;
+            const { channels, folders, redis, isSource } = this.#options;
+            const isKnown =
+                message.type === 'hello'
+                    ? !!channels[message.channel]
+                    : message.type === 'helloRedis'
+                      ? !!redis?.[message.database]
+                      : !!folders;
             const reason = !isSource()
                 ? 'This host is not the master'
                 : message.version !== PROTOCOL_VERSION || !isKnown
-                  ? 'The other host has another version of js-controller'
+                  ? 'The other host has another version of js-controller or other databases'
                   : null;
             if (reason) {
                 // the slave ends the connection as soon as it has read this
@@ -371,6 +380,7 @@ export class ReplicationServer {
                 socket.on('close', () => {
                     if (this.#folderSender === folderSender) {
                         this.#folderSender = null;
+                        this.#slaveInfo = null;
                     }
                     folderSender.close();
                 });
@@ -378,16 +388,19 @@ export class ReplicationServer {
                 continue;
             }
 
-            const channel = channels[message.channel];
+            if (message.type === 'helloRedis') {
+                sender = new RedisPipe(socket, redis![message.database]!());
+                writeFrame(socket, { type: 'redisReady' });
+                continue;
+            }
+
+            const channel = channels[message.channel]!;
             const current: Sender = new Sender(socket, channel, message.position, this.#options);
             sender = current;
             this.#senders.set(channel.name, current);
             socket.on('close', () => {
                 if (this.#senders.get(channel.name) === current) {
                     this.#senders.delete(channel.name);
-                    if (channel.name === 'objects') {
-                        this.#slaveInfo = null;
-                    }
                 }
                 current.wakeUp();
             });

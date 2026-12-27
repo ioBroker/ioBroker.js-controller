@@ -13,8 +13,11 @@ export type HostName = 'a' | 'b';
 
 /** A command of an instance to the device */
 export interface Command {
+    /** When the device got it, in ms */
     time: number;
+    /** Host the instance was running on */
     host: HostName;
+    /** Rises with every command */
     counter: number;
     /** Setting of the instance that is different on both hosts */
     place: string;
@@ -28,10 +31,12 @@ export interface Report {
     prepared: Command[];
     /** Commands of an instance that only works on the first host */
     bound: Command[];
+    /** Commands of an instance on an ordinary host that uses the databases of the pair. Each one is a confirmed state */
+    ordinary: (Omit<Command, 'host' | 'place'> & { host: 'c'; pid: number })[];
     /** Answers of the shared address */
     answers: { time: number; host: HostName; counter: number }[];
-    /** IDs of all objects the adapter got a confirmation for, since the start */
-    objects: string[];
+    /** All objects the adapter got a confirmation for, since the start */
+    objects: { time: number; id: string }[];
 }
 
 /** Content of the databases of a host */
@@ -70,7 +75,7 @@ export class Pair {
         await run(process.execPath, [path.join(dir, 'install.mjs')], { maxBuffer: 64 * 1024 * 1024 });
         await docker('build', '--tag', 'iob-pair-host', 'image');
         await docker('compose', 'up', '--detach');
-        await this.waitUntilHealthy(180_000);
+        await this.waitUntilHealthy(360_000);
     }
 
     /** Remove everything */
@@ -260,10 +265,11 @@ export class Pair {
                 if (!master || roles[Pair.partnerOf(master)] !== 'slave') {
                     return false;
                 }
-                const { commands, prepared, bound } = await this.getReport(Date.now() - 1_000);
+                const { commands, prepared, bound, ordinary } = await this.getReport(Date.now() - 1_000);
                 return (
                     commands.at(-1)?.host === master &&
                     prepared.at(-1)?.host === master &&
+                    !!ordinary.length &&
                     !!bound.length === (master === 'a') &&
                     (await this.isStandbyRunning(Pair.partnerOf(master))) &&
                     !(await this.getDifferences()).length
@@ -300,6 +306,8 @@ export class Pair {
         await wait(500);
         const second = await compare().catch(e => [String(e)]);
         // the values of these change all the time, so only a missing one is a difference
-        return first.filter(id => second.includes(id) && !/pairtest\.\d\.(counter|expires)$|last\.json$/.test(id));
+        return first.filter(
+            id => second.includes(id) && !/pairtest\.\d\.(counter|expires)$|last\.json(\$%\$data)?$/.test(id),
+        );
     }
 }

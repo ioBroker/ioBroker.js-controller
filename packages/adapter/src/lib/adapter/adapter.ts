@@ -12752,7 +12752,7 @@ export class AdapterClass extends EventEmitter {
                                     sigKillVal === -1 ? 'TERMINATE_YOURSELF' : ` TERMINATE ${sigKillVal}`
                                 }`,
                             );
-                        } else {
+                        } else if (sigKillVal !== process.pid) {
                             this._logger.warn(
                                 `${this.namespaceLog} Got terminate signal. Checking desired PID: ${sigKillVal} vs own PID ${process.pid}`,
                             );

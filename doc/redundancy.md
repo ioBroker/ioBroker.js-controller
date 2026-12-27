@@ -2,15 +2,15 @@
 
 > This is a work in progress in the branch `feature/redundancy`. Do not use it for a real system yet.
 
-Two hosts work as one system. The **master** runs all instances and sends every change to the **slave**. If the master fails, the slave takes over its role and the shared address, and starts the instances with the same data. There is no third database and no Redis Sentinel: two hosts and the router of the network are enough.
+Two hosts work as one system. The **master** runs all instances and sends every change to the **slave**. If the master fails, the slave takes over its role and the shared address, and starts the instances with the same data. There is no third machine and no Redis Sentinel: two hosts and the router of the network are enough.
 
-It works with the databases `jsonl` and `file` and only on Linux yet.
+It works on Linux, with the databases `jsonl`, `file` and `redis` (also mixed, e.g. only the states in Redis).
 
 ## What is needed
 
 | Address | Example | Use |
 |---|---|---|
-| shared | 192.168.1.10 | all devices use it, it is always on the master |
+| shared | 192.168.1.10 | all devices and users use it, it is always on the master |
 | host A, main network | 192.168.1.11 | maintenance, copy of the databases, heartbeats |
 | host B, main network | 192.168.1.12 | maintenance, copy of the databases, heartbeats |
 | host A, direct line | 10.10.10.1 | heartbeats, copy if the main network fails |
@@ -18,54 +18,107 @@ It works with the databases `jsonl` and `file` and only on Linux yet.
 
 The direct line is a network cable between both hosts. It is optional, but without it a broken switch looks like a failed host.
 
-Both hosts need the same version of js-controller and the same adapters, and the packages `iproute2`, `iputils-ping` and `iputils-arping`.
+Both hosts need the same version of js-controller and of Node.js, the same type of databases, and the packages `iproute2`, `iputils-ping` and `iputils-arping`.
 
-## Settings
+## Setup
 
-In `iobroker.json` of both hosts. `system.hostname` has to be the same, so the instances belong to both:
+On the host with the existing system:
+
+```bash
+iobroker redundancy setup --shared 192.168.1.10 --partner 192.168.1.12 --direct 10.10.10.1 --direct-partner 10.10.10.2
+```
+
+It finds out the own address and the router, and writes the settings into `iobroker.json`. Then it shows how to install the agent as a service, and the command for the other host. That one gets everything from the first host, its own objects, states and files are replaced (with jsonl and file databases they are kept in `iobroker-data/backup-redundancy`).
+
+`iobroker redundancy status` shows the state of the pair, `iobroker redundancy move` makes the other host the master, e.g. before an update of the operating system, and `iobroker redundancy disable` ends it.
+
+### Settings
+
+| Setting in `redundancy` | Default | Meaning |
+|---|---|---|
+| `key` | | 64 hexadecimal digits, the same on both hosts. It protects the heartbeats and the copy |
+| `sharedAddress` | | the address with its prefix, e.g. `192.168.1.10/24` |
+| `router` | | address of the router |
+| `main`, `direct` | | `address` of this host and `partner` |
+| `port` | 9002 | TCP for the copy, UDP for the heartbeats |
+| `priority` | 0 | if both hosts start with the same data, the higher one becomes the master |
+| `startWaitTime` | 30 | seconds a host waits for the other one before it starts alone |
+| `instanceStartInterval` | 500 | milliseconds between the starts of two instances after a takeover |
+| `copy` | false | this host has no data of its own and cannot become the master before it has got it |
+
+`system.hostname` has to be the same on both hosts, so the instances belong to both.
+
+## Adapters
+
+All instances exist on both hosts, nothing is moved. What an instance does on the slave is its mode:
+
+| Mode | On the slave | For |
+|---|---|---|
+| `cold` | not started | every adapter, this is the default |
+| `warm` | runs and has its data, but no connections | adapters that need long to start |
+| `hot` | runs with its connections, but sends nothing | MQTT, KNX, ... |
+| `none` | the instance only runs on one of the hosts | a device that only one host has |
+
+The developer says in `io-package.json` what the adapter can do:
 
 ```json
 {
-    "system": { "hostname": "iobroker" },
-    "redundancy": {
-        "enabled": true,
-        "key": "<64 hexadecimal digits, the same on both hosts: openssl rand -hex 32>",
-        "sharedAddress": "192.168.1.10/24",
-        "router": "192.168.1.1",
-        "main": { "address": "192.168.1.11", "partner": "192.168.1.12" },
-        "direct": { "address": "10.10.10.1", "partner": "10.10.10.2" }
+    "common": {
+        "redundancy": {
+            "supportedModes": ["cold", "warm"],
+            "hostSpecific": ["serialPort"],
+            "files": ["certificates/%INSTANCE%"]
+        }
     }
 }
 ```
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `port` | 9002 | TCP for the copy of the databases, UDP for the heartbeats |
-| `priority` | 0 | if both hosts start with the same data, the higher one becomes the master |
-| `startWaitTime` | 30 | seconds a host waits for the other one before it starts alone |
+The user chooses the mode in the instance, an update of the adapter keeps it. He can also use other settings on each host, and bind an instance to a host:
+
+```json
+{
+    "common": {
+        "redundancy": {
+            "mode": "warm",
+            "hosts": {
+                "192.168.1.11": { "serialPort": "/dev/serial/by-id/usb-a" },
+                "192.168.1.12": { "serialPort": "/dev/serial/by-id/usb-b" }
+            }
+        }
+    }
+}
+```
+
+With the mode `none`, `host` is the address of the host the instance runs on.
+
+### API for warm and hot
+
+```js
+async onReady() {
+    this.on('redundancyChange', role => role === 'master' && this.connect());
+    if (this.redundancy.active) {
+        this.connect();
+    }
+}
+
+send(command) {
+    // directly before everything that is sent
+    if (this.redundancy.active) {
+        this.device.write(command);
+    }
+}
+```
+
+- `adapter.redundancy.active` is `true` on the master and on every host without a pair. It also is `false` if the host was hanging and the other one has taken over meanwhile, before anybody could have told it to the adapter.
+- `adapter.redundancy.role` is `single`, `master` or `slave`.
+- `adapter.redundancy.sharedAddress` is the address devices have to use, or `null`.
+- On the slave the instance gets all changes of states and objects, but no commands (`ack: false`) and no messages. Everything it writes is ignored, as the master writes the same.
+- The files of the instance (`iobroker-data/<adapter>.<instance>` and `dataFolder`) are copied from the master every 10 seconds. An instance on the slave must not write them and has to read them again when it becomes active.
 
 ## Processes
 
-- **js-controller** runs as always. On the slave it only opens its databases, which refuse all changes, and copies the master. It starts completely when the host becomes the master. If it loses the role it stops all instances and starts again.
-- **The redundancy agent** (`build/esm/lib/redundancy/agent/main.js` of js-controller) runs as root next to it. It sends the heartbeats, decides about the role and sets the shared address. It is a process of its own because the controller can be busy for seconds, and because the controller must not change addresses. Both talk over `/run/iobroker-redundancy/agent.sock`.
-
-As a systemd service:
-
-```ini
-[Unit]
-Description=ioBroker redundancy agent
-After=network-online.target
-Before=iobroker.service
-
-[Service]
-ExecStart=/usr/bin/node /opt/iobroker/node_modules/iobroker.js-controller/build/esm/lib/redundancy/agent/main.js
-Restart=always
-RestartSec=1
-Nice=-10
-
-[Install]
-WantedBy=multi-user.target
-```
+- **js-controller** runs as always. On the slave it only opens its databases, which refuse all changes, copies the master, installs the adapters in the versions of the master and runs the instances with the modes `warm` and `hot`. It starts completely when the host becomes the master. If it loses the role it ends all instances and starts again.
+- **The redundancy agent** (`build/esm/lib/redundancy/agent/main.js` of js-controller) runs as root next to it. It sends the heartbeats, decides about the role and sets the shared address. It is a process of its own because the controller can be busy for seconds, and because the controller must not change addresses. Both talk over `/run/iobroker-redundancy/agent.sock`. If the controller ends, the agent ends all instances that are left.
 
 ## Who is the master
 
@@ -80,24 +133,27 @@ The code and its reasons are in `election.ts`. In short:
 - Without a master the host with the newer data wins, then the higher `priority`, then the higher address.
 - A slave without all data never takes over by itself.
 
-## The copy of the databases
+## The copy of the data
 
-Every change of an object, a state or a file gets a number. The slave connects to the master once for each of the three, says its position and gets what it is missing. After a longer interruption, a crash or if both hosts have different data it gets a whole copy. Only what is different is written, and everything that is replaced goes to `iobroker-data/backup-redundancy`.
+The slave connects to the master, encrypted with the key of the pair (TLS with a pre-shared key).
 
-The connection is encrypted with the key of the pair (TLS with a pre-shared key).
+- **jsonl and file:** every change of an object, a state or a file gets a number. The slave says its position and gets what it is missing. After a longer interruption, a crash or if both hosts have different data it gets a whole copy. Only what is different is written, and everything that is replaced goes to `iobroker-data/backup-redundancy`. An object is only confirmed to its writer when the slave has it, or if there is no slave that could take over. States are confirmed at once, so the last milliseconds can get lost if the master fails.
+- **Redis:** every host has its own Redis server, js-controller switches its replication (`REPLICAOF`). The data goes through the connection of the pair, so Redis does not have to be reachable from outside. Both servers need the same password. Everything in the server is copied, also what does not belong to ioBroker. Redis confirms objects at once too, so the last ones can get lost if the master fails. js-controller uses `CONFIG`, it must not be renamed.
+- **Directories of the instances:** every 10 seconds and before the role is moved. Files larger than 64 MB are not copied, `iobroker redundancy status` shows them.
 
-An object is only confirmed to its writer when the slave has it, or if there is no slave that could take over. States are confirmed at once, so the last milliseconds can get lost if the master fails.
+## Other hosts
+
+Ordinary hosts of a multihost system can use the databases of the pair. They need the shared address in `iobroker.json`, `iobroker multihost connect` gets it from the master by itself, together with settings for a fast reconnect. Their instances go on during a takeover, they cannot reach the databases for some seconds.
 
 ## Tests
 
 - `packages/controller/src/lib/redundancy/election.test.ts` simulates the pair, its network and its clocks. `REDUNDANCY_SEEDS=1000` repeats everything with other times, `REDUNDANCY_FIRST_SEED` repeats a failed one.
-- `packages/controller/src/lib/redundancy/replication/replication.test.ts` copies real databases over a connection that breaks.
-- `npm run test-redundancy` runs two complete hosts in containers, see `packages/controller/test/redundancy`.
+- `packages/controller/src/lib/redundancy/**/*.test.ts` copy real databases over a connection that breaks.
+- `npm run test-redundancy` runs two complete hosts and an ordinary one in containers, see `packages/controller/test/redundancy`. `DATABASE=redis` or `DATABASE=mixed` uses Redis.
 
 ## Not done yet
 
-- modes of the adapters (`common.redundancy`) and the API for them. Until then every instance is started after the change of the role
-- Redis
-- status and settings in admin, `iobroker` commands, installation of the agent
-- the same versions of the adapters on both hosts, and their files outside of the databases
-- other hosts of a multihost system that use the databases of the pair
+- the page in admin
+- an update of js-controller itself has to be done on both hosts, first on the slave
+- npm packages that the adapter `javascript` installs for scripts
+- Python adapters always work as `cold`

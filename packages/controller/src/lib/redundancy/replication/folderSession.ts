@@ -1,6 +1,9 @@
 import type { Socket } from 'node:net';
 import type { FolderFile, FolderReceiver } from './folders.js';
-import { PROTOCOL_VERSION, writeFrame, type MasterMessage } from './frames.js';
+import { PROTOCOL_VERSION, writeFrame, type MasterMessage, type SlaveInfo } from './frames.js';
+
+/** Pause between two reports about this host, in ms */
+const INFO_INTERVAL = 5_000;
 
 /** What happens on the slave during one connection for the directories of the instances */
 export class FolderSession {
@@ -10,15 +13,22 @@ export class FolderSession {
     #onContent: ((content: Buffer | null) => void) | null = null;
     #copying: Promise<void> = Promise.resolve();
     #isClosed = false;
+    readonly #infoTimer: NodeJS.Timeout | null = null;
 
     /**
      * @param socket the connection
      * @param receiver writes the files
+     * @param getInfo get what the master shows about this host
      */
-    constructor(socket: Socket, receiver: FolderReceiver) {
+    constructor(socket: Socket, receiver: FolderReceiver, getInfo?: () => SlaveInfo) {
         this.#socket = socket;
         this.#receiver = receiver;
         writeFrame(socket, { type: 'helloFolders', version: PROTOCOL_VERSION });
+        if (getInfo) {
+            const send = (): void => void writeFrame(socket, { type: 'info', info: getInfo() });
+            send();
+            this.#infoTimer = setInterval(send, INFO_INTERVAL);
+        }
     }
 
     /**
@@ -46,6 +56,9 @@ export class FolderSession {
     /** Wait until nothing is written anymore */
     async close(): Promise<void> {
         this.#isClosed = true;
+        if (this.#infoTimer) {
+            clearInterval(this.#infoTimer);
+        }
         this.#onContent?.(null);
         await this.#copying;
     }

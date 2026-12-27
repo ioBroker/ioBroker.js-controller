@@ -1,4 +1,6 @@
 import { isIPv4 } from 'node:net';
+import os from 'node:os';
+import { tools } from '@iobroker/js-controller-common';
 
 /** A connection between the two hosts */
 export type RedundancyPath = NonNullable<ioBroker.IoBrokerJson['redundancy']>['main'];
@@ -27,6 +29,10 @@ export interface RedundancyConfig {
     isCopy: boolean;
 }
 
+/** Get the addresses of this host */
+const findOwnIps = (): string[] =>
+    Object.values(os.networkInterfaces()).flatMap(list => (list ?? []).map(({ address }) => address));
+
 /** Port if none is configured */
 const DEFAULT_PORT = 9002;
 /** Seconds to wait for the other host at the start if nothing is configured */
@@ -54,9 +60,18 @@ export function getRedundancyConfig(
         }
     };
 
-    for (const [name, { type }] of Object.entries({ objects, states })) {
-        if (type !== 'jsonl' && type !== 'file') {
-            problems.push(`${name}.type is ${type}, only jsonl and file are supported yet`);
+    for (const [name, { type, host, port, options }] of Object.entries({ objects, states })) {
+        if (type !== 'redis') {
+            continue;
+        }
+        // Sentinel would change the direction of the replication too
+        if (Array.isArray(host)) {
+            problems.push(`${name} uses Redis Sentinel, a pair does not need it`);
+        } else if (port !== 0 && !tools.isLocalAddress(host) && host !== 'localhost' && !findOwnIps().includes(host)) {
+            problems.push(`${name}.host is ${host}, but every host of a pair needs its own Redis`);
+        }
+        if (options?.tls) {
+            problems.push(`${name}.options.tls is not supported, the connection of the pair is encrypted anyway`);
         }
     }
     if (!/^[0-9a-f]{64}$/i.test(redundancy.key ?? '')) {
@@ -93,5 +108,36 @@ export function getRedundancyConfig(
         priority: redundancy.priority ?? 0,
         startWaitTime: (redundancy.startWaitTime ?? DEFAULT_START_WAIT_TIME) * 1_000,
         isCopy: !!redundancy.copy,
+    };
+}
+
+/** Lets other hosts find the new master quickly, for the options of ioredis */
+const FAST_RECONNECT = {
+    // Without it nobody notices that a master is switched off. The new one does not know the connection and ends it
+    keepAlive: 1_000,
+    // the first attempts can go to the former master, or to nobody
+    connectTimeout: 2_000,
+    retry_max_delay: 500,
+    // a pair can be off for some time, e.g. during an update
+    retry_max_count: 1_000,
+};
+
+/**
+ * Get the settings of the databases for a host that joins this one. The databases of a redundant pair are always at its
+ * shared address
+ *
+ * @param config the content of iobroker.json
+ */
+export function getDatabasesForOtherHosts(
+    config: Pick<ioBroker.IoBrokerJson, 'redundancy' | 'objects' | 'states'>,
+): Pick<ioBroker.IoBrokerJson, 'objects' | 'states'> {
+    const { redundancy, objects, states } = config;
+    if (!redundancy?.enabled) {
+        return { objects, states };
+    }
+    const host = redundancy.sharedAddress.split('/')[0];
+    return {
+        objects: { ...objects, host, options: { ...objects.options, ...FAST_RECONNECT } },
+        states: { ...states, host, options: { ...states.options, ...FAST_RECONNECT } },
     };
 }

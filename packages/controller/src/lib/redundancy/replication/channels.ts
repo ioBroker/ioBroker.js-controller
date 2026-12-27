@@ -40,6 +40,7 @@ export type StatesDb = Pick<
     | '_setReadOnly'
     | '_startEpoch'
     | '_storePositions'
+    | 'dataDir'
     | 'destroy'
 >;
 
@@ -93,37 +94,34 @@ export interface ReplicationChannel {
 }
 
 /**
- * Create the channels of the databases in this process. This starts their change logs
+ * Receive all entries of a database, they are kept in memory until everything is here
  *
- * @param objects database of the objects and files
- * @param states database of the states
+ * @param channel name of the channel
+ * @param db the database
  */
-export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Channel, ReplicationChannel> {
-    const { dataDir } = objects;
+function receiveEntries(channel: Channel, db: ObjectsDb | StatesDb): SnapshotReceiver {
+    const entries: SnapshotEntry[] = [];
+    return {
+        add: items => {
+            entries.push(...(items as SnapshotEntry[]));
+            return Promise.resolve([]);
+        },
+        addContent: () => Promise.resolve(),
+        finish: async position => {
+            await db._saveCopy(await createBackupDir(db.dataDir, channel));
+            db._applySnapshot(entries, position);
+        },
+        close: () => Promise.resolve(),
+    };
+}
+
+/**
+ * Create the channels of the database of the objects and files in this process. This starts its change logs
+ *
+ * @param objects the database
+ */
+export function createObjectChannels(objects: ObjectsDb): Record<'objects' | 'files', ReplicationChannel> {
     const logs = objects._enableChangeLogs();
-
-    /**
-     * Receive all entries of a database, they are kept in memory until everything is here
-     *
-     * @param channel name of the channel
-     * @param db the database
-     */
-    function receiveEntries(channel: Channel, db: ObjectsDb | StatesDb): SnapshotReceiver {
-        const entries: SnapshotEntry[] = [];
-        return {
-            add: items => {
-                entries.push(...(items as SnapshotEntry[]));
-                return Promise.resolve([]);
-            },
-            addContent: () => Promise.resolve(),
-            finish: async position => {
-                await db._saveCopy(await createBackupDir(dataDir, channel));
-                db._applySnapshot(entries, position);
-            },
-            close: () => Promise.resolve(),
-        };
-    }
-
     return {
         objects: {
             name: 'objects',
@@ -135,6 +133,26 @@ export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Cha
             createSnapshot: () => objects._createSnapshot(),
             receiveSnapshot: () => receiveEntries('objects', objects),
         },
+        files: {
+            name: 'files',
+            log: logs.files,
+            hasContent: true,
+            getContent: record => objects._getFileContent(record),
+            readContent: ({ id, name }) => objects._readFileContent(id, name),
+            apply: (record, content) => objects._applyFileChange(record, content),
+            createSnapshot: () => objects._createFileList(),
+            receiveSnapshot: () => receiveFiles(objects, () => createBackupDir(objects.dataDir, 'files')),
+        },
+    };
+}
+
+/**
+ * Create the channel of the database of the states in this process. This starts its change log
+ *
+ * @param states the database
+ */
+export function createStateChannels(states: StatesDb): Record<'states', ReplicationChannel> {
+    return {
         states: {
             name: 'states',
             log: states._enableChangeLog(),
@@ -144,16 +162,6 @@ export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Cha
             apply: record => states._applyChange(record),
             createSnapshot: () => states._createSnapshot(),
             receiveSnapshot: () => receiveEntries('states', states),
-        },
-        files: {
-            name: 'files',
-            log: logs.files,
-            hasContent: true,
-            getContent: record => objects._getFileContent(record),
-            readContent: ({ id, name }) => objects._readFileContent(id, name),
-            apply: (record, content) => objects._applyFileChange(record, content),
-            createSnapshot: () => objects._createFileList(),
-            receiveSnapshot: () => receiveFiles(objects, () => createBackupDir(dataDir, 'files')),
         },
     };
 }

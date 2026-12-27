@@ -11,6 +11,7 @@ services:
     <<: *host
     environment:
       HOST_NAME: a
+      DATABASE: ${DATABASE:-jsonl}
       PAIR_KEY: &key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
     networks:
       main: { ipv4_address: 172.30.0.11 }
@@ -19,10 +20,20 @@ services:
     <<: *host
     environment:
       HOST_NAME: b
+      DATABASE: ${DATABASE:-jsonl}
       PAIR_KEY: *key
     networks:
       main: { ipv4_address: 172.30.0.12 }
       direct: { ipv4_address: 172.31.0.12 }
+  # an ordinary host that uses the databases of the pair
+  c:
+    <<: *host
+    hostname: ordinary
+    environment:
+      HOST_NAME: c
+      DATABASE: ${DATABASE:-jsonl}
+    networks:
+      main: { ipv4_address: 172.30.0.13 }
   router:
     image: iob-pair-host
     init: true

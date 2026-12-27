@@ -713,7 +713,7 @@ export class Controller {
                 );
             },
         };
-        this.#states = new StatesClass(settings, this.#redundancy?.databases.states);
+        this.#states = new StatesClass(settings, this.#redundancy?.databases.states.server);
     }
 
     /**
@@ -799,7 +799,7 @@ export class Controller {
                 }
             },
         };
-        this.#objects = new ObjectsClass(settings, this.#redundancy?.databases.objects);
+        this.#objects = new ObjectsClass(settings, this.#redundancy?.databases.objects.server);
     }
 
     /**
@@ -1270,8 +1270,12 @@ export class Controller {
         await redundancy.handOver();
         await redundancy.close();
         // The clients close the servers too. Without them the controller has not started completely
-        await (this.#objects ?? redundancy.databases.objects).destroy();
-        await (states ?? redundancy.databases.states).destroy();
+        if (this.#objects && states) {
+            await this.#objects.destroy();
+            await states.destroy();
+        } else {
+            await redundancy.destroyServers();
+        }
     }
 
     /** End the process */

@@ -57,6 +57,9 @@ interface FullMultiCallElement extends MultiCallElement {
 // null if send without id
 type ResponseId = number | null;
 
+/** Time a client has to confirm the end of its connection, in ms */
+const CLOSE_TIMEOUT = 500;
+
 /**
  * Class to handle a redis connection and provide events to react on for
  * all incoming Redis commands
@@ -352,6 +355,9 @@ export class RedisHandler extends EventEmitter {
         this.log.silly(`${this.socketId} close Redis connection`);
         this.stop = true;
         this.socket.end();
+        // The other side may not answer anymore, e.g. as its host is off. Without this the server would wait for it for
+        // minutes, and with it the end of js-controller
+        setTimeout(() => this.socket.destroy(), CLOSE_TIMEOUT).unref();
     }
 
     /**

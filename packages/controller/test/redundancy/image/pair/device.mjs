@@ -13,13 +13,14 @@ http.createServer((req, res) => {
         if (req.url === '/command') {
             commands.push({ time: Date.now(), ...JSON.parse(body) });
         } else if (req.url === '/object') {
-            objects.push(JSON.parse(body).id);
+            objects.push({ time: Date.now(), id: JSON.parse(body).id });
         } else if (req.url.startsWith('/report/')) {
             const since = Number(req.url.substring('/report/'.length));
             const isNew = ({ time }) => time >= since;
             const get = number => commands.filter(isNew).filter(({ instance }) => instance === number);
-            const [normal, prepared, bound] = [0, 1, 2].map(get);
-            res.end(JSON.stringify({ commands: normal, prepared, bound, answers: answers.filter(isNew), objects }));
+            const [normal, prepared, bound, ordinary] = [0, 1, 2, 3].map(get);
+            const report = { commands: normal, prepared, bound, ordinary, answers: answers.filter(isNew), objects };
+            res.end(JSON.stringify(report));
             return;
         } else if (/^\/packages\/[\w.-]+\.tgz$/.test(req.url)) {
             res.end(fs.readFileSync(req.url));

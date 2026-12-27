@@ -11,6 +11,9 @@ export const PING_INTERVAL = 1_000;
 /** A connection on which nothing arrives for this time is dead, e.g. as the cable was pulled, in ms */
 export const SILENCE_TIMEOUT = 4_000;
 
+/** The two databases of ioBroker */
+export type DatabaseName = 'objects' | 'states';
+
 /** What the master shows about the slave */
 export interface SlaveInfo {
     /** Version of js-controller */
@@ -25,6 +28,10 @@ export type SlaveMessage =
     | { type: 'hello'; version: number; channel: Channel; position: ChangePosition }
     /** First message of the connection for the directories of the instances */
     | { type: 'helloFolders'; version: number }
+    /** First message of the connection of a Redis server */
+    | { type: 'helloRedis'; version: number; database: DatabaseName }
+    /** Data of the Redis server of the slave */
+    | { type: 'data' }
     /** The slave needs the content of a file of an instance */
     | { type: 'getFolderFile'; file: FolderFile }
     /** The slave has everything of a list, or as much as was possible */
@@ -33,7 +40,7 @@ export type SlaveMessage =
     | { type: 'ack'; position: ChangePosition }
     /** The slave needs the content of a file for its whole copy */
     | { type: 'get'; id: string; name: string }
-    /** Sent regularly on the connection for the objects */
+    /** Sent regularly on the connection for the directories of the instances */
     | { type: 'info'; info: SlaveInfo }
     | { type: 'ping' };
 
@@ -49,6 +56,10 @@ export type MasterMessage =
     | { type: 'block'; items: unknown[] }
     /** Answer to `get`, the content is the body */
     | { type: 'content'; id: string; name: string; hasContent: boolean }
+    /** The Redis server of the slave is connected with the one of the master */
+    | { type: 'redisReady' }
+    /** Data of the Redis server of the master */
+    | { type: 'data' }
     /** What the instances have on the disk. The slave requests what is new and confirms the ID */
     | { type: 'folders'; id: number; list: FolderList }
     /** Answer to `getFolderFile`, the content is the body. It is missing if the file has changed meanwhile */

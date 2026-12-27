@@ -35,7 +35,7 @@ export async function waitUntilMaster(): Promise<RedundancyManager | null> {
         setupLogger.info(`${logPrefix} terminated`);
         manager
             .close()
-            .then(() => Promise.all([manager.databases?.objects.destroy(), manager.databases?.states.destroy()]))
+            .then(() => manager.destroyServers())
             .catch(e => setupLogger.error(`${logPrefix} Cannot close the databases: ${e.message}`))
             .finally(() => process.exit());
     };

@@ -14,6 +14,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { isLocalObjectsDbServer, tools } from '@iobroker/js-controller-common';
+import { getDatabasesForOtherHosts } from '@/lib/redundancy/config.js';
 
 /**
  * `browse` is the original read-only command: a client asks, this host answers with its database
@@ -521,8 +522,7 @@ export class MHServer {
                                     id: msg.id,
                                     result: 'ok',
 
-                                    objects: this.config.objects,
-                                    states: this.config.states,
+                                    ...getDatabasesForOtherHosts(this.config),
                                     info: this.info,
                                     hostname: this.hostname,
                                     slave: !(await isLocalObjectsDbServer(
@@ -545,8 +545,7 @@ export class MHServer {
                             id: msg.id,
                             result: 'ok',
 
-                            objects: this.config.objects,
-                            states: this.config.states,
+                            ...getDatabasesForOtherHosts(this.config),
                             info: this.info,
                             hostname: this.hostname,
                             slave: !(await isLocalObjectsDbServer(this.config.objects.type, this.config.objects.host)),
@@ -678,7 +677,9 @@ export class MHServer {
 
         this.server.on('listening', () => {
             try {
-                this.server?.addMembership(MULTICAST_ADDR);
+                const { redundancy } = this.config;
+                // a host of a redundant pair can have a direct line to the other one, where nobody looks for it
+                this.server?.addMembership(MULTICAST_ADDR, redundancy?.enabled ? redundancy.main.address : undefined);
             } catch {
                 this.logger.warn(
                     `host.${this.hostname} Multi-host discovery server: Multicast membership could not be added.`,

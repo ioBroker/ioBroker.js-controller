@@ -3,15 +3,32 @@
 CONTROLLER=/opt/iobroker/node_modules/iobroker.js-controller
 as_user() { setpriv --reuid=node --regid=node --init-groups env HOME=/home/node "$@"; }
 
+if [ "$HOST_NAME" != c ] && [ "$DATABASE" != jsonl ]; then
+    # as a service of the host, which is restarted if it ends
+    install -d -o node /opt/iobroker/redis
+    while true; do
+        as_user redis-server --dir /opt/iobroker/redis --save 5 1 --requirepass secret --bind 0.0.0.0 --loglevel warning
+        sleep 1
+    done &
+fi
 iob() { as_user node $CONTROLLER/iobroker.js "$@"; }
 
 if [ ! -f /opt/iobroker/prepared ]; then
     iob setup first
     as_user node /pair/configure.mjs
+    # creates the objects in Redis
+    [ "$DATABASE" = jsonl ] || [ "$HOST_NAME" = c ] || iob setup first
+    [ "$HOST_NAME" = c ] || iob multihost enable --secure=false --persist
     options="--shared 172.30.0.10 --router 172.30.0.254 --hostname pair --key $PAIR_KEY"
     if [ "$HOST_NAME" = b ]; then
         # it gets everything from the other host
         iob redundancy setup --join $options --partner 172.30.0.11 --direct 172.31.0.12 --direct-partner 172.31.0.11
+    elif [ "$HOST_NAME" = c ]; then
+        until iob multihost connect 1 none && iob multihost status | grep -q 'States: .* on 172.30.0.10'; do
+            sleep 2
+        done
+        # the instance 3
+        iob add pairtest --enabled
     else
         iob redundancy setup $options --partner 172.30.0.12 --direct 172.31.0.11 --direct-partner 172.31.0.12
         # 0 is an adapter that knows nothing about the pair, 1 is prepared for it, and 2 only works on one host
@@ -24,7 +41,7 @@ if [ ! -f /opt/iobroker/prepared ]; then
     touch /opt/iobroker/prepared
 fi
 
-while true; do
+while [ "$HOST_NAME" != c ]; do
     node $CONTROLLER/build/esm/lib/redundancy/agent/main.js 2>&1 | sed -u 's/^/[agent] /'
     sleep 1
 done &

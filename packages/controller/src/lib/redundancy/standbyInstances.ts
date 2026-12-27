@@ -4,11 +4,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
-import {
-    REDUNDANCY_ROLE_ENV,
-    REDUNDANCY_ROLE_MESSAGE,
-    SYSTEM_ADAPTER_PREFIX,
-} from '@iobroker/js-controller-common-db/constants';
+import { REDUNDANCY_ROLE_ENV, REDUNDANCY_ROLE_MESSAGE } from '@iobroker/js-controller-common-db/constants';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { getProcessArguments } from '@/lib/controller/instances/processArguments.js';
 import { getRedundancyMode } from './instanceMode.js';
@@ -292,28 +288,4 @@ async function startStandbyProcess(instance: ioBroker.InstanceObject): Promise<C
         cwd: adapterDir,
         env: { ...process.env, [REDUNDANCY_ROLE_ENV]: 'slave' },
     });
-}
-
-/**
- * Get the instances from the databases of this host
- *
- * @param objects the objects database
- * @param objects._getKeys get the IDs of a pattern
- * @param objects._getObject get an object
- * @param getRevision get what changes with every change of an object
- */
-export function createInstanceSource(
-    objects: { _getKeys: (pattern: string) => string[]; _getObject: (id: string) => any },
-    getRevision: () => unknown,
-): InstanceSource {
-    const isInstance = /^system\.adapter\.[^.]+\.\d+$/;
-    return {
-        getInstances: () =>
-            objects
-                ._getKeys(`${SYSTEM_ADAPTER_PREFIX}*`)
-                .filter(id => isInstance.test(id))
-                .map(id => objects._getObject(id))
-                .filter(object => object?.type === 'instance'),
-        getRevision,
-    };
 }

@@ -1,9 +1,8 @@
-import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
-import tls from 'node:tls';
+import type tls from 'node:tls';
 import type { ChangePosition } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
-import { CHANNELS, type Channel } from '@/lib/redundancy/position.js';
+import type { Channel } from '@/lib/redundancy/position.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
 import type { FolderReceiver } from './folders.js';
 import { FolderSession } from './folderSession.js';
@@ -16,31 +15,17 @@ import {
     type MasterMessage,
     type SlaveInfo,
 } from './frames.js';
-import { getTlsOptions } from './security.js';
+import { CONNECT_TIMEOUT, connectToPartner, type PartnerAddress } from './partner.js';
 
 /** Pause before the next attempt to connect, in ms */
 const RECONNECT_INTERVAL = 500;
-/** How long to try one address, in ms */
-const CONNECT_TIMEOUT = 2_000;
-/** Pause between two reports about this host, in ms */
-const INFO_INTERVAL = 5_000;
 /** Contents of files that are requested at the same time */
 const MAX_REQUESTS = 8;
 
-/** Address of the partner */
-export interface PartnerAddress {
-    /** Name or IP */
-    host: string;
-    /** Port of its replication server */
-    port: number;
-    /** Whether the partner can be reached there right now, as far as this is known */
-    isReachable?: () => boolean;
-}
-
 /** Options of the {@link ReplicationClient} */
 export interface ReplicationClientOptions {
-    /** What is copied */
-    channels: Record<Channel, ReplicationChannel>;
+    /** What is copied. A database that copies itself is missing */
+    channels: Partial<Record<Channel, ReplicationChannel>>;
     /** Writes the directories of the instances */
     folders?: FolderReceiver;
     /** Addresses of the partner, the best one first */
@@ -53,7 +38,7 @@ export interface ReplicationClientOptions {
     logPrefix: string;
     /** Called after every change of a position */
     onProgress?: () => void;
-    /** Get what the master shows about this host */
+    /** Get what the master shows about this host. It is sent together with `folders` */
     getInfo?: () => SlaveInfo;
 }
 
@@ -75,7 +60,6 @@ class Session {
     readonly #socket: tls.TLSSocket;
     readonly #channel: ReplicationChannel;
     readonly #options: ReplicationClientOptions;
-    #infoTimer: NodeJS.Timeout | null = null;
     /** The whole copy that is just being received */
     #copy: {
         receiver: SnapshotReceiver;
@@ -101,14 +85,6 @@ class Session {
         writeFrame(socket, { type: 'hello', version: PROTOCOL_VERSION, channel: name, position: log.position });
         // if nothing is missing, the master will not send anything
         this.#acknowledge();
-        if (name === 'objects' && options.getInfo) {
-            this.#sendInfo();
-            this.#infoTimer = setInterval(() => this.#sendInfo(), INFO_INTERVAL);
-        }
-    }
-
-    #sendInfo(): void {
-        writeFrame(this.#socket, { type: 'info', info: this.#options.getInfo!() });
     }
 
     /**
@@ -152,9 +128,6 @@ class Session {
 
     /** Remove what was received of a whole copy that is not complete */
     async close(): Promise<void> {
-        if (this.#infoTimer) {
-            clearInterval(this.#infoTimer);
-        }
         await this.#copy?.receiver.close();
         this.#copy = null;
     }
@@ -224,10 +197,12 @@ export class ReplicationClient {
 
     /** Start to copy all channels */
     start(): void {
-        const { channels, folders } = this.#options;
+        const { channels, folders, getInfo } = this.#options;
         this.#running ??= Promise.all([
-            ...CHANNELS.map(name => this.#copy(name, socket => new Session(socket, channels[name], this.#options))),
-            ...(folders ? [this.#copy('folders', socket => new FolderSession(socket, folders))] : []),
+            ...Object.values(channels).map(channel =>
+                this.#copy(channel.name, socket => new Session(socket, channel, this.#options)),
+            ),
+            ...(folders ? [this.#copy('folders', socket => new FolderSession(socket, folders, getInfo))] : []),
         ]);
     }
 
@@ -297,21 +272,11 @@ export class ReplicationClient {
      * @param createSession handles the connection
      */
     async #connect(address: PartnerAddress, createSession: SessionFactory): Promise<void> {
-        const socket = tls.connect({
-            ...getTlsOptions(),
-            host: address.host,
-            port: address.port,
-            // there are no certificates, only who knows the key can answer
-            checkServerIdentity: () => undefined,
-            pskCallback: () => ({ psk: this.#options.key, identity: 'iobroker' }),
-        });
-        this.#sockets.set(socket, address);
         let session: ReturnType<SessionFactory> | null = null;
+        let socket: tls.TLSSocket | null = null;
         try {
-            socket.on('error', () => {});
-            socket.setNoDelay(true);
-            await once(socket, 'secureConnect', { signal: AbortSignal.timeout(CONNECT_TIMEOUT) });
-
+            // known from the beginning, so `close` can end the attempt
+            socket = await connectToPartner(address, this.#options.key, created => this.#sockets.set(created, address));
             const keepAlive = new KeepAlive(socket);
             const current = createSession(socket);
             session = current;
@@ -319,8 +284,10 @@ export class ReplicationClient {
                 await keepAlive.handle(() => current.handle(message, body));
             }
         } finally {
-            socket.destroy();
-            this.#sockets.delete(socket);
+            socket?.destroy();
+            for (const [created] of this.#sockets) {
+                created.destroyed && this.#sockets.delete(created);
+            }
             await session?.close();
         }
     }
