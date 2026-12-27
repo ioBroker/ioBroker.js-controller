@@ -162,6 +162,8 @@ export class Election {
     #checkingSince: number | null = null;
     /** Slave: how often the master was not heard, but had the shared address */
     #addressInUse = 0;
+    /** The user wants this host to be the master */
+    #isForced = false;
 
     /** Master: whether the partner could become the master if it does not hear this host anymore */
     #partnerCanTakeOver = false;
@@ -257,6 +259,23 @@ export class Election {
     }
 
     /**
+     * Become the master although this host does not have all data, because the user knows that the other one is off. The
+     * shared address is still checked
+     *
+     * @param now the current time
+     * @throws {Error} if this host is the master or the partner works
+     */
+    force(now: number): void {
+        if (this.#role === 'master') {
+            throw new Error('This host is the master already');
+        }
+        if (now - this.#receivedAt < this.#takeoverTime) {
+            throw new Error('The other host works, so it has to give its role away');
+        }
+        this.#isForced = true;
+    }
+
+    /**
      * The router has answered
      *
      * @param now the current time
@@ -304,6 +323,7 @@ export class Election {
             this.#receivedSince = now;
         }
         this.#partner = heartbeat;
+        this.#isForced = false;
         this.#receivedAt = now;
         this.#aliveAt = now;
         this.#addressInUse = 0;
@@ -595,6 +615,9 @@ export class Election {
         if (now - this.#aliveAt < this.#takeoverTime || getEpoch(this.#getPosition()) === NO_DATA_EPOCH) {
             return false;
         }
+        if (this.#isForced) {
+            return true;
+        }
         // The partner may come back together with the router, so there has to be time to hear it
         if (!this.#seesRouter(now) || now - this.#routerSince < this.#leaseTime) {
             return false;
@@ -680,6 +703,7 @@ export class Election {
         this.#target = null;
         this.#yieldsUntil = null;
         this.#addressInUse = 0;
+        this.#isForced = false;
         this.#claimSince = now;
         this.#onRole(role, reason, this.#highestEpoch);
     }

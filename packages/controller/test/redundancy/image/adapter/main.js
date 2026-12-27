@@ -1,5 +1,6 @@
 /* eslint-disable unicorn/prefer-module */
 // Sends a command to the device all the time, and writes states, objects and files
+const fs = require('node:fs');
 const http = require('node:http');
 const { createRequire } = require('node:module');
 const { Adapter } = createRequire('/opt/iobroker/node_modules/iobroker.js-controller/package.json')(
@@ -7,7 +8,12 @@ const { Adapter } = createRequire('/opt/iobroker/node_modules/iobroker.js-contro
 );
 
 const host = process.env.HOST_NAME;
-const adapter = new Adapter({ name: 'pairtest', ready, unload: callback => (server.close(), callback()) });
+const adapter = new Adapter({
+    name: 'pairtest',
+    ready,
+    message: ({ message }) => fs.appendFileSync('/tmp/messages.txt', `${message}\n`),
+    unload: callback => (server.close(), callback()),
+});
 let counter = 0;
 
 const server = http.createServer((_req, res) => res.end(JSON.stringify({ host, counter })));

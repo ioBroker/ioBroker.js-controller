@@ -17,6 +17,11 @@ export const REDUNDANCY_ROLE_ENV = 'IOB_REDUNDANCY_ROLE';
 /** Type of the IPC message that tells such an instance its new role: `{ type, role }` */
 export const REDUNDANCY_ROLE_MESSAGE = 'redundancyRole';
 /**
+ * The redundancy agent and js-controller of a host talk over this socket, one JSON message per line. Only root and the
+ * user of ioBroker may use it
+ */
+export const REDUNDANCY_AGENT_SOCKET = '/run/iobroker-redundancy/agent.sock';
+/**
  * Until when this host is the master, as a 64-bit number with the nanoseconds of `process.hrtime`, which is the same in
  * all processes. The redundancy agent renews it all the time. If the host was hanging and another one is the master
  * now, it is too old, before anybody could have told the instances

@@ -45,14 +45,17 @@ describe('Status of a redundant pair', () => {
         moves = 0;
         pair = {
             status: createStatus(),
-            slaveInfo: { version: '8.1.0', problems: {} },
+            slaveInfo: { version: '8.1.0', problems: {}, devices: ['/dev/ttyUSB7'] },
             behind: 0,
             takeoverReason: null,
         };
         reporter = new PairStatusReporter({
             pair,
-            address: '192.168.1.11',
-            partner: '192.168.1.12',
+            settings: {
+                main: { address: '192.168.1.11', partner: '192.168.1.12' },
+                direct: { address: '10.10.10.1', partner: '10.10.10.2' },
+                sharedAddress: '192.168.1.10/24',
+            },
             version: '8.1.0',
             hostObjectPrefix: HOST,
             states: {
@@ -82,12 +85,15 @@ describe('Status of a redundant pair', () => {
         reporter.start();
         const expected = {
             master: '192.168.1.11',
+            slave: '192.168.1.12',
+            sharedAddress: '192.168.1.10',
             synchronized: true,
             partner: true,
             mainNetwork: true,
             directLine: true,
             router: true,
             behind: 0,
+            devices: '{"192.168.1.11":[],"192.168.1.12":["/dev/ttyUSB7"]}',
             problems: '{}',
         };
         assert.deepEqual(states, expected);
@@ -106,7 +112,7 @@ describe('Status of a redundant pair', () => {
     });
 
     it('shows what does not work on the slave', () => {
-        pair.slaveInfo = { version: '8.0.0', problems: { 'system.adapter.mqtt.0': 'no memory' } };
+        pair.slaveInfo = { version: '8.0.0', problems: { 'system.adapter.mqtt.0': 'no memory' }, devices: [] };
         reporter.start();
         assert.deepEqual(JSON.parse(states.problems as string), {
             'js-controller': 'The other host has version 8.0.0, this one 8.1.0',
@@ -130,6 +136,23 @@ describe('Status of a redundant pair', () => {
         pair.status = createStatus();
         clock.tick(MINUTE);
         assert.equal(messages.at(-1), 'cleared');
+    });
+
+    it('warns about everything that would only be noticed when the master fails', () => {
+        reporter.start();
+        pair.status = createStatus({ paths: { main: true, direct: false } });
+        clock.tick(6 * MINUTE);
+        pair.status = createStatus();
+        pair.slaveInfo = {
+            version: '8.1.0',
+            problems: { 'system.adapter.zigbee.0': 'the stick is missing' },
+            devices: [],
+        };
+        clock.tick(6 * MINUTE);
+        assert.deepEqual(messages, [
+            'The direct line to the other host 192.168.1.12 does not work',
+            'Not everything works on the other host 192.168.1.12: system.adapter.zigbee.0: the stick is missing',
+        ]);
     });
 
     it('tells the user that this host has replaced the other one', () => {

@@ -103,6 +103,9 @@ for (const [type, Objects, States] of [
     ['jsonl', objectsJsonl.Server, statesJsonl.Server],
     ['file', objectsFile.Server, statesFile.Server],
 ] as [string, any, any][]) {
+    /** What the slave says about itself */
+    const info = { version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' }, devices: ['/dev/ttyUSB0'] };
+
     describe(`Replication of the ${type} databases`, function () {
         this.timeout(60_000);
 
@@ -193,7 +196,7 @@ for (const [type, Objects, States] of [
                 logger,
                 logPrefix: 'slave',
                 folders: new FolderReceiver(dir),
-                getInfo: () => ({ version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' } }),
+                getInfo: () => Promise.resolve(info),
             });
             clients.push(client);
             client.start();
@@ -506,7 +509,7 @@ for (const [type, Objects, States] of [
 
             const client = follow(b);
             await until(() => server.behind === 0 && server.slaveInfo !== null);
-            assert.deepEqual(server.slaveInfo, { version: '1.2.3', problems: { 'system.adapter.test.0': 'reason' } });
+            assert.deepEqual(server.slaveInfo, info);
             cable.isPulled = true;
             change(a, 1);
             assert.ok(server.behind! > 0);

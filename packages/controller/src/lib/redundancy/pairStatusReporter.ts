@@ -3,12 +3,15 @@ import type { NotificationHandler } from '@iobroker/js-controller-common';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { TaskObject } from '@/lib/objects.js';
 import type { PairStatus } from './agent/messages.js';
+import { listDevices } from './deviceCheck.js';
 import type { SlaveInfo } from './replication/frames.js';
 
 /** Milliseconds between two reports */
 const REPORT_INTERVAL = 1_000;
-/** Milliseconds without a slave that could take over until the user has to know it. A restart is faster */
-const MISSING_SLAVE_TIME = 5 * 60_000;
+/** Milliseconds between two looks at the devices of this host */
+const DEVICE_INTERVAL = 5_000;
+/** The user has to know it if something does not work for so many milliseconds. A restart is faster */
+const WARNING_TIME = 5 * 60_000;
 
 /** What the reporter needs to know about the pair */
 export interface ReportedPair {
@@ -26,10 +29,8 @@ export interface ReportedPair {
 export interface PairStatusReporterOptions {
     /** The pair */
     pair: ReportedPair;
-    /** Address of this host in the main network */
-    address: string;
-    /** Address of the other host in the main network */
-    partner: string;
+    /** Settings of the pair in iobroker.json */
+    settings: Pick<NonNullable<ioBroker.IoBrokerJson['redundancy']>, 'main' | 'direct' | 'sharedAddress'>;
     /** Version of js-controller of this host */
     version: string;
     /** The states database */
@@ -64,6 +65,8 @@ export function getPairObjects(id: string): TaskObject[] {
     const indicator = { type: 'boolean', role: 'indicator' } as const;
     return [
         create('master', { name: 'Address of the master', type: 'string', role: 'info.ip' }),
+        create('slave', { name: 'Address of the slave', type: 'string', role: 'info.ip' }),
+        create('sharedAddress', { name: 'Address the devices use', type: 'string', role: 'info.ip' }),
         create('synchronized', {
             ...indicator,
             name: 'The other host can take over',
@@ -71,13 +74,23 @@ export function getPairObjects(id: string): TaskObject[] {
         }),
         create('partner', { ...indicator, role: 'indicator.reachable', name: 'The other host answers' }),
         create('mainNetwork', { ...indicator, name: 'The other host answers in the main network' }),
-        create('directLine', { ...indicator, name: 'The other host answers on the direct line' }),
+        create('directLine', {
+            ...indicator,
+            name: 'The other host answers on the direct line',
+            desc: 'null if there is none',
+        }),
         create('router', { ...indicator, name: 'This host sees the router' }),
         create('behind', {
             name: 'Changes the other host does not have yet',
             desc: 'null if it is not connected',
             type: 'number',
             role: 'value',
+        }),
+        create('devices', {
+            name: 'Serial ports and sticks of both hosts',
+            desc: 'JSON object with a list per address of the host',
+            type: 'string',
+            role: 'json',
         }),
         create('problems', {
             name: 'What does not work on the other host',
@@ -105,8 +118,13 @@ export class PairStatusReporter {
     readonly #options: PairStatusReporterOptions;
     readonly #reported = new Map<string, ioBroker.StateValue>();
     #timer: NodeJS.Timeout | null = null;
-    #missingSince: number | null = null;
-    #isMissingReported = false;
+    #deviceTimer: NodeJS.Timeout | null = null;
+    /** Serial ports and sticks of this host */
+    #devices: string[] = [];
+    /** Since when something does not work */
+    #warningSince: number | null = null;
+    /** What the user knows already */
+    #warning: string | null = null;
 
     /**
      * @param options the options
@@ -117,22 +135,27 @@ export class PairStatusReporter {
 
     /** Start to report. This host is the master */
     start(): void {
-        const { states, hostObjectPrefix, logger, logPrefix, pair, address, partner } = this.#options;
+        const { states, hostObjectPrefix, logger, logPrefix, pair, settings } = this.#options;
         states
             .subscribe(`${hostObjectPrefix}.redundancy.move`)
             .catch(e => logger.error(`${logPrefix} Cannot subscribe to redundancy.move: ${e.message}`));
         if (pair.takeoverReason) {
+            const { address, partner } = settings.main;
             this.#notify(`${address} has replaced ${partner} as the master: ${pair.takeoverReason}`);
         }
         this.#report();
         this.#timer = setInterval(() => this.#report(), REPORT_INTERVAL);
+        const readDevices = (): Promise<void> => listDevices().then(devices => void (this.#devices = devices));
+        void readDevices();
+        this.#deviceTimer = setInterval(readDevices, DEVICE_INTERVAL);
     }
 
     /** Stop to report */
     stop(): void {
-        if (this.#timer) {
-            clearInterval(this.#timer);
-            this.#timer = null;
+        for (const timer of [this.#timer, this.#deviceTimer]) {
+            if (timer) {
+                clearInterval(timer);
+            }
         }
     }
 
@@ -149,7 +172,8 @@ export class PairStatusReporter {
      * @throws {Error} if the other host is not ready
      */
     async move(onAccepted?: () => void): Promise<void> {
-        const { logger, logPrefix, partner, move } = this.#options;
+        const { logger, logPrefix, settings, move } = this.#options;
+        const { partner } = settings.main;
         if (!this.isRedundant) {
             throw new Error(`The other host ${partner} is not ready to be the master`);
         }
@@ -171,18 +195,22 @@ export class PairStatusReporter {
     }
 
     #report(): void {
-        const { pair, address } = this.#options;
+        const { pair, settings } = this.#options;
         const { status, slaveInfo, behind } = pair;
+        const { address, partner } = settings.main;
         const problems = this.#getProblems();
         this.#write('master', address);
+        this.#write('slave', partner);
+        this.#write('sharedAddress', settings.sharedAddress.split('/')[0]);
         this.#write('synchronized', this.isRedundant);
         this.#write('partner', !!status?.partner);
         this.#write('mainNetwork', !!status?.paths.main);
-        this.#write('directLine', !!status?.paths.direct);
+        this.#write('directLine', settings.direct ? !!status?.paths.direct : null);
         this.#write('router', !!status?.isRouterVisible);
         this.#write('behind', behind);
+        this.#write('devices', JSON.stringify({ [address]: this.#devices, [partner]: slaveInfo?.devices ?? [] }));
         this.#write('problems', JSON.stringify(slaveInfo ? problems : {}));
-        this.#checkSlave();
+        this.#checkWarning();
     }
 
     /** What does not work on the other host */
@@ -198,13 +226,38 @@ export class PairStatusReporter {
         };
     }
 
-    /** Tell the user if there was no slave for some time. Nobody would notice it before the master fails */
-    #checkSlave(): void {
-        const { partner, hostObjectPrefix, notificationHandler, logger, logPrefix } = this.#options;
-        if (this.isRedundant) {
-            this.#missingSince = null;
-            if (this.#isMissingReported) {
-                this.#isMissingReported = false;
+    /** What the user has to repair, null if everything works */
+    #findWarning(): string | null {
+        const { pair, settings } = this.#options;
+        const { partner } = settings.main;
+        const { status, slaveInfo } = pair;
+        if (!this.isRedundant) {
+            const reason = !status?.partner
+                ? 'It does not answer'
+                : !status.partner.isRouterVisible
+                  ? 'It does not see the router'
+                  : 'It does not have all data';
+            return `The other host ${partner} cannot take over if this one fails: ${reason}`;
+        }
+        if (!status?.paths.main) {
+            return `The other host ${partner} does not answer in the main network, only on the direct line`;
+        }
+        if (settings.direct && !status.paths.direct) {
+            return `The direct line to the other host ${partner} does not work`;
+        }
+        const [problem] = Object.entries(slaveInfo ? this.#getProblems() : {});
+        return problem ? `Not everything works on the other host ${partner}: ${problem[0]}: ${problem[1]}` : null;
+    }
+
+    /** Tell the user if something does not work for some time. Nobody would notice it before the master fails */
+    #checkWarning(): void {
+        const { settings, hostObjectPrefix, notificationHandler, logger, logPrefix } = this.#options;
+        const { partner } = settings.main;
+        const warning = this.#findWarning();
+        if (!warning) {
+            this.#warningSince = null;
+            if (this.#warning) {
+                this.#warning = null;
                 logger.info(`${logPrefix} The other host ${partner} can take over again`);
                 notificationHandler
                     .clearNotifications('system', 'redundancy', hostObjectPrefix)
@@ -212,18 +265,11 @@ export class PairStatusReporter {
             }
             return;
         }
-        this.#missingSince ??= performance.now();
-        if (!this.#isMissingReported && performance.now() - this.#missingSince >= MISSING_SLAVE_TIME) {
-            this.#isMissingReported = true;
-            const { status } = this.#options.pair;
-            const reason = !status?.partner
-                ? 'It does not answer'
-                : !status.partner.isRouterVisible
-                  ? 'It does not see the router'
-                  : 'It does not have all data';
-            const message = `The other host ${partner} cannot take over if this one fails: ${reason}`;
-            logger.warn(`${logPrefix} ${message}`);
-            this.#notify(message);
+        this.#warningSince ??= performance.now();
+        if (warning !== this.#warning && performance.now() - this.#warningSince >= WARNING_TIME) {
+            this.#warning = warning;
+            logger.warn(`${logPrefix} ${warning}`);
+            this.#notify(warning);
         }
     }
 

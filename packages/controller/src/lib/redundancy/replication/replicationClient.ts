@@ -39,7 +39,7 @@ export interface ReplicationClientOptions {
     /** Called after every change of a position */
     onProgress?: () => void;
     /** Get what the master shows about this host. It is sent together with `folders` */
-    getInfo?: () => SlaveInfo;
+    getInfo?: () => Promise<SlaveInfo>;
 }
 
 /** Creates what handles the messages of a connection */

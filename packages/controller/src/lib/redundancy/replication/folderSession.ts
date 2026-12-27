@@ -20,13 +20,17 @@ export class FolderSession {
      * @param receiver writes the files
      * @param getInfo get what the master shows about this host
      */
-    constructor(socket: Socket, receiver: FolderReceiver, getInfo?: () => SlaveInfo) {
+    constructor(socket: Socket, receiver: FolderReceiver, getInfo?: () => Promise<SlaveInfo>) {
         this.#socket = socket;
         this.#receiver = receiver;
         writeFrame(socket, { type: 'helloFolders', version: PROTOCOL_VERSION });
         if (getInfo) {
-            const send = (): void => void writeFrame(socket, { type: 'info', info: getInfo() });
-            send();
+            const send = (): Promise<void> =>
+                getInfo().then(
+                    info => void (!this.#isClosed && writeFrame(socket, { type: 'info', info })),
+                    e => void socket.destroy(e),
+                );
+            void send();
             this.#infoTimer = setInterval(send, INFO_INTERVAL);
         }
     }

@@ -2,9 +2,9 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { tools } from '@iobroker/js-controller-common';
+import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import {
-    AGENT_SOCKET,
     REPORT_INTERVAL,
     STATUS_INTERVAL,
     receiveMessages,
@@ -15,6 +15,7 @@ import {
 import type { RedundancyConfig } from './config.js';
 import { AdapterPackages } from './adapterPackages.js';
 import { CHANNELS, NO_DATA_EPOCH, positionToString, type PairPosition } from './position.js';
+import { findMissingDevices, listDevices } from './deviceCheck.js';
 import { openFileObjects, openFileStates } from './databases/fileDatabase.js';
 import type { PairDatabase, PairObjects, PairStates } from './databases/pairDatabase.js';
 import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/redisDatabase.js';
@@ -166,9 +167,21 @@ export class RedundancyManager {
         return this.#server.behind;
     }
 
-    /** What does not work on this host while it is the slave, with the reasons per instance or adapter */
-    get #problems(): Record<string, string> {
-        return { ...this.#standby.errors, ...this.#packages.problems, ...this.#folders.problems };
+    /** What the master shows about this host while it is the slave */
+    async #getSlaveInfo(): Promise<SlaveInfo> {
+        const own = this.#databases.objects
+            .getInstances()
+            .filter(instance => tools.isInstanceAssignedToHost(instance, tools.getHostName()));
+        return {
+            version: this.#options.version,
+            problems: {
+                ...(await findMissingDevices(own, this.#options.iobJson.redundancy!)),
+                ...this.#standby.errors,
+                ...this.#packages.problems,
+                ...this.#folders.problems,
+            },
+            devices: await listDevices(),
+        };
     }
 
     /** Why this host has become the master, if it was the slave and the former master has failed */
@@ -405,7 +418,7 @@ export class RedundancyManager {
     }
 
     #connectAgent(): void {
-        const { logPrefix, socketPath = AGENT_SOCKET } = this.#options;
+        const { logPrefix, socketPath = REDUNDANCY_AGENT_SOCKET } = this.#options;
         const logger = this.#forwardingLogger;
         const socket = net.connect(socketPath);
         let error = 'the connection was closed';
@@ -438,7 +451,7 @@ export class RedundancyManager {
                 this.#allDatabases.forEach(database => database.checkAddresses());
             } else if (message.type === 'error') {
                 logger.error(`${logPrefix} ${message.message}`);
-            } else {
+            } else if (message.type === 'role') {
                 // changes are refused at once, everything else has its order
                 const isLocked = message.role === 'master' ? null : this.#setReadOnly(true);
                 this.#role = message;
@@ -518,7 +531,7 @@ export class RedundancyManager {
                 logger,
                 logPrefix,
                 onProgress: () => this.#reportSoon(),
-                getInfo: () => ({ version: this.#options.version, problems: this.#problems }),
+                getInfo: () => this.#getSlaveInfo(),
             });
             this.#client.start();
             this.#standby.start();

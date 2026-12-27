@@ -1,5 +1,7 @@
+import net from 'node:net';
 import fs from 'fs-extra';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
+import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
 import {
     createPairSettings,
     getAgentService,
@@ -39,6 +41,7 @@ export class CLIRedundancy extends CLICommand {
             disable: () => this.#disable(),
             status: () => this.#showStatus(),
             move: () => this.#move(),
+            takeover: () => this.#takeOver(),
         };
         const command = commands[args[0]];
         if (!command) {
@@ -158,6 +161,35 @@ export class CLIRedundancy extends CLICommand {
                 CLI.error.unknown(e.message);
                 callback(EXIT_CODES.UNKNOWN_ERROR);
             }
+        });
+    }
+
+    /** Make this host the master although it does not have all data */
+    #takeOver(): void {
+        const { callback } = this.options;
+        const socket = net.connect(REDUNDANCY_AGENT_SOCKET);
+        let answer = '';
+        socket.setEncoding('utf8');
+        socket.setTimeout(ANSWER_TIMEOUT_MS, () => socket.destroy(new Error('it does not answer')));
+        socket.on('connect', () => socket.write(`${JSON.stringify({ type: 'force' })}\n`));
+        socket.on('error', e => {
+            console.error(`Cannot talk to the redundancy agent of this host: ${e.message}`);
+            callback(EXIT_CODES.UNKNOWN_ERROR);
+        });
+        socket.on('data', (data: string) => {
+            answer += data;
+            if (!answer.includes('\n')) {
+                return;
+            }
+            socket.destroy();
+            const { type, message } = JSON.parse(answer.split('\n')[0]) as { type: string; message?: string };
+            if (type === 'error') {
+                console.error(`This host cannot become the master: ${message}`);
+                return void callback(EXIT_CODES.UNKNOWN_ERROR);
+            }
+            console.log('This host becomes the master in a few seconds, if nobody else has the shared address.');
+            console.log('Changes that only the other host has get lost as soon as it is on again.');
+            callback();
         });
     }
 

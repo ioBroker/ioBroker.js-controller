@@ -7,16 +7,9 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { RedundancyConfig } from '@/lib/redundancy/config.js';
 import { Election, type Heartbeat, type HeartbeatPath, type RedundancyRole } from '@/lib/redundancy/election.js';
 import { CHANNELS, type PairPosition } from '@/lib/redundancy/position.js';
-import { REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
+import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
-import {
-    AGENT_SOCKET,
-    STATUS_INTERVAL,
-    receiveMessages,
-    sendMessage,
-    type ControllerMessage,
-    type PairStatus,
-} from './messages.js';
+import { STATUS_INTERVAL, receiveMessages, sendMessage, type ControllerMessage, type PairStatus } from './messages.js';
 import type { Network } from './network.js';
 import { ProcessWatcher } from './processes.js';
 
@@ -107,7 +100,13 @@ export class RedundancyAgent {
 
     /** Wait for the controller */
     async start(): Promise<void> {
-        const { config, network, socketPath = AGENT_SOCKET, leasePath = REDUNDANCY_LEASE_FILE, owner } = this.#options;
+        const {
+            config,
+            network,
+            socketPath = REDUNDANCY_AGENT_SOCKET,
+            leasePath = REDUNDANCY_LEASE_FILE,
+            owner,
+        } = this.#options;
         // the last run could have ended without cleaning up
         await network.dropAddress();
 
@@ -162,6 +161,8 @@ export class RedundancyAgent {
         receiveMessages<ControllerMessage>(socket, message => {
             if (message.type === 'report') {
                 this.#report(socket, message);
+            } else if (message.type === 'force') {
+                this.#force(socket);
             } else if (this.#session?.socket === socket) {
                 this.#move(this.#session);
             }
@@ -316,6 +317,24 @@ export class RedundancyAgent {
             session.election.move();
         } catch (e) {
             sendMessage(session.socket, { type: 'error', message: e.message });
+        }
+    }
+
+    /**
+     * The user wants this host to be the master
+     *
+     * @param socket connection of the CLI
+     */
+    #force(socket: net.Socket): void {
+        try {
+            if (!this.#session) {
+                throw new Error('js-controller does not run on this host');
+            }
+            this.#session.election.force(performance.now());
+            this.#log('info', 'The user wants this host to be the master');
+            sendMessage(socket, { type: 'forced' });
+        } catch (e) {
+            sendMessage(socket, { type: 'error', message: e.message });
         }
     }
 

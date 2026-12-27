@@ -2,9 +2,6 @@ import type { Socket } from 'node:net';
 import type { Heartbeat, HeartbeatPath, RedundancyRole } from '@/lib/redundancy/election.js';
 import type { PairPosition } from '@/lib/redundancy/position.js';
 
-/** The agent and the controller of a host talk over this socket. Only root and the user of ioBroker may use it */
-export const AGENT_SOCKET = '/run/iobroker-redundancy/agent.sock';
-
 /** The controller reports at least this often, in ms */
 export const REPORT_INTERVAL = 500;
 /** The agent reports at least this often, in ms */
@@ -15,7 +12,9 @@ export type ControllerMessage =
     /** The controller works, its databases stand here */
     | { type: 'report'; pid: number; position: PairPosition }
     /** The user wants the other host to be the master */
-    | { type: 'move' };
+    | { type: 'move' }
+    /** The user wants this host to be the master although it does not have all data. Sent by the CLI */
+    | { type: 'force' };
 
 /** The state of the pair, as this host sees it */
 export interface PairStatus {
@@ -54,7 +53,9 @@ export type AgentMessage =
       }
     | { type: 'status'; status: PairStatus }
     /** Something the user asked for is not possible */
-    | { type: 'error'; message: string };
+    | { type: 'error'; message: string }
+    /** This host tries to become the master, as the user has asked for it */
+    | { type: 'forced' };
 
 /**
  * Send a message

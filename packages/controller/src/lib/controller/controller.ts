@@ -372,8 +372,7 @@ export class Controller {
         if (this.#redundancy) {
             this.#pairStatus = new PairStatusReporter({
                 pair: this.#redundancy,
-                address: this.#config.redundancy!.main.address,
-                partner: this.#config.redundancy!.main.partner,
+                settings: this.#config.redundancy!,
                 version: this.#version,
                 states,
                 notificationHandler,

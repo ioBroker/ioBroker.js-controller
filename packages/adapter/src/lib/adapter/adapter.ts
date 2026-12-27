@@ -12847,7 +12847,8 @@ export class AdapterClass extends EventEmitter {
                     // If this is messagebox
                     const obj = state as unknown as ioBroker.Message;
 
-                    if (obj) {
+                    // Redis also passes messages on to the slave, but the instance on the master executes them
+                    if (obj && !this.#redundancy.isSlave) {
                         if (!this.#async.resolveReply(obj) && !this._stopInProgress) {
                             if (obj.command === 'clientSubscribe') {
                                 const res = await this.uiMessagingController.registerClientSubscribeByMessage(obj);

@@ -18,7 +18,7 @@ It works on Linux, with the databases `jsonl`, `file` and `redis` (also mixed, e
 
 The direct line is a network cable between both hosts. It is optional, but without it a broken switch looks like a failed host.
 
-Both hosts need the same version of js-controller and of Node.js, the same type of databases, and the packages `iproute2`, `iputils-ping` and `iputils-arping`.
+Both hosts need the same version of js-controller and of Node.js (except during an update), the same type of databases, and the packages `iproute2`, `iputils-ping` and `iputils-arping`.
 
 ## Setup
 
@@ -30,7 +30,14 @@ iobroker redundancy setup --shared 192.168.1.10 --partner 192.168.1.12 --direct 
 
 It finds out the own address and the router, and writes the settings into `iobroker.json`. Then it shows how to install the agent as a service, and the command for the other host. That one gets everything from the first host, its own objects, states and files are replaced (with jsonl and file databases they are kept in `iobroker-data/backup-redundancy`).
 
-`iobroker redundancy status` shows the state of the pair, `iobroker redundancy move` makes the other host the master, e.g. before an update of the operating system, and `iobroker redundancy disable` ends it.
+`iobroker redundancy status` shows the state of the pair, `iobroker redundancy move` makes the other host the master, e.g. before an update of the operating system, and `iobroker redundancy disable` ends it. If the master is broken and the slave has not got all data, it does not take over by itself. `iobroker redundancy takeover` on the slave lets it work with what it has.
+
+If something does not work for five minutes, e.g. the direct line, the adapters of the other host or a USB stick that is only connected to one host, the notification `redundancy` tells it.
+
+### Updates
+
+- **Adapters** are updated as always. The slave installs the same version by itself.
+- **js-controller, Node.js or the operating system:** first update the slave, and wait until `iobroker redundancy status` says that it can take over again. Then move the role with `iobroker redundancy move` and update the other host. The devices are without a master only for the seconds of the move. If the new js-controller is a later version, it runs its setup as soon as its host is the master.
 
 ### Settings
 
@@ -154,6 +161,5 @@ Ordinary hosts of a multihost system can use the databases of the pair. They nee
 ## Not done yet
 
 - the page in admin
-- an update of js-controller itself has to be done on both hosts, first on the slave
 - npm packages that the adapter `javascript` installs for scripts
 - Python adapters always work as `cold`

@@ -35,7 +35,7 @@ describe('Redundant pair in containers', function () {
     this.timeout(420_000);
 
     const pair = new Pair();
-    /** Objects that got lost in the last moment, only with Redis */
+    /** Objects that may be lost, e.g. in the last moment with Redis */
     const acceptedLosses = new Set<string>();
     let master: HostName;
     let slave: HostName;
@@ -45,9 +45,17 @@ describe('Redundant pair in containers', function () {
      * @param title what happens
      * @param test causes the failure and repairs it
      * @param expected the master afterwards
-     * @param maxConflict how long the device may get commands of both hosts from an instance that is not prepared, in ms
+     * @param options what else is allowed
+     * @param options.maxConflict how long the device may get commands of both hosts from an instance that is not
+     *   prepared, in ms
+     * @param options.mayLoseData whether objects may get lost that only one host has got
      */
-    function check(title: string, test: () => Promise<void>, expected?: 'same' | 'other', maxConflict = 0): void {
+    function check(
+        title: string,
+        test: () => Promise<void>,
+        expected?: 'same' | 'other',
+        { maxConflict = 0, mayLoseData = false } = {},
+    ): void {
         for (let i = 1; i <= REPEAT; i++) {
             it(REPEAT > 1 ? `${title} (${i})` : title, async function () {
                 master = await pair.waitUntilHealthy();
@@ -84,7 +92,8 @@ describe('Redundant pair in containers', function () {
                 // Redis confirms an object before the slave has it, so the last ones can get lost
                 const end = seen.commands.findLast(({ host }) => host === master)?.time ?? 0;
                 const missing = seen.objects.filter(({ id }) => !objects[`cfg.o.${id}`] && !acceptedLosses.has(id));
-                const isTooLate = (time: number): boolean => IS_REDIS && Math.abs(time - end) < REDIS_LOSS;
+                const isTooLate = (time: number): boolean =>
+                    mayLoseData || (IS_REDIS && Math.abs(time - end) < REDIS_LOSS);
                 missing.filter(({ time }) => isTooLate(time)).forEach(({ id }) => acceptedLosses.add(id));
                 const lost = missing.filter(({ id }) => !acceptedLosses.has(id));
                 assert.deepEqual(lost, [], 'no confirmed object is lost');
@@ -199,7 +208,7 @@ describe('Redundant pair in containers', function () {
             await pair.unfreeze(master);
         },
         'other',
-        1_000_000,
+        { maxConflict: 1_000_000 },
     );
 
     check(
@@ -235,6 +244,39 @@ describe('Redundant pair in containers', function () {
             assert.equal(await pair.exec(slave, 'cat', file), content);
         },
         'other',
+    );
+
+    check(
+        'master fails before the slave has all data, and the user takes over',
+        async () => {
+            // the heartbeats still work, but the copy does not
+            await pair.exec(slave, ...'ip rule add pref 1 ipproto 6 dport 9002 prohibit'.split(' '));
+            await wait(8_000);
+            await pair.powerOff(master);
+            await wait(5_000);
+            assert.equal(await pair.getRole(slave), 'slave', 'it knows that it does not have all data');
+            await pair.runCli(slave, 'redundancy', 'takeover');
+            await waitForSlave();
+            await assert.rejects(pair.runCli(slave, 'redundancy', 'takeover'), /is the master already/);
+            await pair.exec(slave, 'ip', 'rule', 'del', 'pref', '1');
+            await pair.powerOn(master);
+        },
+        'other',
+        { mayLoseData: true },
+    );
+
+    check(
+        'prepared instance gets a message',
+        async () => {
+            const message = `${Date.now()}`;
+            await pair.runCli(master, 'message', 'pairtest.1', 'test', message);
+            await wait(1_000);
+            const getMessages = (host: HostName): Promise<string> =>
+                pair.exec(host, 'sh', '-c', 'cat /tmp/messages.txt || true');
+            assert.equal((await getMessages(master)).split('\n').at(-1), message);
+            assert.ok(!(await getMessages(slave)).includes(message), 'the slave does not execute it');
+        },
+        'same',
     );
 
     check(

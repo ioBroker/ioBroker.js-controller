@@ -20,6 +20,8 @@ export interface SlaveInfo {
     version: string;
     /** What does not work there, with the reasons per instance */
     problems: Record<string, string>;
+    /** Serial ports and sticks that are connected there */
+    devices: string[];
 }
 
 /** Messages of the slave */

@@ -210,6 +210,11 @@ function initYargs(): ReturnType<typeof yargs> {
                 .command('service', 'Print the systemd service of the redundancy agent', {})
                 .command('status', 'Show the state of the pair', {})
                 .command('move', 'Make the other host the master', {})
+                .command(
+                    'takeover',
+                    'Make this host the master although it does not have all data, e.g. if the other one is broken',
+                    {},
+                )
                 .command('disable', 'Let this host work alone again', {});
         })
         .command('update [<repositoryUrl>]', 'Update repository and list adapters', {

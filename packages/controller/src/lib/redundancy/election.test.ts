@@ -349,6 +349,25 @@ describe('Election of the master', () => {
             assert.equal(sim.master?.name, 'A');
         });
 
+        simulate('master dies before the slave has the data: the user can make the slave the master', (sim, A, B) => {
+            sim.powerOn(A);
+            sim.runUntil(() => sim.master === A, MINUTE);
+            // it finds the master, but gets nothing from it
+            sim.break('direct line');
+            sim.powerOn(B);
+            sim.runUntil(() => B.process?.election.role === 'slave', 10_000);
+            assert.throws(() => B.process!.election.force(B.now(sim.time)), /The other host works/);
+            sim.powerOff(A);
+            if (B.process!.election.synchronized) {
+                return;
+            }
+            sim.run(MINUTE);
+            assert.equal(sim.master, null);
+            B.process!.election.force(B.now(sim.time));
+            sim.run(5_000);
+            assert.equal(sim.master, B);
+        });
+
         simulate(
             'hosts do not hear each other, but see the router: the slave finds the address in use',
             (sim, A, B) => {

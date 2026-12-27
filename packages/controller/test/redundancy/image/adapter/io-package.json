@@ -11,6 +11,7 @@
         "type": "utility",
         "tier": 3,
         "enabled": true,
+        "messagebox": true,
         "loglevel": "info",
         "licenseInformation": { "license": "MIT", "type": "free" },
         "redundancy": { "supportedModes": ["cold", "warm", "hot", "none"], "hostSpecific": ["place"] },
