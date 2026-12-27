@@ -1,7 +1,12 @@
 #!/bin/bash
-# Starts a host of the pair as a service manager does it: the agent as root and the controller as a normal user
+# Starts a host of the pair as a service manager does it: the agent and the controller as the same normal user, and the
+# agent with the rights its service gives it
 CONTROLLER=/opt/iobroker/node_modules/iobroker.js-controller
-as_user() { setpriv --reuid=node --regid=node --init-groups env HOME=/home/node "$@"; }
+USER_OPTIONS="--reuid=node --regid=node --init-groups"
+as_user() { setpriv $USER_OPTIONS env HOME=/home/node "$@"; }
+
+# the installer of ioBroker does the same
+setcap cap_net_admin,cap_net_bind_service,cap_net_raw+eip "$(command -v node)"
 
 if [ "$HOST_NAME" != c ] && [ "$DATABASE" != jsonl ]; then
     # as a service of the host, which is restarted if it ends
@@ -41,10 +46,18 @@ if [ ! -f /opt/iobroker/prepared ]; then
     touch /opt/iobroker/prepared
 fi
 
-while [ "$HOST_NAME" != c ]; do
-    node $CONTROLLER/build/esm/lib/redundancy/agent/main.js 2>&1 | sed -u 's/^/[agent] /'
-    sleep 1
-done &
+if [ "$HOST_NAME" != c ]; then
+    service=$(iob redundancy service)
+    setting() { sed -n "s/^$1=//p" <<< "$service"; }
+    [ "$(setting User)" = node ] || echo "The service has the wrong user: $(setting User)"
+    rights=$(setting AmbientCapabilities | sed 's/CAP_/+/g; s/ /,/g')
+    install -d -o node -g node "/run/$(setting RuntimeDirectory)"
+    while true; do
+        eval "setpriv $USER_OPTIONS --inh-caps=-all,$rights --ambient-caps=-all,$rights $(setting ExecStart)" 2>&1 |
+            sed -u 's/^/[agent] /'
+        sleep 1
+    done &
+fi
 
 while true; do
     as_user node $CONTROLLER/controller.js

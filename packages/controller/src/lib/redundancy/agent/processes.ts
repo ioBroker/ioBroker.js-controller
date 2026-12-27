@@ -89,19 +89,24 @@ export class ProcessWatcher {
     /**
      * End all of them at once
      *
-     * @returns how many it were
+     * @returns how many were killed, and the IDs of the ones that are left, e.g. as an adapter has started them with
+     *   `sudo`
      */
-    kill(): number {
+    kill(): { killed: number; left: number[] } {
         this.update();
-        let count = 0;
+        let killed = 0;
+        const left: number[] = [];
         for (const { pid } of this.#descendants) {
             try {
                 process.kill(pid, 'SIGKILL');
-                count++;
-            } catch {
-                // has just ended
+                killed++;
+            } catch (e) {
+                // otherwise it has just ended
+                if (e.code === 'EPERM') {
+                    left.push(pid);
+                }
             }
         }
-        return count;
+        return { killed, left };
     }
 }

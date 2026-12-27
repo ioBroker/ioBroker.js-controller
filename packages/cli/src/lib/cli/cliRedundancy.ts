@@ -1,4 +1,5 @@
 import net from 'node:net';
+import os from 'node:os';
 import fs from 'fs-extra';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
 import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
@@ -6,6 +7,7 @@ import {
     createPairSettings,
     getAgentService,
     getJoinCommand,
+    getLoader,
     getLocalNetwork,
     type PairArguments,
 } from '@/lib/setup/setupRedundancy.js';
@@ -34,10 +36,7 @@ export class CLIRedundancy extends CLICommand {
         const { callback, showHelp } = this.options;
         const commands: Record<string, () => void> = {
             setup: () => this.#setup(),
-            service: () => {
-                process.stdout.write(getAgentService(tools.getControllerDir(), process.execPath));
-                callback();
-            },
+            service: () => this.#printService(),
             disable: () => this.#disable(),
             status: () => this.#showStatus(),
             move: () => this.#move(),
@@ -50,6 +49,21 @@ export class CLIRedundancy extends CLICommand {
             return void callback(EXIT_CODES.INVALID_ARGUMENTS);
         }
         command();
+    }
+
+    /** Print the service of the agent. It runs as the user the settings belong to */
+    #printService(): void {
+        const { uid } = fs.statSync(tools.getConfigFileName());
+        const { uid: ownUid, username } = os.userInfo();
+        process.stdout.write(
+            getAgentService({
+                controllerDir: tools.getControllerDir(),
+                nodePath: process.execPath,
+                loader: getLoader(process.execPath),
+                user: uid === ownUid ? username : `${uid}`,
+            }),
+        );
+        this.options.callback();
     }
 
     /** Write the settings of this host, and show what to do on the other one */

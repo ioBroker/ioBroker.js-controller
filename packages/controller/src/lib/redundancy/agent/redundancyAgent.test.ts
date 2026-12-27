@@ -179,8 +179,8 @@ describe('Heartbeat', () => {
         await once(parent, 'exit');
         watcher.update();
 
-        assert.equal(watcher.kill(), 2);
+        assert.deepEqual(watcher.kill(), { killed: 2, left: [] });
         await wait(100);
-        assert.equal(watcher.kill(), 0);
+        assert.deepEqual(watcher.kill(), { killed: 0, left: [] });
     });
 });

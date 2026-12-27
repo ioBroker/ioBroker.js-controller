@@ -150,14 +150,28 @@ export function getJoinCommand(settings: Settings, hostname: string): string {
     ].join(' ');
 }
 
+/** What the service of the agent needs */
+export interface AgentServiceOptions {
+    /** Directory of js-controller */
+    controllerDir: string;
+    /** Path of Node.js */
+    nodePath: string;
+    /** The program that starts Node.js, see {@link getLoader} */
+    loader: string | null;
+    /** Name or ID of the user ioBroker runs as */
+    user: string;
+}
+
 /**
- * Get the systemd unit that starts the agent
+ * Get the systemd unit that starts the agent. It runs as the same user as the controller, and only gets the rights to
+ * change the network
  *
- * @param controllerDir directory of js-controller
- * @param nodePath path of Node.js
+ * @param options the options
  */
-export function getAgentService(controllerDir: string, nodePath: string): string {
+export function getAgentService(options: AgentServiceOptions): string {
+    const { controllerDir, nodePath, loader, user } = options;
     const agent = path.join(controllerDir, 'build', 'esm', 'lib', 'redundancy', 'agent', 'main.js');
+    const command = [...(loader ? [loader] : []), nodePath, agent].map(argument => `"${argument}"`).join(' ');
     return `[Unit]
 Description=ioBroker redundancy agent
 Documentation=https://github.com/ioBroker/ioBroker.js-controller/blob/master/doc/redundancy.md
@@ -166,7 +180,14 @@ Wants=network-online.target
 Before=iobroker.service
 
 [Service]
-ExecStart="${nodePath}" "${agent}"
+User=${user}
+# to set the shared address, and to find out with ARP whether another host has it
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+RuntimeDirectory=iobroker-redundancy
+RuntimeDirectoryPreserve=yes
+# ioBroker gives the file of Node.js rights of its own, and then Linux takes them away from every program Node.js
+# starts, e.g. from "ip". This does not happen if Node.js is started by the loader
+ExecStart=${command}
 Restart=always
 RestartSec=1
 Nice=-10
@@ -174,4 +195,46 @@ Nice=-10
 [Install]
 WantedBy=multi-user.target
 `;
+}
+
+/** Type of a segment in an ELF file that contains the path of the loader */
+const PT_INTERP = 3;
+
+/**
+ * Get the loader of a program. Linux runs it first, and it loads the program with its libraries
+ *
+ * @param file path of the program
+ * @returns the path of the loader, null if the program does not need one
+ */
+export function getLoader(file: string): string | null {
+    const fd = fs.openSync(file, 'r');
+    const read = (position: number, length: number): Buffer => {
+        const buffer = Buffer.alloc(length);
+        return buffer.subarray(0, fs.readSync(fd, buffer, 0, length, position));
+    };
+    try {
+        const header = read(0, 64);
+        const isElf = header.length === 64 && header.toString('latin1', 0, 4) === '\x7fELF';
+        const isLittleEndian = header[5] === 1;
+        if (!isElf || !isLittleEndian) {
+            return null;
+        }
+        const is64Bit = header[4] === 2;
+        const getNumber = (buffer: Buffer, offset: number): number =>
+            is64Bit ? Number(buffer.readBigUInt64LE(offset)) : buffer.readUInt32LE(offset);
+        const start = getNumber(header, is64Bit ? 32 : 28);
+        const size = header.readUInt16LE(is64Bit ? 54 : 42);
+        const count = header.readUInt16LE(is64Bit ? 56 : 44);
+        for (let i = 0; i < count; i++) {
+            const segment = read(start + i * size, size);
+            if (segment.readUInt32LE(0) === PT_INTERP) {
+                const position = getNumber(segment, is64Bit ? 8 : 4);
+                const length = getNumber(segment, is64Bit ? 32 : 16);
+                return read(position, length).toString('utf8').replace(/\0.*$/s, '');
+            }
+        }
+        return null;
+    } finally {
+        fs.closeSync(fd);
+    }
 }

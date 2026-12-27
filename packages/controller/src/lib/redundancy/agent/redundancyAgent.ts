@@ -50,7 +50,7 @@ export interface RedundancyAgentOptions {
     socketPath?: string;
     /** Path of the file that tells the instances until when this host is the master */
     leasePath?: string;
-    /** User and group that may use the socket besides root */
+    /** User and group that may use the socket if the agent runs as root */
     owner?: { uid: number; gid: number };
 }
 
@@ -73,7 +73,8 @@ interface ControllerSession {
  * Finds out which host is the master and gives it the shared address.
  *
  * It is a process of its own, as it has to work on time: the controller can be busy for seconds, e.g. with a large
- * object view. And it needs root for the address, which the controller does not have.
+ * object view. And it needs rights for the network, which neither the controller nor the
+ * adapters should have.
  *
  * It only takes part while the controller of this host is connected and works. Otherwise the other host hears nothing
  * and takes over.
@@ -262,8 +263,14 @@ export class RedundancyAgent {
         session.timers.forEach(timer => clearInterval(timer));
         session.socket.destroy();
         void this.#forgetUnsentData(true);
-        const killed = session.processes.kill();
+        const { killed, left } = session.processes.kill();
         this.#log('warn', `${reason}, the other host can take over${killed ? `. Killed ${killed} processes` : ''}`);
+        if (left.length) {
+            this.#log(
+                'error',
+                `Cannot kill processes of the instances, they belong to another user: ${left.join(', ')}`,
+            );
+        }
         // Nothing controls the devices anymore. As soon as the address is free too, the other host does not have to wait
         void this.#dropAddress().then(() => {
             const message = encodeHeartbeat(session.election.stop(performance.now()), this.#options.config.key);

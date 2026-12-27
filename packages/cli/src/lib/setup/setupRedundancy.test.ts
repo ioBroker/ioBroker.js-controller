@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
     createPairSettings,
     getAgentService,
     getJoinCommand,
+    getLoader,
     parseDefaultRoute,
     type LocalNetwork,
 } from './setupRedundancy.js';
@@ -71,10 +76,54 @@ describe('Setup of a redundant pair', () => {
         assert.equal(parseDefaultRoute(''), null);
     });
 
-    it('starts the agent of this installation', () => {
-        assert.match(
-            getAgentService('/opt/iobroker/node_modules/iobroker.js-controller', '/usr/bin/node'),
-            /^ExecStart="\/usr\/bin\/node" "\/opt\/iobroker\/node_modules\/iobroker\.js-controller\/build\/esm\/lib\/redundancy\/agent\/main\.js"$/m,
+    it('starts the agent of this installation without root', () => {
+        const options = {
+            controllerDir: '/opt/iobroker/node_modules/iobroker.js-controller',
+            nodePath: '/usr/bin/node',
+            loader: '/lib/ld-linux-aarch64.so.1',
+            user: 'iobroker',
+        };
+        const agent = `"/usr/bin/node" "${options.controllerDir}/build/esm/lib/redundancy/agent/main.js"`;
+        const lines = getAgentService(options).split('\n');
+        assert.ok(lines.includes(`ExecStart="/lib/ld-linux-aarch64.so.1" ${agent}`));
+        assert.ok(lines.includes('User=iobroker'));
+        assert.ok(lines.includes('AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW'));
+        assert.ok(
+            getAgentService({ ...options, loader: null })
+                .split('\n')
+                .includes(`ExecStart=${agent}`),
         );
+    });
+
+    it('finds the loader of a program', function () {
+        const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'iob-loader-'));
+        try {
+            const file = path.join(temp, 'program');
+            fs.writeFileSync(file, '#!/bin/sh\n');
+            assert.equal(getLoader(file), null);
+
+            // a 32-bit program, as on an old Raspberry Pi
+            const loader = '/lib/ld-linux-armhf.so.3';
+            const program = Buffer.alloc(200);
+            program.write('\x7fELF\x01\x01', 'latin1');
+            program.writeUInt32LE(52, 28);
+            program.writeUInt16LE(32, 42);
+            program.writeUInt16LE(2, 44);
+            program.writeUInt32LE(1, 52);
+            program.writeUInt32LE(3, 84);
+            program.writeUInt32LE(120, 88);
+            program.writeUInt32LE(loader.length + 1, 100);
+            program.write(`${loader}\0`, 120);
+            fs.writeFileSync(file, program);
+            assert.equal(getLoader(file), loader);
+        } finally {
+            fs.rmSync(temp, { recursive: true });
+        }
+        if (process.platform !== 'linux') {
+            this.skip();
+        }
+        const loader = getLoader(process.execPath)!;
+        const answer = execFileSync(loader, [process.execPath, '-p', '6 * 7'], { encoding: 'utf8' });
+        assert.equal(answer.trim(), '42');
     });
 });

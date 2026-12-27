@@ -51,7 +51,7 @@ const ORPHAN_RETRIES_FILE = '/proc/sys/net/ipv4/tcp_orphan_retries';
 /** Pause before `ping` is started again, in ms */
 const PING_RESTART = 500;
 
-/** The network of a Linux host. It needs root and the packages iproute2, iputils-ping and iputils-arping */
+/** The network of a Linux host. It needs the rights CAP_NET_ADMIN and CAP_NET_RAW and the packages iproute2, iputils-ping and iputils-arping */
 export class LinuxNetwork implements Network {
     readonly #options: LinuxNetworkOptions;
     /** What the administrator has set in {@link ORPHAN_RETRIES_FILE} */

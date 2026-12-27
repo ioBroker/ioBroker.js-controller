@@ -143,7 +143,7 @@ send(command) {
 ## Processes
 
 - **js-controller** runs as always. On the slave it only opens its databases, which refuse all changes, copies the master, installs the adapters in the versions of the master and runs the instances with the modes `warm` and `hot`. It starts completely when the host becomes the master. If it loses the role it ends all instances and starts again.
-- **The redundancy agent** (`build/esm/lib/redundancy/agent/main.js` of js-controller) runs as root next to it. It sends the heartbeats, decides about the role and sets the shared address. It is a process of its own because the controller can be busy for seconds, and because the controller must not change addresses. Both talk over `/run/iobroker-redundancy/agent.sock`. If the controller ends, the agent ends all instances that are left.
+- **The redundancy agent** (`build/esm/lib/redundancy/agent/main.js` of js-controller) runs next to it as the same user. It sends the heartbeats, decides about the role and sets the shared address. It is a process of its own because the controller can be busy for seconds, and because neither the controller nor the adapters should be able to change addresses. So only its service has the rights `CAP_NET_ADMIN` and `CAP_NET_RAW`, it does not need root. Both talk over `/run/iobroker-redundancy/agent.sock`. If the controller ends, the agent ends all instances that are left.
 
 ## Who is the master
 
