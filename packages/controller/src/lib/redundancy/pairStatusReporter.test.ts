@@ -62,11 +62,11 @@ describe('Status of a redundant pair', () => {
                     return Promise.resolve(id);
                 },
                 subscribe: () => Promise.resolve(),
-            } as any,
+            },
             notificationHandler: {
                 addMessage: ({ message }: { message: string }) => Promise.resolve(void messages.push(message)),
                 clearNotifications: () => Promise.resolve(void messages.push('cleared')),
-            } as any,
+            },
             move: () => Promise.resolve(void moves++),
             logger: { info() {}, warn() {}, error() {} },
             logPrefix: 'host.pair',

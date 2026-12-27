@@ -52,13 +52,15 @@ export interface PairStatusReporterOptions {
  * @param id ID of the host object
  */
 export function getPairObjects(id: string): TaskObject[] {
-    const create = (name: string, common: Pick<ioBroker.StateCommon, 'name' | 'type' | 'role' | 'desc'>): TaskObject =>
-        ({
-            _id: `${id}.redundancy.${name}`,
-            type: 'state',
-            common: { read: true, write: false, ...common },
-            native: {},
-        }) as TaskObject;
+    const create = (
+        name: string,
+        common: Pick<ioBroker.StateCommon, 'name' | 'type' | 'role' | 'desc'>,
+    ): TaskObject => ({
+        _id: `${id}.redundancy.${name}`,
+        type: 'state',
+        common: { read: true, write: false, ...common },
+        native: {},
+    });
     const indicator = { type: 'boolean', role: 'indicator' } as const;
     return [
         create('master', { name: 'Address of the master', type: 'string', role: 'info.ip' }),

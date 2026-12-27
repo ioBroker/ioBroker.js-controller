@@ -1,18 +1,25 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
+import { createBackupDir } from './backups.js';
 
 /** A larger file is not copied, as the controller has to keep it in memory and could not do anything else */
 export const MAX_FILE_SIZE = 64 * 1024 * 1024;
 /** Whole seconds of a file system without fractions must not look like a change, in ms */
 const TIME_TOLERANCE = 1_000;
 /** What js-controller has in its data directory. Everything in it is copied in another way or belongs to one host */
-const OWN_FILES = /^(iobroker\.json|vendor.*\.json|states.*|objects.*|files|backup.*|notifications\.json|pids\.txt)$/i;
+const OWN_FILES =
+    /^(iobroker\.json|vendor.*\.json|states.*|objects.*|files|backup.*|redundancy.*|notifications\.json|pids\.txt)$/i;
+/** Directory for files that are not complete yet, on the same file system as the others */
+const TEMP_DIR = 'redundancy-folders.tmp';
 
 /** A file of an instance on the disk */
 export interface FolderFile {
     /** Path below the data directory, with slashes */
     path: string;
+    /**
+     *
+     */
     size: number;
     /** Time of the last change in ms */
     mtime: number;
@@ -24,6 +31,9 @@ export interface FolderFile {
 export interface FolderList {
     /** Directories and files that were read, paths below the data directory. Everything else in them was deleted */
     folders: string[];
+    /**
+     *
+     */
     files: FolderFile[];
 }
 
@@ -114,7 +124,7 @@ export async function readFolderFile(dataDir: string, file: FolderFile): Promise
 /** Makes the directories of the instances on the slave the same as on the master */
 export class FolderReceiver {
     readonly #dataDir: string;
-    readonly #backupDir: string;
+    #backupDir: string | null = null;
     /** What this host had before it followed the master goes to the backup, everything later comes from the master */
     #isFirst = true;
     /** The files that are too large, with their size */
@@ -122,11 +132,9 @@ export class FolderReceiver {
 
     /**
      * @param dataDir the data directory
-     * @param backupDir directory for replaced files
      */
-    constructor(dataDir: string, backupDir: string) {
+    constructor(dataDir: string) {
         this.#dataDir = dataDir;
-        this.#backupDir = backupDir;
     }
 
     /** Why files are missing, per file */
@@ -150,8 +158,7 @@ export class FolderReceiver {
         const folders = list.folders.filter(folder => normalizeFolder(folder) === folder);
         const local = new Map((await listFolders(this.#dataDir, folders)).files.map(file => [file.path, file]));
         const isBelow = (name: string): boolean =>
-            normalizeFolder(name) === name &&
-            folders.some(folder => name === folder || name.startsWith(`${folder}/`));
+            normalizeFolder(name) === name && folders.some(folder => name === folder || name.startsWith(`${folder}/`));
         const files = list.files.filter(file => isBelow(file.path));
         this.#tooLarge = files.filter(({ size }) => size > MAX_FILE_SIZE);
         let isComplete = true;
@@ -175,6 +182,7 @@ export class FolderReceiver {
                 isComplete = false;
             }
         }
+        await fs.remove(path.join(this.#dataDir, TEMP_DIR));
         if (isComplete) {
             this.#isFirst = false;
         }
@@ -190,13 +198,14 @@ export class FolderReceiver {
      */
     async #write(file: FolderFile, content: Buffer, isExisting: boolean): Promise<void> {
         const target = path.join(this.#dataDir, file.path);
-        const temporary = `${target}.redundancy`;
+        const temporary = path.join(this.#dataDir, TEMP_DIR, 'file');
         const time = file.mtime / 1_000;
         await fs.outputFile(temporary, content, { mode: file.mode });
         await fs.utimes(temporary, time, time);
         if (isExisting && this.#isFirst) {
             await this.#remove(file.path);
         }
+        await fs.ensureDir(path.dirname(target));
         await fs.rename(temporary, target);
     }
 
@@ -208,6 +217,7 @@ export class FolderReceiver {
     async #remove(name: string): Promise<void> {
         const file = path.join(this.#dataDir, name);
         if (this.#isFirst) {
+            this.#backupDir ??= await createBackupDir(this.#dataDir, 'folders');
             await fs.move(file, path.join(this.#backupDir, name), { overwrite: true });
         } else {
             await fs.remove(file);

@@ -1,0 +1,88 @@
+import type net from 'node:net';
+import type { FolderFile, FolderList } from './folders.js';
+import { writeFrame, type SlaveMessage } from './frames.js';
+
+/** Milliseconds between two copies of the directories of the instances */
+const FOLDERS_INTERVAL = 10_000;
+
+/** Access to the directories of the instances on the master */
+export interface FolderSource {
+    /** List all files */
+    list: () => Promise<FolderList>;
+    /**
+     * Get the content of a file
+     *
+     * @param file the file as it was listed
+     * @returns the content, or null if it has changed since then
+     */
+    read: (file: FolderFile) => Promise<Buffer | null>;
+}
+
+/** The connection of the slave for the directories of the instances */
+export class FolderSender {
+    readonly #socket: net.Socket;
+    readonly #source: FolderSource;
+    #timer: NodeJS.Timeout | null = null;
+    #wakeUp: (() => void) | null = null;
+    #lastId = 0;
+    /** Called when the slave has the list with this ID */
+    readonly #waiting = new Map<number, () => void>();
+
+    /**
+     * @param socket the connection
+     * @param source the directories
+     */
+    constructor(socket: net.Socket, source: FolderSource) {
+        this.#socket = socket;
+        this.#source = source;
+    }
+
+    /** Send what has changed again and again until the connection ends */
+    async run(): Promise<void> {
+        while (!this.#socket.destroyed) {
+            await this.sync();
+            await new Promise<void>(resolve => {
+                this.#wakeUp = resolve;
+                this.#timer = setTimeout(resolve, FOLDERS_INTERVAL);
+            });
+        }
+    }
+
+    /** The connection has ended */
+    close(): void {
+        if (this.#timer) {
+            clearTimeout(this.#timer);
+        }
+        this.#wakeUp?.();
+        this.#waiting.forEach(resolve => resolve());
+        this.#waiting.clear();
+    }
+
+    /** Let the slave copy everything that is different, and wait until it has done it or the connection ends */
+    async sync(): Promise<void> {
+        const list = await this.#source.list();
+        if (this.#socket.destroyed) {
+            return;
+        }
+        const id = ++this.#lastId;
+        await new Promise<void>(resolve => {
+            this.#waiting.set(id, resolve);
+            writeFrame(this.#socket, { type: 'folders', id, list });
+        });
+    }
+
+    /**
+     * Handle a message of the slave
+     *
+     * @param message the message
+     */
+    async receive(message: SlaveMessage): Promise<void> {
+        if (message.type === 'getFolderFile') {
+            const content = await this.#source.read(message.file);
+            writeFrame(this.#socket, { type: 'folderFile', hasContent: !!content }, content ?? undefined);
+        } else if (message.type === 'foldersCopied') {
+            this.#waiting.get(message.id)?.();
+            this.#waiting.delete(message.id);
+        }
+    }
+}

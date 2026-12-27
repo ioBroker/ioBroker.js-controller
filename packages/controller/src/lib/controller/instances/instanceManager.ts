@@ -604,7 +604,7 @@ export class InstanceManager {
         const { config, hostname } = this.#options;
         return (
             isAllowedOnThisHost(common, config) &&
-            (!common.host || tools.isInstanceAssignedToHost({ common } as ioBroker.InstanceObject, hostname))
+            (!common.host || tools.isInstanceAssignedToHost({ common }, hostname))
         );
     }
 

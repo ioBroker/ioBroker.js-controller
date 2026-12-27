@@ -837,11 +837,7 @@ export class Upload {
 
                     // all common settings should be taken from new one
                     const { redundancy, ...common } = ioPack.common;
-                    newObject.common = this.extendCommon(
-                        newObject.common,
-                        common,
-                        newObject._id.split('.').pop()!,
-                    );
+                    newObject.common = this.extendCommon(newObject.common, common, newObject._id.split('.').pop()!);
                     newObject.native = this.extendNative(newObject.native, ioPack.native);
 
                     // protected/encryptedNative and notifications also need to be updated

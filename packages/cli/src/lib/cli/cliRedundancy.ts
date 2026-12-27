@@ -51,7 +51,8 @@ export class CLIRedundancy extends CLICommand {
 
     /** Write the settings of this host, and show what to do on the other one */
     #setup(): void {
-        const { callback, hostname } = this.options;
+        const { callback } = this.options;
+        const options = this.options as PairArguments & { hostname?: string };
         if (process.platform !== 'linux') {
             console.error('A redundant pair only works on Linux yet.');
             return void callback(EXIT_CODES.INVALID_ARGUMENTS);
@@ -60,12 +61,12 @@ export class CLIRedundancy extends CLICommand {
         const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
         let settings;
         try {
-            settings = createPairSettings(this.options as PairArguments, getLocalNetwork());
+            settings = createPairSettings(options, getLocalNetwork());
         } catch (e) {
             console.error(`Cannot set up the pair: ${e.message}`);
             return void callback(EXIT_CODES.INVALID_ARGUMENTS);
         }
-        const name = (hostname as string | undefined) ?? tools.getHostName();
+        const name = options.hostname ?? tools.getHostName();
         config.system.hostname = name;
         config.redundancy = settings;
         fs.writeFileSync(file, JSON.stringify(config, null, 2));

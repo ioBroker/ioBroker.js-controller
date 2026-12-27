@@ -109,7 +109,9 @@ describe('RedundancyRoleManager', () => {
 
         assert.equal(await (states.setState as any)('a', 1), 'a');
         assert.deepEqual(await (objects.extendObject as any)('b', { common: {} }), { id: 'b', value: { common: {} } });
-        const args = await new Promise(resolve => (states.setState as any)('c', 1, (...res: unknown[]) => resolve(res)));
+        const args = await new Promise(resolve =>
+            (states.setState as any)('c', 1, (...res: unknown[]) => resolve(res)),
+        );
         assert.deepEqual(args, [null, 'c']);
         assert.equal(await states.getState(), 'value');
         assert.deepEqual(written, []);

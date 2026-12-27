@@ -15,6 +15,9 @@ const RETRY_DELAY = 10 * 60_000;
 export interface NeededAdapter {
     /** Name without `ioBroker.` */
     name: string;
+    /**
+     *
+     */
     version: string;
     /** Where the master has it from */
     installedFrom?: string;
@@ -171,12 +174,14 @@ function getVersion(name: string): string | null {
  * Get what npm has to install, in the order to try it
  *
  * @param adapter the adapter
+ * @param adapter.name
+ * @param adapter.version
+ * @param adapter.installedFrom
  */
 export function getPackageUrls({ name, version, installedFrom }: NeededAdapter): string[] {
     const fromNpm = `${tools.appNameLowerCase}.${name}@${version}`;
     // a file of the master is not here
-    const isReachable =
-        !!installedFrom && (isRemoteInstallSource(installedFrom) || !isUrlInstallSource(installedFrom));
+    const isReachable = !!installedFrom && (isRemoteInstallSource(installedFrom) || !isUrlInstallSource(installedFrom));
     return [...new Set([...(isReachable ? [installedFrom] : []), fromNpm])];
 }
 
@@ -202,6 +207,8 @@ async function installAdapter(adapter: NeededAdapter): Promise<void> {
  * Remember where the adapter is from, as the installation with the CLI does it
  *
  * @param adapter the adapter
+ * @param adapter.name
+ * @param adapter.installedFrom
  */
 async function setInstalledFrom({ name, installedFrom }: NeededAdapter): Promise<void> {
     if (installedFrom) {

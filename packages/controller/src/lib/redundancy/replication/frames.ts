@@ -1,6 +1,7 @@
 import type { Socket } from 'node:net';
 import type { ChangePosition, ChangeRecord } from '@iobroker/db-base';
 import type { Channel } from '@/lib/redundancy/position.js';
+import type { FolderFile, FolderList } from './folders.js';
 
 /** Rises with every change of the protocol which an older host does not understand */
 export const PROTOCOL_VERSION = 1;
@@ -22,6 +23,12 @@ export interface SlaveInfo {
 export type SlaveMessage =
     /** First message of a connection */
     | { type: 'hello'; version: number; channel: Channel; position: ChangePosition }
+    /** First message of the connection for the directories of the instances */
+    | { type: 'helloFolders'; version: number }
+    /** The slave needs the content of a file of an instance */
+    | { type: 'getFolderFile'; file: FolderFile }
+    /** The slave has everything of a list, or as much as was possible */
+    | { type: 'foldersCopied'; id: number }
     /** The slave has everything up to this position */
     | { type: 'ack'; position: ChangePosition }
     /** The slave needs the content of a file for its whole copy */
@@ -42,6 +49,10 @@ export type MasterMessage =
     | { type: 'block'; items: unknown[] }
     /** Answer to `get`, the content is the body */
     | { type: 'content'; id: string; name: string; hasContent: boolean }
+    /** What the instances have on the disk. The slave requests what is new and confirms the ID */
+    | { type: 'folders'; id: number; list: FolderList }
+    /** Answer to `getFolderFile`, the content is the body. It is missing if the file has changed meanwhile */
+    | { type: 'folderFile'; hasContent: boolean }
     /** Everything of the whole copy was sent, except the contents that are still requested */
     | { type: 'end' }
     | { type: 'ping' };

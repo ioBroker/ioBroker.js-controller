@@ -1,4 +1,5 @@
 import net from 'node:net';
+import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { ChangePosition } from '@iobroker/db-base';
 import type { ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
@@ -19,6 +20,7 @@ import { AdapterPackages } from './adapterPackages.js';
 import { NO_DATA_EPOCH, positionToString, type Channel, type PairPosition } from './position.js';
 import { createChannels, type ReplicationChannel } from './replication/channels.js';
 import type { SlaveInfo } from './replication/frames.js';
+import { FolderReceiver, getInstanceFolders, listFolders, readFolderFile } from './replication/folders.js';
 import { ReplicationClient } from './replication/replicationClient.js';
 import { ReplicationServer } from './replication/replicationServer.js';
 import { StandbyInstances, createInstanceSource } from './standbyInstances.js';
@@ -38,6 +40,8 @@ const AGENT_TIMEOUT = 1_500;
 const DECISION_TIME = 1_500;
 /** The agent answers within this time, in ms */
 const MOVE_TIMEOUT = 1_000;
+/** The other host gets the last files of the instances within this time, in ms */
+const FOLDERS_TIMEOUT = 5_000;
 /** The other host gets the last changes within this time, else this one ends without it, in ms */
 const HANDOVER_TIMEOUT = 12_000;
 
@@ -100,6 +104,7 @@ export class RedundancyManager {
     #lostTimer: NodeJS.Timeout | null = null;
     #standby!: StandbyInstances;
     #packages!: AdapterPackages;
+    #folders!: FolderReceiver;
     #takeoverReason: string | null = null;
     #formerRole: string | null = null;
 
@@ -149,7 +154,7 @@ export class RedundancyManager {
 
     /** What does not work on this host while it is the slave, with the reasons per instance or adapter */
     get #problems(): Record<string, string> {
-        return { ...this.#standby.errors, ...this.#packages.problems };
+        return { ...this.#standby.errors, ...this.#packages.problems, ...this.#folders.problems };
     }
 
     /** Why this host has become the master, if it was the slave and the former master has failed */
@@ -174,8 +179,16 @@ export class RedundancyManager {
         const { objects, states } = this.#databases;
         this.#channels = createChannels(objects, states);
 
+        const source = createInstanceSource(objects, () => this.#channels.objects.log.position);
+        const hostname = tools.getHostName();
+        const dataDir = path.dirname(tools.getConfigFileName());
+        this.#folders = new FolderReceiver(dataDir);
         this.#server = new ReplicationServer({
             channels: this.#channels,
+            folders: {
+                list: () => listFolders(dataDir, getInstanceFolders(source.getInstances(), hostname)),
+                read: file => readFolderFile(dataDir, file),
+            },
             isSource: () => this.isMaster || !!this.#role?.yields,
             // until the agent has said something about it, everything waits
             canSlaveTakeOver: () => this.status?.canPartnerTakeOver ?? true,
@@ -185,8 +198,8 @@ export class RedundancyManager {
         });
         objects.waitForCopy = () => this.#server.waitForCopy('objects');
         const followerOptions = {
-            source: createInstanceSource(objects, () => this.#channels.objects.log.position),
-            hostname: tools.getHostName(),
+            source,
+            hostname,
             isSynchronized: () => this.#role?.role === 'slave' && !!this.status?.isSynchronized,
             logger,
             logPrefix,
@@ -223,6 +236,7 @@ export class RedundancyManager {
     async handOver(): Promise<void> {
         this.onLost = null;
         if (this.isMaster && this.#agent && this.status?.partner) {
+            await Promise.race([this.#server.syncFolders(), wait(FOLDERS_TIMEOUT)]);
             sendMessage(this.#agent, { type: 'move' });
             for (const end = Date.now() + MOVE_TIMEOUT; this.isMaster && Date.now() < end;) {
                 await wait(20);
@@ -392,6 +406,7 @@ export class RedundancyManager {
             this.#server.disconnect();
             this.#client = new ReplicationClient({
                 channels: this.#channels,
+                folders: this.#folders,
                 // the direct line may be slow, it is only used if the main network does not work
                 addresses: (['main', 'direct'] as const).flatMap(name => {
                     const path = config[name];

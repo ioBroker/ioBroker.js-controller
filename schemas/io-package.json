@@ -951,6 +951,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "files": {
+              "description": "Files and directories below `iobroker-data` that both hosts need. The directory of the instance (e.g. `mqtt.0`) and `dataFolder` are copied anyway. Supports the placeholder `%INSTANCE%`",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },

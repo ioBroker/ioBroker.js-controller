@@ -5,6 +5,8 @@ import type { ChangePosition } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { CHANNELS, type Channel } from '@/lib/redundancy/position.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
+import type { FolderReceiver } from './folders.js';
+import { FolderSession } from './folderSession.js';
 import {
     KeepAlive,
     PROTOCOL_VERSION,
@@ -39,6 +41,8 @@ export interface PartnerAddress {
 export interface ReplicationClientOptions {
     /** What is copied */
     channels: Record<Channel, ReplicationChannel>;
+    /** Writes the directories of the instances */
+    folders?: FolderReceiver;
     /** Addresses of the partner, the best one first */
     addresses: PartnerAddress[];
     /** Key both hosts know */
@@ -52,6 +56,19 @@ export interface ReplicationClientOptions {
     /** Get what the master shows about this host */
     getInfo?: () => SlaveInfo;
 }
+
+/** Creates what handles the messages of a connection */
+type SessionFactory = (socket: tls.TLSSocket) => {
+    /**
+     * Handle a message of the master
+     *
+     * @param message the message
+     * @param body binary data that belongs to it
+     */
+    handle: (message: MasterMessage, body: Buffer) => Promise<void>;
+    /** The connection has ended */
+    close: () => Promise<void>;
+};
 
 /** What happens on the slave during one connection for one channel */
 class Session {
@@ -207,7 +224,11 @@ export class ReplicationClient {
 
     /** Start to copy all channels */
     start(): void {
-        this.#running ??= Promise.all(CHANNELS.map(name => this.#copy(this.#options.channels[name])));
+        const { channels, folders } = this.#options;
+        this.#running ??= Promise.all([
+            ...CHANNELS.map(name => this.#copy(name, socket => new Session(socket, channels[name], this.#options))),
+            ...(folders ? [this.#copy('folders', socket => new FolderSession(socket, folders))] : []),
+        ]);
     }
 
     /** End all connections. Everything received so far is in the databases afterwards */
@@ -230,23 +251,24 @@ export class ReplicationClient {
     }
 
     /**
-     * Copy one channel until this client is closed
+     * Copy something until this client is closed
      *
-     * @param channel the channel
+     * @param name what, for the log
+     * @param createSession handles a connection
      */
-    async #copy(channel: ReplicationChannel): Promise<void> {
+    async #copy(name: string, createSession: SessionFactory): Promise<void> {
         const { logger, logPrefix } = this.#options;
         let lastError = '';
         while (!this.#abort.signal.aborted) {
             for (const address of this.#getAddresses()) {
                 const start = Date.now();
                 try {
-                    await this.#connect(channel, address);
+                    await this.#connect(address, createSession);
                 } catch (e) {
                     if (this.#abort.signal.aborted) {
                         break;
                     }
-                    const message = `Cannot copy the ${channel.name} from ${address.host}: ${e.message}`;
+                    const message = `Cannot copy the ${name} from ${address.host}: ${e.message}`;
                     // not every attempt while the partner is off
                     logger[message === lastError ? 'debug' : 'info'](`${logPrefix} ${message}`);
                     lastError = message;
@@ -269,12 +291,12 @@ export class ReplicationClient {
     }
 
     /**
-     * Copy one channel until the connection ends
+     * Connect to the partner until the connection ends
      *
-     * @param channel the channel
      * @param address address of the partner
+     * @param createSession handles the connection
      */
-    async #connect(channel: ReplicationChannel, address: PartnerAddress): Promise<void> {
+    async #connect(address: PartnerAddress, createSession: SessionFactory): Promise<void> {
         const socket = tls.connect({
             ...getTlsOptions(),
             host: address.host,
@@ -284,14 +306,14 @@ export class ReplicationClient {
             pskCallback: () => ({ psk: this.#options.key, identity: 'iobroker' }),
         });
         this.#sockets.set(socket, address);
-        let session: Session | null = null;
+        let session: ReturnType<SessionFactory> | null = null;
         try {
             socket.on('error', () => {});
             socket.setNoDelay(true);
             await once(socket, 'secureConnect', { signal: AbortSignal.timeout(CONNECT_TIMEOUT) });
 
             const keepAlive = new KeepAlive(socket);
-            const current = new Session(socket, channel, this.#options);
+            const current = createSession(socket);
             session = current;
             for await (const [message, body] of readFrames<MasterMessage>(socket)) {
                 await keepAlive.handle(() => current.handle(message, body));

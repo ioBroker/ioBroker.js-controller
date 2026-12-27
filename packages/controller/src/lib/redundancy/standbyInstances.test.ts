@@ -119,7 +119,7 @@ describe('Instances on the slave of a redundant pair', function () {
     it('starts an instance again if its settings change, and ends it if it is not needed', async () => {
         standby.start();
         await wait(1_200);
-        instances = [{ ...createInstance(0), ts: 5 } as ioBroker.InstanceObject];
+        instances = [{ ...createInstance(0), ts: 5 }];
         revision++;
         await wait(1_200);
         assert.equal(getStarted(), '0', 'nothing important has changed');

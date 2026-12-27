@@ -5,6 +5,7 @@ import type { ChangePosition, ChangeRecord } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { Channel } from '@/lib/redundancy/position.js';
 import type { ReplicationChannel } from './channels.js';
+import { FolderSender, type FolderSource } from './folderSender.js';
 import {
     KeepAlive,
     PROTOCOL_VERSION,
@@ -25,6 +26,8 @@ const COPY_CHECK_INTERVAL = 100;
 export interface ReplicationServerOptions {
     /** What can be copied */
     channels: Record<Channel, ReplicationChannel>;
+    /** The directories of the instances */
+    folders?: FolderSource;
     /** Whether this host is the master, or was it and waits until the partner has all changes */
     isSource: () => boolean;
     /**
@@ -185,6 +188,7 @@ export class ReplicationServer {
     #waiting: { name: Channel; seq: number; resolve: () => void; reject: (e: Error) => void }[] = [];
     #timer: NodeJS.Timeout | null = null;
     #slaveInfo: SlaveInfo | null = null;
+    #folderSender: FolderSender | null = null;
 
     /**
      * @param options the options
@@ -219,6 +223,11 @@ export class ReplicationServer {
             sum += log.position.seq - acknowledged.seq;
         }
         return sum;
+    }
+
+    /** Let the slave copy the directories of the instances now, and wait until it has them or is not connected anymore */
+    async syncFolders(): Promise<void> {
+        await this.#folderSender?.sync();
     }
 
     /**
@@ -318,7 +327,7 @@ export class ReplicationServer {
         socket.setNoDelay(true);
         const keepAlive = new KeepAlive(socket);
 
-        let sender: Sender | null = null;
+        let sender: Sender | FolderSender | null = null;
         let isRefused = false;
         for await (const [message] of readFrames<SlaveMessage>(socket)) {
             if (message.type === 'info') {
@@ -338,13 +347,14 @@ export class ReplicationServer {
             if (isRefused) {
                 continue;
             }
-            if (message.type !== 'hello') {
+            if (message.type !== 'hello' && message.type !== 'helloFolders') {
                 throw new Error(`Unexpected message ${message.type}`);
             }
-            const channel = this.#options.channels[message.channel];
-            const reason = !this.#options.isSource()
+            const { channels, folders, isSource } = this.#options;
+            const isKnown = message.type === 'hello' ? !!channels[message.channel] : !!folders;
+            const reason = !isSource()
                 ? 'This host is not the master'
-                : message.version !== PROTOCOL_VERSION || !channel
+                : message.version !== PROTOCOL_VERSION || !isKnown
                   ? 'The other host has another version of js-controller'
                   : null;
             if (reason) {
@@ -354,6 +364,21 @@ export class ReplicationServer {
                 continue;
             }
 
+            if (message.type === 'helloFolders') {
+                const folderSender = new FolderSender(socket, folders!);
+                sender = folderSender;
+                this.#folderSender = folderSender;
+                socket.on('close', () => {
+                    if (this.#folderSender === folderSender) {
+                        this.#folderSender = null;
+                    }
+                    folderSender.close();
+                });
+                folderSender.run().catch(e => socket.destroy(e));
+                continue;
+            }
+
+            const channel = channels[message.channel];
             const current: Sender = new Sender(socket, channel, message.position, this.#options);
             sender = current;
             this.#senders.set(channel.name, current);

@@ -175,7 +175,8 @@ export class InstallQueue {
         }
 
         // the code of a web extension is installed from installedFrom only if another host can reach it
-        const usesInstalledFrom = codeOnly || task.isUpdate ? installArgs[0] === 'url' : proc.downloadRetry < 3 && !!task.installedFrom;
+        const usesInstalledFrom =
+            codeOnly || task.isUpdate ? installArgs[0] === 'url' : proc.downloadRetry < 3 && !!task.installedFrom;
         logger.info(
             `${hostLogPrefix} ${tools.appName.toLowerCase()} ${installArgs.join(' ')}${
                 task.rebuild ? '' : ` using ${usesInstalledFrom ? 'installedFrom' : 'installedVersion'}`

@@ -363,6 +363,11 @@ declare global {
             mode?: RedundancyMode;
             /** Attributes of `native` that can be different on both hosts, e.g. the path of a serial port */
             hostSpecific?: string[];
+            /**
+             * Files and directories below `iobroker-data` that both hosts need. The directory of the instance and
+             * `dataFolder` are copied anyway. Supports the placeholder `%INSTANCE%`
+             */
+            files?: string[];
         }
 
         /** How an instance works in a redundant pair of hosts. An update of the adapter keeps what the user has set */

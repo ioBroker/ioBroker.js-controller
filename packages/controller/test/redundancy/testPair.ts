@@ -210,8 +210,13 @@ describe('Redundant pair in containers', function () {
             assert.match(await pair.runCli(slave, 'redundancy', 'status'), /This host: +172\.30\.0\.1[12], slave/);
             await assert.rejects(pair.runCli(slave, 'redundancy', 'move'), /Run this command on the master/);
 
+            // the last thing an instance writes before it ends
+            const file = '/opt/iobroker/iobroker-data/pairtest.0/last.txt';
+            const content = `${Date.now()}`;
+            await pair.exec(master, 'sh', '-c', `mkdir -p $(dirname ${file}) && echo ${content} > ${file}`);
             await pair.runCli(master, 'redundancy', 'move');
             await waitForSlave();
+            assert.equal(await pair.exec(slave, 'cat', file), content);
         },
         'other',
     );

@@ -14,6 +14,8 @@ export interface RedundancyCommandsDeps {
  * Give the role of the master to the other host of the redundant pair
  *
  * @param deps Everything this command needs
+ * @param deps.pairStatus
+ * @param deps.messages
  * @param msg The received message
  */
 const redundancyMove: HostCommand<RedundancyCommandsDeps> = async ({ pairStatus, messages }, msg) => {

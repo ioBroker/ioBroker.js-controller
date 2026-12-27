@@ -5,6 +5,7 @@ import type { ChangeLog, ChangePosition, ChangeRecord, SnapshotEntry } from '@io
 import type { FileInfo, ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
 import type { StatesInMemoryFileDB } from '@iobroker/db-states-file';
 import type { Channel } from '@/lib/redundancy/position.js';
+import { createBackupDir } from './backups.js';
 
 /** The database of the objects and files in this process */
 export type ObjectsDb = Pick<
@@ -91,9 +92,6 @@ export interface ReplicationChannel {
     receiveSnapshot: () => SnapshotReceiver;
 }
 
-/** Number of backups to keep */
-const MAX_BACKUPS = 3;
-
 /**
  * Create the channels of the databases in this process. This starts their change logs
  *
@@ -103,22 +101,6 @@ const MAX_BACKUPS = 3;
 export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Channel, ReplicationChannel> {
     const { dataDir } = objects;
     const logs = objects._enableChangeLogs();
-    const backupDir = path.join(dataDir, 'backup-redundancy');
-
-    /**
-     * Get a new directory for a backup, and remove the oldest ones
-     *
-     * @param channel name of the channel
-     */
-    async function createBackupDir(channel: Channel): Promise<string> {
-        const dir = path.join(backupDir, channel);
-        await fs.ensureDir(dir);
-        const existing = (await fs.readdir(dir)).sort();
-        for (const old of existing.slice(0, Math.max(0, existing.length - MAX_BACKUPS + 1))) {
-            await fs.remove(path.join(dir, old));
-        }
-        return path.join(dir, new Date().toISOString().replaceAll(':', '-'));
-    }
 
     /**
      * Receive all entries of a database, they are kept in memory until everything is here
@@ -135,7 +117,7 @@ export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Cha
             },
             addContent: () => Promise.resolve(),
             finish: async position => {
-                await db._saveCopy(await createBackupDir(channel));
+                await db._saveCopy(await createBackupDir(dataDir, channel));
                 db._applySnapshot(entries, position);
             },
             close: () => Promise.resolve(),
@@ -171,7 +153,7 @@ export function createChannels(objects: ObjectsDb, states: StatesDb): Record<Cha
             readContent: ({ id, name }) => objects._readFileContent(id, name),
             apply: (record, content) => objects._applyFileChange(record, content),
             createSnapshot: () => objects._createFileList(),
-            receiveSnapshot: () => receiveFiles(objects, () => createBackupDir('files')),
+            receiveSnapshot: () => receiveFiles(objects, () => createBackupDir(dataDir, 'files')),
         },
     };
 }
