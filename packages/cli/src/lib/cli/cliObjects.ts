@@ -787,7 +787,8 @@ function parseCLIValue(arg: string): any {
  * @param arg The CLI argument containing an optional prop path and a JSON value
  */
 function parsePropPathAndAssignment(arg: string): ParsedPropPathAndAssignment | undefined {
-    const equalsIndex = arg.indexOf('=');
+    // An equals sign inside of a JSON value does not separate a propPath from its value
+    const equalsIndex = /^\s*[{[]/.test(arg) ? -1 : arg.indexOf('=');
     if (equalsIndex > -1) {
         // This might contain a propPath AND a value
         const propPath = arg.substr(0, equalsIndex);
