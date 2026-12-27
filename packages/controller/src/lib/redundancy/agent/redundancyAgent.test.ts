@@ -106,6 +106,8 @@ describe('Heartbeat', () => {
 
         const controller = net.connect(socketPath);
         await once(controller, 'connect');
+        // the agent can end while something is written
+        controller.on('error', ignore);
         const roles: string[] = [];
         const report = (): void =>
             sendMessage(controller, {

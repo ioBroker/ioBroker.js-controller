@@ -90,6 +90,8 @@ export class RedundancyAgent {
     #isHolding = false;
     #stopWatching: (() => void) | null = null;
     #leaseFile: number | null = null;
+    /** The kernel cannot be told to forget the data of killed instances. The user knows it already */
+    #isUnsentDataKept = false;
 
     /**
      * @param options the options
@@ -158,11 +160,14 @@ export class RedundancyAgent {
      * @param isForgotten whether to forget it
      */
     async #forgetUnsentData(isForgotten: boolean): Promise<void> {
-        await this.#options.network
-            .forgetUnsentData(isForgotten)
-            .catch(e =>
-                this.#log('warn', `Cannot change what happens with the data of killed instances: ${e.message}`),
-            );
+        try {
+            await this.#options.network.forgetUnsentData(isForgotten);
+        } catch (e) {
+            if (!this.#isUnsentDataKept) {
+                this.#isUnsentDataKept = true;
+                this.#log('warn', `Devices can get old commands of killed instances for some time: ${e.message}`);
+            }
+        }
     }
 
     /**
