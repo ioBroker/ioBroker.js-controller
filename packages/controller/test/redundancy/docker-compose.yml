@@ -5,7 +5,7 @@ x-host: &host
   init: true
   cap_add: [NET_ADMIN, NET_RAW]
   # as on a real host, the agent changes a setting of the kernel
-  security_opt: [systempaths=unconfined]
+  security_opt: [systempaths=unconfined, apparmor=unconfined]
   stop_grace_period: 30s
 
 services:
