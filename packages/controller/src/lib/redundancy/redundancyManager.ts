@@ -580,7 +580,10 @@ export class RedundancyManager {
                 return;
             }
             await this.#setReadOnly(false);
-            await this.#clearAlive();
+            if (!this.#wasMaster) {
+                // with only a newer epoch the instances of this host go on
+                await this.#clearAlive();
+            }
             this.#standby.activate();
             this.#packages.stop();
             this.#report();
