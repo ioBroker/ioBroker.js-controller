@@ -13,8 +13,11 @@ const readPackage = dir => JSON.parse(fs.readFileSync(path.join(dir, 'package.js
 
 /** The packages of this repository js-controller needs */
 const bundled = new Set();
-/** What these packages need from npm. It does not install the dependencies of packages that are already included */
-const external = {};
+/**
+ * What these packages need from npm. All of it belongs to js-controller itself: npm thinks that everything a package needs
+ * that is already included is included too, and leaves it out
+ */
+const external = { dependencies: {}, optionalDependencies: {} };
 
 /**
  * Copy what npm would publish of a package, and all packages of this repository it needs
@@ -31,8 +34,9 @@ function copy(name, target) {
     const json = readPackage(target);
     delete json.scripts;
     delete json.devDependencies;
-    for (const dependencies of [json.dependencies, json.optionalDependencies]) {
-        for (const [dependency, version] of Object.entries(dependencies ?? {})) {
+    for (const type of ['dependencies', 'optionalDependencies']) {
+        const dependencies = json[type] ?? {};
+        for (const [dependency, version] of Object.entries(dependencies)) {
             if (version.startsWith('file:../')) {
                 const directory = version.substring('file:../'.length);
                 dependencies[dependency] = readPackage(path.join(packages, directory)).version;
@@ -40,8 +44,11 @@ function copy(name, target) {
                     bundled.add(dependency);
                     copy(directory, path.join(temp, 'node_modules', dependency));
                 }
-            } else if ((external[dependency] ??= version) !== version) {
-                console.warn(`${dependency}: ${name} needs ${version}, but gets ${external[dependency]}`);
+            } else {
+                if ((external[type][dependency] ??= version) !== version) {
+                    console.warn(`${dependency}: ${name} needs ${version}, but gets ${external[type][dependency]}`);
+                }
+                delete dependencies[dependency];
             }
         }
     }
@@ -53,7 +60,8 @@ function copy(name, target) {
         }).trim();
         json.version += `-${commit}`;
         json.bundleDependencies = [...bundled].sort();
-        json.dependencies = { ...external, ...json.dependencies };
+        json.dependencies = { ...external.dependencies, ...json.dependencies };
+        json.optionalDependencies = external.optionalDependencies;
         for (const dependency of bundled) {
             json.dependencies[dependency] ??= readPackage(path.join(temp, 'node_modules', dependency)).version;
         }
