@@ -228,7 +228,8 @@ describe('Redundant pair in containers', function () {
             const rule = 'pref 1 ipproto 1 to 172.30.0.254 prohibit'.split(' ');
             const isRedundant = async (): Promise<boolean> =>
                 /The slave can take over: +yes/.test(await pair.runCli(master, 'redundancy', 'status'));
-            assert.equal(await isRedundant(), true);
+            // the router was off in the test before
+            await pair.waitUntil('the slave can take over', isRedundant, 10_000);
             await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'add', ...rule)));
             await pair.waitUntil('the user can see it', async () => !(await isRedundant()), 10_000);
             await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'del', ...rule)));
