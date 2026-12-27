@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { tools } from '@iobroker/js-controller-common';
+import semver from 'semver';
 import type SentryPlugin from '@iobroker/plugin-sentry';
 import { AdapterUpgradeManager, type AdapterUpgradeManagerOptions } from '@/lib/adapterUpgradeManager.js';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
@@ -42,6 +43,23 @@ export interface UpgradeCommandsDeps {
     createUpgradeManager?: (
         options: AdapterUpgradeManagerOptions,
     ) => Pick<AdapterUpgradeManager, 'stopAdapter' | 'startWebServer' | 'performUpgrade'>;
+}
+
+/**
+ * Checks the name and the version of an adapter to upgrade
+ *
+ * @param adapterName the name from the message
+ * @param version the version from the message
+ * @returns an error text, or null if both are valid
+ */
+export function checkUpgradeTarget(adapterName: unknown, version: unknown): string | null {
+    if (typeof adapterName !== 'string' || !/^[a-z0-9][a-z0-9_-]*$/.test(adapterName)) {
+        return `${JSON.stringify(adapterName)} is not the name of an adapter`;
+    }
+    if (typeof version !== 'string' || !semver.valid(version)) {
+        return `${JSON.stringify(version)} is not a version`;
+    }
+    return null;
 }
 
 /**
@@ -112,15 +130,13 @@ const upgradeAdapterWithWebserver: HostCommand<UpgradeCommandsDeps> = async (dep
     const { objects, states, logger, messages } = deps;
     const { version, adapterName, useHttps, port, certPrivateName, certPublicName, url } = msg.message;
 
-    if (url !== undefined) {
-        const error = await checkUpgradeFile(url);
-        if (error) {
-            logger.warn(`${deps.hostLogPrefix} Cannot upgrade ${adapterName} from a file: ${error}`);
-            if (msg.callback) {
-                messages.sendTo(msg.from, msg.command, { result: false, error }, msg.callback);
-            }
-            return;
+    const error = checkUpgradeTarget(adapterName, version) || (url === undefined ? null : await checkUpgradeFile(url));
+    if (error) {
+        logger.warn(`${deps.hostLogPrefix} Cannot upgrade the adapter: ${error}`);
+        if (msg.callback) {
+            messages.sendTo(msg.from, msg.command, { result: false, error }, msg.callback);
         }
+        return;
     }
 
     const options = {

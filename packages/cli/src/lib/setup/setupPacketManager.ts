@@ -42,6 +42,42 @@ const APT_PACKAGE_NAME = /^[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?$/;
 /** A Debian version, optionally with epoch and revision, e.g. `1:2.36-9+deb12u10` */
 const APT_PACKAGE_VERSION = /^[A-Za-z0-9.+~:-]+$/;
 
+/** Name of a yum package, optionally with the architecture, e.g. `gtk2+` or `glibc.x86_64` */
+const YUM_PACKAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9+._-]*$/;
+/** Version of a yum package, e.g. `2.34-60.el9` */
+const YUM_PACKAGE_VERSION = /^[A-Za-z0-9.+~^:_-]+$/;
+
+/**
+ * Throws if a name or a version is not valid
+ *
+ * @param packets the packet names and version information
+ * @param namePattern what a name looks like
+ * @param versionPattern what a version looks like
+ */
+function checkPackets(packets: UpgradePacket[], namePattern: RegExp, versionPattern: RegExp): void {
+    const invalid = packets.filter(
+        p =>
+            typeof p?.name !== 'string' ||
+            !namePattern.test(p.name) ||
+            (p.version !== undefined &&
+                p.version !== '' &&
+                (typeof p.version !== 'string' || !versionPattern.test(p.version))),
+    );
+    if (invalid.length) {
+        throw new Error(`Invalid package name or version: ${invalid.map(p => JSON.stringify(p)).join(', ')}`);
+    }
+}
+
+/**
+ * The arguments of yum that upgrade the given packets, one call per packet
+ *
+ * @param packets the packet names and version information
+ */
+export function yumUpgradeCommands(packets: UpgradePacket[]): string[] {
+    checkPackets(packets, YUM_PACKAGE_NAME, YUM_PACKAGE_VERSION);
+    return packets.map(p => (p.version ? `install -y ${p.name}-${p.version}` : `upgrade -y ${p.name}`));
+}
+
 /** Options of every apt-get call that changes packages, so that it runs without anybody there to answer */
 const APT_UNATTENDED_OPTIONS = [
     // keep a locally changed configuration file, take the default of the package otherwise
@@ -67,17 +103,7 @@ const UPGRADE_MAX_BUFFER = 16 * 1024 * 1024;
  * @param sudo whether apt-get has to run with sudo
  */
 export function aptUpgradeCommand(packets: UpgradePacket[], sudo: boolean): string {
-    const invalid = packets.filter(
-        p =>
-            typeof p?.name !== 'string' ||
-            !APT_PACKAGE_NAME.test(p.name) ||
-            (p.version !== undefined &&
-                p.version !== '' &&
-                (typeof p.version !== 'string' || !APT_PACKAGE_VERSION.test(p.version))),
-    );
-    if (invalid.length) {
-        throw new Error(`Invalid package name or version: ${invalid.map(p => JSON.stringify(p)).join(', ')}`);
-    }
+    checkPackets(packets, APT_PACKAGE_NAME, APT_PACKAGE_VERSION);
 
     return [
         ...(sudo ? ['sudo'] : []),
@@ -382,11 +408,7 @@ export class PacketManager {
             return;
         }
 
-        for (const packet of packets) {
-            const upgradeCmd = packet.version
-                ? `install -y ${packet.name}-${packet.version}`
-                : `upgrade -y ${packet.name}`;
-
+        for (const upgradeCmd of yumUpgradeCommands(packets)) {
             await execAsync(`${(this.sudo ? 'sudo ' : '') + this.manager} ${upgradeCmd}`);
         }
     }

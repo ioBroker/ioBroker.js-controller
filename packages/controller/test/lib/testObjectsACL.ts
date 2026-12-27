@@ -365,4 +365,143 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         });
         assert.strictEqual(await objects.fileExists(openMetaId, 'sub/new.txt'), false);
     }).timeout(2_000);
+
+    describe(`${textName}rights of a limited user`, () => {
+        const limitedUser = 'system.user.limited';
+        /** May write objects, but may neither read nor change users */
+        const options = { user: limitedUser } as const;
+        const admins = { owner: 'system.user.admin', ownerGroup: 'system.group.administrator' } as const;
+        const secretState = 'limited.0.secret';
+        const secretAlias = 'alias.0.limited.secret';
+        const openState = 'limited.0.zopen';
+        const openAlias = 'alias.0.limited.zopen';
+
+        const denied = (promise: Promise<unknown>): Promise<void> => assert.rejects(promise, /permissionError/);
+
+        it('prepares the user, the group and the objects', async () => {
+            const { objects, states } = context;
+            const none = { list: true, read: false, write: false, create: false, delete: false };
+            await objects.setObject('system.group.limited', {
+                type: 'group',
+                common: {
+                    name: 'Limited',
+                    members: [limitedUser],
+                    acl: {
+                        object: { list: true, read: true, write: true, delete: true },
+                        state: { list: true, read: true, write: true, create: true, delete: true },
+                        users: none,
+                        other: { execute: false, http: false, sendto: false },
+                        file: none,
+                    },
+                },
+                native: {},
+                acl: { object: 0x644, ...admins },
+            } as any);
+            for (const id of [limitedUser, 'system.user.victim'] as const) {
+                await objects.setObject(id, {
+                    type: 'user',
+                    common: { name: id, password: 'hash', enabled: true },
+                    native: {},
+                    // everybody may write it, as far as the rights of the object are concerned
+                    acl: { object: 0x666, ...admins },
+                } as any);
+            }
+            for (const [id, mode, alias] of [
+                [secretState, 0x600, undefined],
+                [openState, 0x666, undefined],
+                [secretAlias, 0x600, secretState],
+                [openAlias, 0x666, openState],
+            ] as const) {
+                await objects.setObject(id, {
+                    type: 'state',
+                    common: {
+                        name: id,
+                        type: 'string',
+                        role: 'state',
+                        read: true,
+                        write: true,
+                        custom: { 'history.0': { enabled: true } },
+                        ...(alias ? { alias: { id: alias } } : undefined),
+                    },
+                    native: {},
+                    acl: { object: mode, state: mode, ...admins },
+                } as any);
+            }
+            await states.setState(secretState, { val: 'secret', ack: true });
+            await states.setState(openState, { val: 'open', ack: true });
+        });
+
+        it('setObject keeps the rights of the stored object', async () => {
+            const { objects } = context;
+            const obj = (await objects.getObject(secretState))!;
+            await denied(
+                objects.setObject(secretState, { ...obj, common: { ...obj.common, name: 'x' } } as any, options),
+            );
+            assert.equal((await objects.getObject(secretState))!.common.name, secretState);
+
+            const open = (await objects.getObject(openState))!;
+            await objects.setObject(openState, open, options);
+            await objects.setObject('limited.0.new', { type: 'channel', common: { name: 'n' }, native: {} }, options);
+            assert.ok(await objects.getObject('limited.0.new'));
+        });
+
+        it('changes, creates and deletes no users and groups without the rights for them', async () => {
+            const { objects } = context;
+            const victim = (await objects.getObject('system.user.victim'))!;
+            const user = { type: 'user', common: { name: 'n', password: '', enabled: true }, native: {} } as any;
+            await denied(objects.setObject('system.user.victim', victim, options));
+            await denied(objects.extendObject('system.user.victim', { common: { password: 'x' } }, options));
+            await denied(objects.delObject('system.user.victim', options));
+            await denied(objects.setObject('system.user.created', user, options));
+            await denied(objects.extendObject('system.user.created', user, options));
+            const group = { type: 'group', common: { name: 'n', members: [limitedUser] }, native: {} } as any;
+            await denied(objects.setObject('system.group.administrator', group, options));
+            assert.deepEqual(await objects.getObject('system.user.victim'), victim);
+            assert.ok(!(await objects.getObject('system.user.created')));
+        });
+
+        it('reads no users without the right for them, but the own one', async () => {
+            const { objects } = context;
+            await denied(objects.getObject('system.user.victim', options));
+            assert.ok(await objects.getObject(limitedUser, options));
+            const { rows } = await objects.getObjectView('system', 'user', {}, options);
+            assert.deepEqual(
+                rows.map(row => row.id),
+                [limitedUser],
+            );
+            assert.ok((await objects.getObjectView('system', 'user', {})).rows.length > 1);
+        });
+
+        it('object views leave out what the user may not read', async () => {
+            const { objects } = context;
+            const params = { startkey: 'limited.0.', endkey: 'limited.0.\u9999' };
+            for (const search of ['state', 'custom'] as const) {
+                const ids = async (opts?: typeof options): Promise<string[]> =>
+                    (await objects.getObjectView('system', search, params, opts)).rows.map(row => row.id).sort();
+                assert.deepEqual(await ids(), [secretState, openState], search);
+                assert.deepEqual(await ids(options), [openState], search);
+            }
+        });
+
+        it('getForeignStates with a pattern leaves out what the user may not read', async () => {
+            const { adapter } = context;
+            const read = async (pattern: string, opts?: typeof options): Promise<Record<string, unknown>> => {
+                const result = await adapter.getForeignStatesAsync(pattern, opts);
+                return Object.fromEntries(Object.entries(result).map(([id, state]) => [id, state?.val]));
+            };
+            assert.deepEqual(await read('limited.0.*'), { [secretState]: 'secret', [openState]: 'open' });
+            assert.deepEqual(await read('limited.0.*', options), { [openState]: 'open' });
+            assert.deepEqual(await read('alias.0.limited.*', options), { [openAlias]: 'open' });
+            assert.deepEqual(await read(secretState, options), {});
+        });
+
+        it('checks the states of given objects by their position', async () => {
+            const { adapter, objects } = context;
+            const ids = [secretAlias, openAlias];
+            const _objects = [await objects.getObject(secretAlias), await objects.getObject(openAlias)];
+            const result = await adapter.getForeignStatesAsync(ids, { ...options, _objects } as any);
+            assert.deepEqual(Object.keys(result), [openAlias]);
+            assert.equal(result[openAlias].val, 'open');
+        });
+    });
 }

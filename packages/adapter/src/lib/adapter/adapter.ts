@@ -10005,14 +10005,18 @@ export class AdapterClass extends EventEmitter {
             }
 
             const objs: ioBroker.StateObject[] = [];
+            const allowedIds: string[] = [];
 
-            for (const obj of options._objects) {
+            // the objects belong to the ids by their position, so both have to be filtered together
+            ids.forEach((id, i) => {
+                const obj = options._objects![i];
                 if (obj && this._checkState(obj, options, command)) {
                     objs.push(obj);
+                    allowedIds.push(id);
                 }
-            }
+            });
 
-            return { ids, objs };
+            return { ids: allowedIds, objs };
         }
         const objs: ioBroker.StateObject[] = [];
 
