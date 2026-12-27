@@ -159,6 +159,57 @@ describe('host commands for the log files', () => {
         });
     });
 
+    describe('getLogFile', () => {
+        /**
+         * The answer to a request of a file of the log directory
+         *
+         * @param filename name of the file in the request
+         */
+        async function read(filename: unknown): Promise<Record<string, any>> {
+            const { commands, sendTo } = setup(logFile, controllerDir);
+            await commands.getLogFile(request('getLogFile', { transport: 'file1', filename }));
+            assert.strictEqual(sendTo.callCount, 1);
+            return sendTo.firstCall.args[2];
+        }
+
+        beforeEach(async () => {
+            const configFile = tools.getConfigFileName();
+            const { existsSync } = fs;
+            sinon.stub(fs, 'existsSync').callsFake(file => file === configFile || existsSync(file));
+            sinon.stub(fs, 'readJSONSync').returns({
+                log: { transport: { file1: { type: 'file', filename: path.join(dir, 'log', tools.appName) } } },
+            });
+            await fs.writeFile(path.join(dir, 'secret.txt'), 'secret');
+            await fs.outputFile(path.join(dir, 'log-other', 'secret.txt'), 'secret');
+        });
+
+        afterEach(() => sinon.restore());
+
+        it('reads a file of the log directory', async () => {
+            const { data, gz, size, error } = await read(path.basename(logFile));
+            assert.strictEqual(error, undefined);
+            assert.strictEqual(data.toString(), content);
+            assert.strictEqual(gz, false);
+            assert.strictEqual(size, Buffer.byteLength(content));
+        });
+
+        it('reads nothing outside of the log directory', async () => {
+            const absolute = path.join(dir, 'secret.txt');
+            for (const filename of [
+                '../secret.txt',
+                '../log-other/secret.txt',
+                'x/../../secret.txt',
+                absolute,
+                7,
+                null,
+            ]) {
+                const { data, error } = await read(filename);
+                assert.strictEqual(data, undefined, String(filename));
+                assert.ok(error, String(filename));
+            }
+        });
+    });
+
     describe('searchLogs', () => {
         it('answers with the matching entries of the log files of this host', async () => {
             const { commands, sendTo } = setup(logFile, controllerDir);

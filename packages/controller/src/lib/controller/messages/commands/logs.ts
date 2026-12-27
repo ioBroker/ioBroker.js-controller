@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import { setTimeout as wait } from 'node:timers/promises';
-import { tools } from '@iobroker/js-controller-common';
+import { diskPaths, tools } from '@iobroker/js-controller-common';
 import { SYSTEM_ADAPTER_PREFIX } from '@iobroker/js-controller-common-db/constants';
 import { getConfig } from '@/lib/controller/config.js';
 import { LogReadError, parseGetLogsMessage, readLogTail } from '@/lib/logsReader.js';
@@ -160,7 +160,12 @@ const getLogFile: HostCommand<LogCommandsDeps> = (deps, msg) => {
     }
 
     try {
-        const file = path.join(filename, msg.message.filename);
+        // only a file of the log directory
+        const file = fs.realpathSync(path.join(filename, String(msg.message.filename)));
+        if (!diskPaths.isInside(file, fs.realpathSync(filename))) {
+            messages.sendTo(msg.from, msg.command, { error: 'Cannot find file' }, msg.callback);
+            return;
+        }
         const stat = fs.lstatSync(file);
 
         const data = fs.readFileSync(file);

@@ -9,6 +9,9 @@
 * (@GermanBluefox) Adapters can report what is wrong that only they know (a license that ends, a login that is rejected, a script that stopped, ...): `common.supportedMessages.health` and the message `getHealth` (`HealthRequest`, `HealthAnswer` and `HealthFinding` of `@iobroker/types`). admin shows and counts the findings in its system health
 * (@GermanBluefox) Renaming a directory in the file or JSONL objects DB no longer moves the files of sibling directories whose name starts the same (renaming `demo` broke `demo-next`) (#3781)
 * (@GermanBluefox) Avoid DB closed errors of the controller and compact groups during shutdown (#3783)
+* (@GermanBluefox) `setObject` with a user respects the rights of the stored object, as `extendObject` does, and users and groups need the rights for users (`acl.users`) for reading, writing, creating and deleting
+* (@GermanBluefox) Object views and `getForeignStates` with a pattern respect the rights of the user
+* (@GermanBluefox) Improved the check of the parameters of host commands
 * (@GermanBluefox) The objects and states server of the jsonl and file databases looks up subscriptions without wildcard directly instead of testing a regex for each of them on every change. With many aliases, whose source states are all subscribed individually, this took most of the CPU time of the controller (#3785)
 * (@GermanBluefox) Fixed renaming in the file and JSONL objects DB failing with `Cannot convert undefined or null to object` if no file of the same ID was read or written since the start of the controller: the files were renamed on the disk, but their rights and mime types were lost
 * (@GermanBluefox) Fixed the file and JSONL objects DB losing the rights and mime types of files written within the last second when an empty directory of the same ID was deleted

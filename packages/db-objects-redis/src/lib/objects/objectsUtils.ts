@@ -657,6 +657,63 @@ export function checkObject(
 }
 
 /**
+ * Check the rights for users and groups (`acl.users` of the groups of the user), which `system.user.*` and
+ * `system.group.*` need in addition to the rights for objects. Every other object passes.
+ *
+ * @param id The id of the object
+ * @param userContext The user and the rights of the user
+ * @param operation What is to be done with the object
+ */
+function checkUsersRight(
+    id: string,
+    userContext: UserContext,
+    operation: 'read' | 'write' | 'create' | 'delete',
+): boolean {
+    if (typeof id !== 'string' || (!id.startsWith(USER_STARTS_WITH) && !id.startsWith(GROUP_STARTS_WITH))) {
+        return true;
+    }
+    if (
+        userContext.user === CONSTS.SYSTEM_ADMIN_USER ||
+        userContext.group === CONSTS.SYSTEM_ADMIN_GROUP ||
+        userContext.groups?.includes(CONSTS.SYSTEM_ADMIN_GROUP)
+    ) {
+        return true;
+    }
+    // who is logged in may know his own name and icon
+    return (operation === 'read' && id === userContext.user) || !!userContext.acl.users?.[operation];
+}
+
+/**
+ * Check if the user may read a stored object. The general right to read or list objects is checked before.
+ *
+ * @param obj The stored object
+ * @param userContext The user and the rights of the user
+ */
+export function mayReadObject(obj: ioBroker.AnyObject | null, userContext: UserContext): boolean {
+    return checkObject(obj, userContext, CONSTS.ACCESS_READ) && (!obj || checkUsersRight(obj._id, userContext, 'read'));
+}
+
+/**
+ * Check if the user may write or delete an object. The general right to write or delete objects is checked before.
+ *
+ * @param id The id of the object
+ * @param oldObj The stored object, null if there is none yet
+ * @param userContext The user and the rights of the user
+ * @param isDelete The object is to be deleted
+ */
+export function mayWriteObject(
+    id: string,
+    oldObj: ioBroker.AnyObject | null,
+    userContext: UserContext,
+    isDelete = false,
+): boolean {
+    return (
+        checkObject(oldObj, userContext, CONSTS.ACCESS_WRITE) &&
+        checkUsersRight(id, userContext, isDelete ? 'delete' : oldObj ? 'write' : 'create')
+    );
+}
+
+/**
  * Check whether the given user is allowed to access an object and call back with the effective options
  *
  * @param objects The objects database client
