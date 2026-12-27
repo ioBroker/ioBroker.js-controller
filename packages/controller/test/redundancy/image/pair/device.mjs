@@ -30,7 +30,10 @@ http.createServer((req, res) => {
         }
         res.end();
     });
-}).listen(8080);
+}).listen(8080, function () {
+    // old commands must not be lost just because this end has closed the connection
+    this.keepAliveTimeout = 120_000;
+});
 
 setInterval(() => {
     const request = http.get({ host: '172.30.0.10', port: 8123, timeout: 500, agent: false }, res => {

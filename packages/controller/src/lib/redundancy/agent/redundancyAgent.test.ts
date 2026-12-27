@@ -36,6 +36,8 @@ describe('Heartbeat', () => {
 
     /** Who has the shared address */
     let owner: string | null;
+    /** Hosts that forget what killed instances wanted to send */
+    const forgetful = new Set<string>();
     /** Both controllers always have the same data */
     let position: ChangePosition;
     let dir: string;
@@ -71,6 +73,8 @@ describe('Heartbeat', () => {
             holdAddress: () => Promise.resolve(void (owner = address)),
             dropAddress: () => Promise.resolve(void (owner = owner === address ? null : owner)),
             announceAddress: () => Promise.resolve(),
+            forgetUnsentData: isForgotten =>
+                Promise.resolve(void (isForgotten ? forgetful.add(address) : forgetful.delete(address))),
             isAddressInUse: () => Promise.resolve(owner !== null && owner !== address),
             watchRouter: onAnswer => {
                 const timer = setInterval(onAnswer, 100);
@@ -136,6 +140,7 @@ describe('Heartbeat', () => {
         // the same data and priority: the higher address decides
         await until(() => b.roles[0] === 'master' && a.roles[0] === 'slave');
         await until(() => owner === '127.0.0.12');
+        assert.deepEqual([...forgetful], ['127.0.0.11'], 'only the master delivers everything');
         await wait(1_000);
 
         const start = Date.now();

@@ -520,12 +520,12 @@ export class Election {
             return;
         }
 
+        this.#cutOffSince = !router && partner?.router ? (this.#cutOffSince ?? now) : null;
         if (!partner?.synchronized) {
+            // with a pulled cable it takes the other path for the data, and has everything again a moment later
             this.#moveRequested = false;
-            this.#cutOffSince = null;
             return;
         }
-        this.#cutOffSince = !router && partner.router ? (this.#cutOffSince ?? now) : null;
         const isCutOff = this.#cutOffSince !== null && now - this.#cutOffSince >= this.#leaseTime;
         if (this.#moveRequested || isCutOff) {
             const reason = isCutOff ? 'Only the other host sees the router' : 'The user moves the role';

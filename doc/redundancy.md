@@ -80,7 +80,7 @@ The developer says in `io-package.json` what the adapter can do:
 }
 ```
 
-The user chooses the mode in the instance, an update of the adapter keeps it. He can also use other settings on each host, and bind an instance to a host:
+The user chooses the mode in admin (tab "Hosts", symbol with two arrows) or in the object of the instance, an update of the adapter keeps it. He can also use other settings on each host, and bind an instance to a host:
 
 ```json
 {
@@ -136,6 +136,7 @@ The code and its reasons are in `election.ts`. In short:
 - The slave takes over if it does not hear the master for 2 s, sees the router, has all data, and nobody has the shared address.
 - The master stops after 1 s if it neither gets answers nor sees the router. If only the other host sees the router, it gives its role away.
 - A host that hangs loses the role by itself: the kernel removes the shared address after 2 s if it is not renewed.
+- Linux tries to deliver the data of a killed process for more than a minute. If the network cable of the master is pulled and comes back later, a device would still get its last commands, although the other host already controls it. So the agent sets `net.ipv4.tcp_orphan_retries` to 1 as long as its host is not the master.
 - If a host stops, its agent tells it the other one, so that does not have to wait.
 - Without a master the host with the newer data wins, then the higher `priority`, then the higher address.
 - A slave without all data never takes over by itself.
@@ -160,6 +161,6 @@ Ordinary hosts of a multihost system can use the databases of the pair. They nee
 
 ## Not done yet
 
-- the page in admin
+- Admin can show the pair, move the role and change the settings of the instances (branch `feature/redundancy` of ioBroker.admin), but the setup is only possible with the CLI. The address of the slave shows nothing in the browser
 - npm packages that the adapter `javascript` installs for scripts
 - Python adapters always work as `cold`

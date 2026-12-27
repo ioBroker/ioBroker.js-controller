@@ -173,6 +173,9 @@ describe('Redundant pair in containers', function () {
         async () => {
             await pair.pull(master, 'main');
             await waitForSlave();
+            await pair.plugAll();
+            // the kernel would still deliver old commands of the instances that were killed
+            await wait(8_000);
         },
         'other',
     );

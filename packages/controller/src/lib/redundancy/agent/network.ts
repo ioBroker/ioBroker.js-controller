@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { execFileAsync } from '@iobroker/js-controller-common-db/tools';
 
@@ -12,6 +13,11 @@ export interface Network {
     announceAddress: () => Promise<void>;
     /** Ask whether another host has the shared address */
     isAddressInUse: () => Promise<boolean>;
+    /**
+     * Forget what killed processes wanted to send, or go on trying to deliver it. Otherwise a device gets an old command
+     * as soon as the cable is plugged in again, while the other host already controls it
+     */
+    forgetUnsentData: (isForgotten: boolean) => Promise<void>;
     /** Call a function whenever the router answers, until the returned function is called */
     watchRouter: (onAnswer: () => void) => () => void;
 }
@@ -37,12 +43,21 @@ const ADDRESS_LIFETIME = 2;
 const ARP_TIMEOUT = 400;
 /** Seconds between two questions to the router */
 const PING_INTERVAL = 0.2;
+/**
+ * How often the kernel sends the data of a process again that has ended. The default 0 means 8 times, so it can arrive
+ * after more than a minute. With 1 it ends after less than a second, before the other host takes over
+ */
+const ORPHAN_RETRIES_FILE = '/proc/sys/net/ipv4/tcp_orphan_retries';
 /** Pause before `ping` is started again, in ms */
 const PING_RESTART = 500;
 
 /** The network of a Linux host. It needs root and the packages iproute2, iputils-ping and iputils-arping */
 export class LinuxNetwork implements Network {
     readonly #options: LinuxNetworkOptions;
+    /** What the administrator has set in {@link ORPHAN_RETRIES_FILE} */
+    #orphanRetries: string | null = null;
+    /** The last change of it, so they stay in their order */
+    #orphanChange: Promise<void> = Promise.resolve();
 
     /**
      * @param options the options
@@ -119,6 +134,25 @@ export class LinuxNetwork implements Network {
                 resolve(code === 1);
             });
         });
+    }
+
+    /**
+     * Forget what killed processes wanted to send, or go on trying to deliver it
+     *
+     * @param isForgotten whether to forget it
+     */
+    forgetUnsentData(isForgotten: boolean): Promise<void> {
+        const change = async (): Promise<void> => {
+            const current = (await fs.readFile(ORPHAN_RETRIES_FILE, 'utf8')).trim();
+            // 1 can be left from an agent that was killed
+            this.#orphanRetries ??= current === '1' ? '0' : current;
+            const value = isForgotten ? '1' : this.#orphanRetries;
+            if (value !== current) {
+                await fs.writeFile(ORPHAN_RETRIES_FILE, value);
+            }
+        };
+        this.#orphanChange = this.#orphanChange.catch(() => {}).then(change);
+        return this.#orphanChange;
     }
 
     /**

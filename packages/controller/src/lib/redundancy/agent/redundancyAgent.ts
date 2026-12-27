@@ -109,6 +109,7 @@ export class RedundancyAgent {
         } = this.#options;
         // the last run could have ended without cleaning up
         await network.dropAddress();
+        await this.#forgetUnsentData(true);
 
         for (const name of ['main', 'direct'] as const) {
             const addresses = config[name];
@@ -148,6 +149,20 @@ export class RedundancyAgent {
             this.#leaseFile = null;
         }
         await this.#dropAddress();
+        await this.#forgetUnsentData(false);
+    }
+
+    /**
+     * Forget what killed instances wanted to send, or go on trying to deliver it
+     *
+     * @param isForgotten whether to forget it
+     */
+    async #forgetUnsentData(isForgotten: boolean): Promise<void> {
+        await this.#options.network
+            .forgetUnsentData(isForgotten)
+            .catch(e =>
+                this.#log('warn', `Cannot change what happens with the data of killed instances: ${e.message}`),
+            );
     }
 
     /**
@@ -241,6 +256,7 @@ export class RedundancyAgent {
         this.#writeLease(false);
         session.timers.forEach(timer => clearInterval(timer));
         session.socket.destroy();
+        void this.#forgetUnsentData(true);
         const killed = session.processes.kill();
         this.#log('warn', `${reason}, the other host can take over${killed ? `. Killed ${killed} processes` : ''}`);
         // Nothing controls the devices anymore. As soon as the address is free too, the other host does not have to wait
@@ -348,11 +364,13 @@ export class RedundancyAgent {
             }
             session.position = position;
             this.#writeLease(true);
+            void this.#forgetUnsentData(false);
             for (const delay of ANNOUNCE_AFTER) {
                 session.timers.add(setTimeout(() => this.#announceAddress(session), delay));
             }
         } else {
             this.#writeLease(false);
+            void this.#forgetUnsentData(true);
             void this.#dropAddress();
         }
         const { epochId } = session;
