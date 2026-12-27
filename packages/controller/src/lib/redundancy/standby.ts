@@ -20,6 +20,8 @@ export async function waitUntilMaster(): Promise<RedundancyManager | null> {
         return null;
     }
 
+    // the same name as on the master
+    process.title = `${tools.appName}.js-controller`;
     const logPrefix = `host.${tools.getHostName()}`;
     const setupLogger = await createSetupLogger();
     const { version } = fs.readJSONSync(path.join(tools.getControllerDir(), 'package.json'));
@@ -32,7 +34,12 @@ export async function waitUntilMaster(): Promise<RedundancyManager | null> {
         version,
     });
 
+    let isStopping = false;
     const stop = (): void => {
+        if (isStopping) {
+            return;
+        }
+        isStopping = true;
         setupLogger.info(`${logPrefix} terminated`);
         manager
             .close()
@@ -40,8 +47,10 @@ export async function waitUntilMaster(): Promise<RedundancyManager | null> {
             .catch(e => setupLogger.error(`${logPrefix} Cannot close the databases: ${e.message}`))
             .finally(() => process.exit());
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    // Not `once`: the lock of the databases ends the process at once if nobody else listens to the signal anymore, and
+    // then this host needs a whole copy after every restart
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
 
     setupLogger.info(`${logPrefix} This host belongs to a redundant pair, looking for the master`);
     await manager.start();

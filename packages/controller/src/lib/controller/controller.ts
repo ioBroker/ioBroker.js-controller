@@ -373,7 +373,6 @@ export class Controller {
             this.#pairStatus = new PairStatusReporter({
                 pair: this.#redundancy,
                 settings: this.#config.redundancy!,
-                version: this.#version,
                 states,
                 notificationHandler,
                 move: () => this.#restartSelf(),

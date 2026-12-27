@@ -154,6 +154,21 @@ describe('Redundant pair in containers', function () {
     );
 
     check(
+        'js-controller of the slave is restarted',
+        async () => {
+            const log = '/opt/iobroker/log/iobroker.current.log';
+            const getCopies = async (): Promise<number> =>
+                (await pair.exec(slave, 'cat', log)).split('getting a whole copy').length;
+            const before = await getCopies();
+            await pair.kill(slave, 'TERM', '^iobroker.js-controller');
+            await wait(3_000);
+            await pair.waitUntilHealthy();
+            assert.equal(await getCopies(), before, 'it only gets what it has missed');
+        },
+        'same',
+    );
+
+    check(
         'network cable of the master is pulled',
         async () => {
             await pair.pull(master, 'main');

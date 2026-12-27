@@ -15,6 +15,8 @@ const WARNING_TIME = 5 * 60_000;
 
 /** What the reporter needs to know about the pair */
 export interface ReportedPair {
+    /** Version of js-controller of this host */
+    version: string;
     /** Last report of the agent */
     status: PairStatus | null;
     /** What the slave says about itself, null if it is not connected */
@@ -31,8 +33,6 @@ export interface PairStatusReporterOptions {
     pair: ReportedPair;
     /** Settings of the pair in iobroker.json */
     settings: Pick<NonNullable<ioBroker.IoBrokerJson['redundancy']>, 'main' | 'direct' | 'sharedAddress'>;
-    /** Version of js-controller of this host */
-    version: string;
     /** The states database */
     states: Pick<StatesClient, 'setState' | 'subscribe'>;
     /** ID of the host object */
@@ -215,8 +215,7 @@ export class PairStatusReporter {
 
     /** What does not work on the other host */
     #getProblems(): Record<string, string> {
-        const { pair, version } = this.#options;
-        const { slaveInfo } = pair;
+        const { slaveInfo, version } = this.#options.pair;
         return {
             ...(slaveInfo &&
                 slaveInfo.version !== version && {

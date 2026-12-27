@@ -44,6 +44,7 @@ describe('Status of a redundant pair', () => {
         messages = [];
         moves = 0;
         pair = {
+            version: '8.1.0',
             status: createStatus(),
             slaveInfo: { version: '8.1.0', problems: {}, devices: ['/dev/ttyUSB7'] },
             behind: 0,
@@ -56,7 +57,6 @@ describe('Status of a redundant pair', () => {
                 direct: { address: '10.10.10.1', partner: '10.10.10.2' },
                 sharedAddress: '192.168.1.10/24',
             },
-            version: '8.1.0',
             hostObjectPrefix: HOST,
             states: {
                 setState: (id: string, { val }: ioBroker.SettableState) => {

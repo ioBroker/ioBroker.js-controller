@@ -150,6 +150,11 @@ export class RedundancyManager {
         return this.#standby;
     }
 
+    /** Version of js-controller of this host, with its pre-release */
+    get version(): string {
+        return this.#options.version;
+    }
+
     /** What the slave says about itself, null if it is not connected */
     get slaveInfo(): SlaveInfo | null {
         return this.#server.slaveInfo;
