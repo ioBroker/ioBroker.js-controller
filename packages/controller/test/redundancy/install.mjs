@@ -48,7 +48,23 @@ npm(
     ['install', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund', path.join(temp, 'controller.tgz')],
     target,
 );
-fs.cpSync(path.join(here, 'image', 'adapter'), path.join(target, 'node_modules', 'iobroker.pairtest'), {
-    recursive: true,
-});
+const adapter = path.join(here, 'image', 'adapter');
+fs.cpSync(adapter, path.join(target, 'node_modules', 'iobroker.pairtest'), { recursive: true });
+
+// later versions of the adapter for the test of an update, the device offers them
+const updates = path.join(here, 'image', 'packages');
+fs.rmSync(updates, { recursive: true, force: true });
+fs.mkdirSync(updates);
+for (const version of ['1.1.0', '1.2.0']) {
+    const source = path.join(temp, 'adapter');
+    fs.cpSync(adapter, source, { recursive: true });
+    for (const name of ['package.json', 'io-package.json']) {
+        const file = path.join(source, name);
+        fs.writeFileSync(
+            file,
+            fs.readFileSync(file, 'utf8').replace(/"version": "1\.0\.0"/, `"version": "${version}"`),
+        );
+    }
+    npm(['pack', '--silent', '--pack-destination', updates], source);
+}
 fs.rmSync(temp, { recursive: true, force: true });

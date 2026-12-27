@@ -15,9 +15,7 @@ const RETRY_DELAY = 10 * 60_000;
 export interface NeededAdapter {
     /** Name without `ioBroker.` */
     name: string;
-    /**
-     *
-     */
+    /** Version the master has */
     version: string;
     /** Where the master has it from */
     installedFrom?: string;

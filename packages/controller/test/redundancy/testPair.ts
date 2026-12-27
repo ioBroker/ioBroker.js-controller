@@ -222,6 +222,20 @@ describe('Redundant pair in containers', function () {
     );
 
     check(
+        'adapter is updated',
+        async () => {
+            const getVersion = async (host: HostName): Promise<string> =>
+                JSON.parse(await pair.exec(host, 'cat', '/opt/iobroker/node_modules/iobroker.pairtest/io-package.json'))
+                    .common.version;
+            const version = (await getVersion(master)) === '1.1.0' ? '1.2.0' : '1.1.0';
+            const url = `http://172.30.0.20:8080/packages/iobroker.pairtest-${version}.tgz`;
+            await pair.runCli(master, 'url', url, 'pairtest');
+            await pair.waitUntil('the slave has it too', async () => (await getVersion(slave)) === version, 60_000);
+        },
+        'same',
+    );
+
+    check(
         'controller of the master is stopped, e.g. for an update',
         async () => {
             await pair.kill(master, 'TERM', '^iobroker.js-controller');

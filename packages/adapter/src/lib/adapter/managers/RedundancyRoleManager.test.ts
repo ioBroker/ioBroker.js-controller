@@ -35,7 +35,7 @@ describe('RedundancyRoleManager', () => {
             config,
             isCompact,
             leaseFile,
-            onIgnored: (method, id) => events.push(`${method} ${id}`),
+            onIgnored: (method, id) => events.push(`${method} ${id as string}`),
             onChange: role => events.push(role),
             onOrphaned: () => events.push('orphaned'),
         });

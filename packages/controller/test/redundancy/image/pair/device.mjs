@@ -1,4 +1,5 @@
 // A device of the pair: it gets commands from the adapter, and asks the shared address for values itself
+import fs from 'node:fs';
 import http from 'node:http';
 
 const commands = [];
@@ -20,6 +21,11 @@ http.createServer((req, res) => {
             const [normal, prepared, bound] = [0, 1, 2].map(get);
             res.end(JSON.stringify({ commands: normal, prepared, bound, answers: answers.filter(isNew), objects }));
             return;
+        } else if (/^\/packages\/[\w.-]+\.tgz$/.test(req.url)) {
+            res.end(fs.readFileSync(req.url));
+            return;
+        } else if (req.url.startsWith('/npm/')) {
+            res.statusCode = 404;
         }
         res.end();
     });

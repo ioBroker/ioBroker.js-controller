@@ -17,9 +17,7 @@ const TEMP_DIR = 'redundancy-folders.tmp';
 export interface FolderFile {
     /** Path below the data directory, with slashes */
     path: string;
-    /**
-     *
-     */
+    /** Size in bytes */
     size: number;
     /** Time of the last change in ms */
     mtime: number;
@@ -31,9 +29,7 @@ export interface FolderFile {
 export interface FolderList {
     /** Directories and files that were read, paths below the data directory. Everything else in them was deleted */
     folders: string[];
-    /**
-     *
-     */
+    /** All files in them */
     files: FolderFile[];
 }
 
