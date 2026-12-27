@@ -3,6 +3,7 @@ import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { setTimeout as wait } from 'node:timers/promises';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import pidUsage from 'pidusage';
 import deepClone from 'deep-clone';
@@ -152,6 +153,9 @@ const { FORBIDDEN_CHARS } = tools;
 // eslint-disable-next-line unicorn/prefer-module
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url || `file://${__filename}`));
 tools.ensureDNSOrder();
+
+/** Pause before the host of the instance is read again after a lost connection, in ms */
+const FENCE_RETRY_INTERVAL = 200;
 
 /**
  * Here we define dynamically created methods
@@ -13737,25 +13741,34 @@ export class AdapterClass extends EventEmitter {
         this._aliveTs = undefined;
 
         const limitMs = (this._config.objects.connectTimeout || 2_000) * 2;
-        let timer: NodeJS.Timeout | undefined;
-        let obj: ioBroker.AnyObject | null;
-        try {
-            obj = await Promise.race([
-                this.#objects.getObjectForFence(`system.adapter.${this.namespace}`),
-                new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => reject(new Error(`no answer within ${limitMs} ms`)), limitMs);
-                }),
-            ]);
-        } catch (e) {
-            this._fenced = true;
-            // a normal error code, so the controller restarts the instance with its usual delay
-            this.terminate(
-                `Cannot confirm the host of this instance after ${reason}: ${e.message}`,
-                EXIT_CODES.NO_CONNECTION_TO_OBJ_DB,
-            );
-            return false;
-        } finally {
-            clearTimeout(timer);
+        const end = Date.now() + limitMs;
+        let obj: ioBroker.AnyObject | null | undefined;
+        while (obj === undefined) {
+            let timer: NodeJS.Timeout | undefined;
+            try {
+                obj = await Promise.race([
+                    this.#objects.getObjectForFence(`system.adapter.${this.namespace}`),
+                    new Promise<never>((_, reject) => {
+                        const left = Math.max(0, end - Date.now());
+                        timer = setTimeout(() => reject(new Error(`no answer within ${limitMs} ms`)), left);
+                    }),
+                ]);
+            } catch (e) {
+                // Both databases do not always lose their connections at the same time, so this one may be back in a moment
+                if (Date.now() + FENCE_RETRY_INTERVAL < end && !this.terminated && this.#objects) {
+                    await wait(FENCE_RETRY_INTERVAL);
+                    continue;
+                }
+                this._fenced = true;
+                // a normal error code, so the controller restarts the instance with its usual delay
+                this.terminate(
+                    `Cannot confirm the host of this instance after ${reason}: ${e.message}`,
+                    EXIT_CODES.NO_CONNECTION_TO_OBJ_DB,
+                );
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
         }
 
         const host = (obj as ioBroker.InstanceObject | null)?.common?.host;

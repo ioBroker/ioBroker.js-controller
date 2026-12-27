@@ -35,6 +35,8 @@ describe('Redundant pair in containers', function () {
     this.timeout(420_000);
 
     const pair = new Pair();
+    /** Objects that got lost in the last moment, only with Redis */
+    const acceptedLosses = new Set<string>();
     let master: HostName;
     let slave: HostName;
     /**
@@ -81,8 +83,10 @@ describe('Redundant pair in containers', function () {
                 const { objects } = await pair.getDump(next);
                 // Redis confirms an object before the slave has it, so the last ones can get lost
                 const end = seen.commands.findLast(({ host }) => host === master)?.time ?? 0;
+                const missing = seen.objects.filter(({ id }) => !objects[`cfg.o.${id}`] && !acceptedLosses.has(id));
                 const isTooLate = (time: number): boolean => IS_REDIS && Math.abs(time - end) < REDIS_LOSS;
-                const lost = seen.objects.filter(({ time, id }) => !objects[`cfg.o.${id}`] && !isTooLate(time));
+                missing.filter(({ time }) => isTooLate(time)).forEach(({ id }) => acceptedLosses.add(id));
+                const lost = missing.filter(({ id }) => !acceptedLosses.has(id));
                 assert.deepEqual(lost, [], 'no confirmed object is lost');
 
                 const [cold, hot, other] = [seen.commands, seen.prepared, seen.ordinary].map(commands =>
