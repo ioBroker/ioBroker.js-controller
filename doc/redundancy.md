@@ -29,12 +29,12 @@ npm ci --ignore-scripts && npm run build
 node packages/controller/test/redundancy/pack.mjs
 ```
 
-Make a backup first, then install the file on both hosts:
+Make a backup first, then copy the file to `/opt/iobroker` on both hosts and install it. It has to stay there, npm may need it again later:
 
 ```bash
 iobroker stop
 cd /opt/iobroker
-sudo -H -u iobroker npm install /tmp/iobroker.js-controller-<version>.tgz
+sudo -H -u iobroker npm install ./iobroker.js-controller-<version>.tgz
 iobroker start
 ```
 
