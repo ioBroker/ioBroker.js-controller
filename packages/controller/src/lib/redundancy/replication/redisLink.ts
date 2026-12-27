@@ -145,8 +145,8 @@ export class RedisLink implements MasterLink {
             }
             let socket: net.Socket | null = null;
             try {
-                socket = await connectToPartner(address, key);
-                this.#sockets.set(socket, address);
+                // known from the beginning, so `close` can end the attempt
+                socket = await connectToPartner(address, key, created => this.#sockets.set(created, address));
                 await this.#pass(socket, redis, database);
                 this.#lastError = '';
                 break;
@@ -155,9 +155,9 @@ export class RedisLink implements MasterLink {
                 logger[message === this.#lastError ? 'debug' : 'info'](`${logPrefix} ${message}`);
                 this.#lastError = message;
             } finally {
-                if (socket) {
-                    this.#sockets.delete(socket);
-                    socket.destroy();
+                socket?.destroy();
+                for (const [created] of this.#sockets) {
+                    created.destroyed && this.#sockets.delete(created);
                 }
             }
         }
