@@ -80,10 +80,19 @@ export class StandbyInstances {
         this.#timer ??= setInterval(() => void this.#update(), UPDATE_INTERVAL);
     }
 
-    /** Try to start the instances that do not run without waiting, e.g. as their adapter has just been installed */
-    retry(): void {
+    /**
+     * An adapter was installed. Its instances start without waiting, the running ones again, as they have the old code
+     *
+     * @param name name of the adapter
+     */
+    adapterInstalled(name: string): void {
         for (const entry of this.#instances.values()) {
-            entry.startAt = 0;
+            if (entry.instance.common.name === name) {
+                entry.startAt = 0;
+                entry.process?.removeAllListeners('exit');
+                entry.process?.kill('SIGKILL');
+                entry.process = null;
+            }
         }
     }
 

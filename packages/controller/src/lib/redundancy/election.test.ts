@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { ChangePosition as Position } from '@iobroker/db-base';
 import { Election, type Heartbeat } from './election.js';
 import {
     MAX_CONFLICT,
@@ -120,6 +121,35 @@ describe('Election of the master', () => {
         election.receive(5_000, { ...recorded, sentAt: 5_000, echo: { session: 'new', sentAt: 4_900 } });
         election.tick(5_000);
         assert.deepEqual(roles, ['slave']);
+    });
+
+    it('starts an epoch that is newer than the ones of all databases', () => {
+        // e.g. the states are in Redis, and the power has failed before it has stored the last epoch
+        const create = (epoch: number): Position => ({ epoch, epochId: `epoch ${epoch}`, seq: 1 });
+        const epochs: number[] = [];
+        const election = new Election(0, {
+            hostId: 'A',
+            session: 'A',
+            startWaitTime: 0,
+            getPosition: () => ({ objects: create(2), states: create(1), files: create(2) }),
+            onRole: (role, _reason, epoch) => role === 'master' && epochs.push(epoch),
+        });
+        let now = 0;
+        for (; now < 5_000 && election.role !== 'master'; now += 200) {
+            election.routerSeen(now);
+            if (election.tick(now).checkAddress) {
+                election.addressChecked(now, false);
+            }
+        }
+        assert.deepEqual(epochs, [3]);
+
+        // the same with the other host
+        const { heartbeat } = election.tick(now);
+        const position = { objects: create(7), states: create(5), files: create(7) };
+        const partner = { ...heartbeat, hostId: 'B', session: 'B', role: 'starting' as const, position };
+        election.receive(now, { ...partner, echo: { session: 'A', sentAt: now } });
+        election.tick(now + 100);
+        assert.deepEqual(epochs, [3, 8]);
     });
 
     describe('start', () => {
@@ -409,6 +439,23 @@ describe('Election of the master', () => {
             B.process!.election.force(B.now(sim.time));
             sim.run(5_000);
             assert.equal(sim.master, B);
+        });
+
+        simulate('slave is cut off, and the master fails before it is back: it waits with old data', (sim, A) => {
+            startPair(sim);
+            sim.break('direct line');
+            sim.break('main cable B');
+            sim.run(5_000 + sim.random() * MINUTE);
+            sim.powerOff(A);
+            sim.run(sim.random() * MINUTE);
+            sim.repair('direct line');
+            sim.repair('main cable B');
+            sim.run(sim.random() * 8 * MINUTE);
+            assert.equal(sim.master, null);
+            sim.powerOn(A);
+            sim.runUntil(() => sim.master === A, 10_000);
+            // this also checks that no confirmed object is lost
+            checkHealthy(sim);
         });
 
         simulate(

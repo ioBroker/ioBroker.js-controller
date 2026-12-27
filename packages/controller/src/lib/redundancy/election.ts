@@ -2,6 +2,7 @@ import {
     NO_DATA_EPOCH,
     comparePositions,
     getEpoch,
+    getHighestEpoch,
     isSamePosition,
     isUpToDate,
     positionToString,
@@ -94,6 +95,18 @@ export interface ElectionOptions {
      * @param epoch the epoch to start, if the host is the master
      */
     onRole: (role: RedundancyRole, reason: string, epoch: number) => void;
+}
+
+/** What a host waits for, if there is no master and the partner does not answer */
+export interface Waiting {
+    /** Whether this host has any data, otherwise it cannot start alone */
+    hasData: boolean;
+    /** Whether it sees the router, otherwise it does not start alone */
+    seesRouter: boolean;
+    /** Whether the partner can have newer data */
+    mayBeOutdated: boolean;
+    /** Milliseconds until it starts alone. `Infinity` or null if only the user can decide it */
+    rest: number | null;
 }
 
 /** What the host has to do after a tick */
@@ -251,6 +264,28 @@ export class Election {
         return this.#mayBeOutdated;
     }
 
+    /**
+     * What this host waits for, if nobody is the master and the partner does not answer
+     *
+     * @param now the current time
+     * @returns null if it does not wait
+     */
+    getWaiting(now: number): Waiting | null {
+        const isSynchronized = this.#role === 'slave' && this.#synchronized;
+        if (this.#role === 'master' || isSynchronized || now - this.#aliveAt < this.#takeoverTime) {
+            return null;
+        }
+        const since = Math.max(this.#waitSince, this.#aliveAt);
+        const hasData = getEpoch(this.#getPosition()) !== NO_DATA_EPOCH;
+        return {
+            hasData,
+            seesRouter: this.#seesRouter(now),
+            mayBeOutdated: this.#mayBeOutdated,
+            // a slave that has not got everything only starts if the user wants it
+            rest: this.#role === 'slave' || !hasData ? null : Math.max(0, since + this.#getWaitTime() - now),
+        };
+    }
+
     /** Whether this host was the master and waits for the partner to take over with all changes */
     get yields(): boolean {
         return this.#yieldsUntil !== null;
@@ -353,7 +388,7 @@ export class Election {
         this.#receivedAt = now;
         this.#aliveAt = now;
         this.#addressInUse = 0;
-        this.#highestEpoch = Math.max(this.#highestEpoch, getEpoch(heartbeat.position));
+        this.#highestEpoch = Math.max(this.#highestEpoch, getHighestEpoch(heartbeat.position));
         this.#echoedAt = Math.max(this.#echoedAt, echo.sentAt);
     }
 
@@ -412,7 +447,7 @@ export class Election {
      */
     tick(now: number): ElectionStep {
         const position = this.#getPosition();
-        this.#highestEpoch = Math.max(this.#highestEpoch, getEpoch(position));
+        this.#highestEpoch = Math.max(this.#highestEpoch, getHighestEpoch(position));
         if (this.#partner?.role === 'stopped') {
             // nobody has to wait for its next sign of life
             this.#aliveAt = -Infinity;
@@ -522,7 +557,7 @@ export class Election {
             this.#nextAddressCheck = null;
             this.#partnerCanTakeOver = this.#canBecomeMaster(partner);
             const isOtherData = partner.position.objects.epochId !== position.objects.epochId;
-            if (isOtherData && getEpoch(partner.position) >= getEpoch(position)) {
+            if (isOtherData && getHighestEpoch(partner.position) >= getEpoch(position)) {
                 // It was the master while this host was off. Without a newer epoch its data would look like the better one
                 this.#highestEpoch++;
                 this.#onRole('master', 'The other host has different data of the same epoch', this.#highestEpoch);
@@ -581,6 +616,16 @@ export class Election {
      */
     #checkFollower(now: number, position: PairPosition): void {
         const partner = this.#partner;
+        if (
+            this.#role === 'slave' &&
+            this.#synchronized &&
+            !this.#seesRouter(now) &&
+            now - this.#receivedAt >= 2 * this.#takeoverTime
+        ) {
+            // The master may still work, and soon it does not wait for this host anymore, see `#checkMaster`
+            this.#lookForPartner(now, 'This host is cut off from the network');
+            return;
+        }
         if (!partner || partner.role === 'stopped' || now - this.#receivedAt >= this.#takeoverTime) {
             return;
         }
@@ -661,11 +706,15 @@ export class Election {
         if (!this.#seesRouter(now) || now - this.#routerSince < this.#leaseTime) {
             return false;
         }
-        const waitTime = this.#waitTime ?? (this.#mayBeOutdated ? this.#outdatedWaitTime : this.#startWaitTime);
         return (
             (this.#role === 'slave' && this.#synchronized && this.#echoedAt >= this.#synchronizedSince) ||
-            (this.#role === 'starting' && now - Math.max(this.#waitSince, this.#aliveAt) >= waitTime)
+            (this.#role === 'starting' && now - Math.max(this.#waitSince, this.#aliveAt) >= this.#getWaitTime())
         );
+    }
+
+    /** How long this host waits for the partner before it starts alone */
+    #getWaitTime(): number {
+        return this.#waitTime ?? (this.#mayBeOutdated ? this.#outdatedWaitTime : this.#startWaitTime);
     }
 
     /**

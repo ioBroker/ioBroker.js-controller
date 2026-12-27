@@ -24,6 +24,43 @@ const ANSWER_TIMEOUT_MS = 10_000;
 /** The commands that install the agent as a service */
 const SERVICE_FILE = '/etc/systemd/system/iobroker-redundancy.service';
 
+/** Answer of the redundancy agent */
+interface AgentAnswer {
+    type: string;
+    /** Why something is not possible */
+    message?: string;
+    /** Role of this host, null if js-controller does not run */
+    role?: 'starting' | 'slave' | 'master' | null;
+    /** What this host waits for */
+    waiting?: string | null;
+}
+
+/**
+ * Send a message to the redundancy agent of this host
+ *
+ * @param message the message
+ * @param message.type what it has to do
+ * @returns its answer
+ */
+async function askAgent(message: { type: 'force' | 'getState' }): Promise<AgentAnswer> {
+    const socket = net.connect(REDUNDANCY_AGENT_SOCKET);
+    socket.setEncoding('utf8');
+    socket.setTimeout(ANSWER_TIMEOUT_MS, () => socket.destroy(new Error('it does not answer')));
+    socket.on('connect', () => socket.write(`${JSON.stringify(message)}\n`));
+    let answer = '';
+    for await (const data of socket) {
+        answer += data;
+        if (answer.includes('\n')) {
+            // this also ends the connection
+            break;
+        }
+    }
+    if (!answer) {
+        throw new Error('it has closed the connection');
+    }
+    return JSON.parse(answer.split('\n')[0]);
+}
+
 /** Command iobroker redundancy ... */
 export class CLIRedundancy extends CLICommand {
     /** @param options The CLI options */
@@ -42,9 +79,9 @@ export class CLIRedundancy extends CLICommand {
             setup: () => this.#setup(),
             service: () => this.#printService(),
             disable: () => this.#disable(),
-            status: () => this.#showStatus(),
+            status: () => void this.#showStatus(),
             move: () => this.#move(),
-            takeover: () => this.#takeOver(),
+            takeover: () => void this.#takeOver(),
         };
         const command = commands[args[0]];
         if (!command) {
@@ -81,8 +118,9 @@ export class CLIRedundancy extends CLICommand {
         const file = tools.getConfigFileName();
         const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
         const former = config.redundancy;
-        if (!options.key && !options.join && former?.key) {
-            // the other host may have it already
+        if (!options.key && !options.join && former?.enabled && former.key) {
+            // The other host may have it already. After the end of a pair it must not have it: the data of its former
+            // partner would look like the newer one
             options.key = former.key;
         }
         let settings;
@@ -140,7 +178,8 @@ export class CLIRedundancy extends CLICommand {
             // the data of a former pair must not count
             writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: false });
         } else if (!former?.enabled) {
-            writePairState(path.dirname(file), null);
+            // Its data counts more than everything the other host has, even if that is from a former pair with this one
+            writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: true, isRestored: true });
         }
         fs.writeFileSync(file, JSON.stringify(config, null, 2));
 
@@ -202,11 +241,31 @@ export class CLIRedundancy extends CLICommand {
         return redundancy;
     }
 
-    #showStatus(): void {
+    /** Show the state of the pair. The databases know it, but without a master they only have an old one */
+    async #showStatus(): Promise<void> {
         const { callback, dbConnect } = this.options;
         const settings = this.#getSettings();
         if (!settings) {
             return;
+        }
+        try {
+            const { role, waiting } = await askAgent({ type: 'getState' });
+            if (!role) {
+                console.error('js-controller does not run on this host, or it has not connected to the agent yet.');
+                return void callback(EXIT_CODES.UNKNOWN_ERROR);
+            }
+            if (role === 'starting' || waiting) {
+                console.log(`Shared address:              ${settings.sharedAddress}`);
+                console.log(`This host:                   ${settings.main.address}, no master`);
+                console.log(waiting ?? 'It is looking for the other host.');
+                return void callback(EXIT_CODES.UNKNOWN_ERROR);
+            }
+        } catch (e) {
+            console.error(`Cannot talk to the redundancy agent of this host: ${e.message}`);
+            console.error(
+                'Without it this host cannot be the master. Check it with: systemctl status iobroker-redundancy',
+            );
+            return void callback(EXIT_CODES.UNKNOWN_ERROR);
         }
         dbConnect(async ({ states }) => {
             try {
@@ -233,6 +292,9 @@ export class CLIRedundancy extends CLICommand {
                 for (const [id, reason] of problems) {
                     console.log(`Problem on the slave:        ${id}: ${reason as string}`);
                 }
+                for (const folder of JSON.parse(((await get('notCopied')) as string) || '[]') as string[]) {
+                    console.log(`Not copied to the slave:     ${folder}, it is not in the data directory`);
+                }
                 callback();
             } catch (e) {
                 CLI.error.unknown(e.message);
@@ -242,32 +304,21 @@ export class CLIRedundancy extends CLICommand {
     }
 
     /** Make this host the master although it does not have all data */
-    #takeOver(): void {
+    async #takeOver(): Promise<void> {
         const { callback } = this.options;
-        const socket = net.connect(REDUNDANCY_AGENT_SOCKET);
-        let answer = '';
-        socket.setEncoding('utf8');
-        socket.setTimeout(ANSWER_TIMEOUT_MS, () => socket.destroy(new Error('it does not answer')));
-        socket.on('connect', () => socket.write(`${JSON.stringify({ type: 'force' })}\n`));
-        socket.on('error', e => {
-            console.error(`Cannot talk to the redundancy agent of this host: ${e.message}`);
-            callback(EXIT_CODES.UNKNOWN_ERROR);
-        });
-        socket.on('data', (data: string) => {
-            answer += data;
-            if (!answer.includes('\n')) {
-                return;
-            }
-            socket.destroy();
-            const { type, message } = JSON.parse(answer.split('\n')[0]) as { type: string; message?: string };
+        try {
+            const { type, message } = await askAgent({ type: 'force' });
             if (type === 'error') {
                 console.error(`This host cannot become the master: ${message}`);
                 return void callback(EXIT_CODES.UNKNOWN_ERROR);
             }
-            console.log('This host becomes the master in a few seconds, if nobody else has the shared address.');
-            console.log('Changes that only the other host has get lost as soon as it is on again.');
-            callback();
-        });
+        } catch (e) {
+            console.error(`Cannot talk to the redundancy agent of this host: ${e.message}`);
+            return void callback(EXIT_CODES.UNKNOWN_ERROR);
+        }
+        console.log('This host becomes the master in a few seconds, if nobody else has the shared address.');
+        console.log('Changes that only the other host has get lost as soon as it is on again.');
+        callback();
     }
 
     #move(): void {

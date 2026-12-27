@@ -30,7 +30,9 @@ export class FolderSender {
     /** Milliseconds it took to list all files */
     #listTime = 0;
     /** Called when the slave has the list with this ID */
-    readonly #waiting = new Map<number, () => void>();
+    readonly #waiting = new Map<number, (hasMore: boolean) => void>();
+    /** The last files are copied before the role is moved, nothing may interrupt it */
+    #isUrgent = false;
 
     /**
      * @param socket the connection
@@ -44,7 +46,9 @@ export class FolderSender {
     /** Send what has changed again and again until the connection ends */
     async run(): Promise<void> {
         while (!this.#socket.destroyed) {
-            await this.sync();
+            if (!this.#isUrgent && (await this.#send(false))) {
+                continue;
+            }
             await new Promise<void>(resolve => {
                 this.#wakeUp = resolve;
                 this.#timer = setTimeout(resolve, Math.max(FOLDERS_INTERVAL, PAUSE_FACTOR * this.#listTime));
@@ -58,20 +62,38 @@ export class FolderSender {
             clearTimeout(this.#timer);
         }
         this.#wakeUp?.();
-        this.#waiting.forEach(resolve => resolve());
+        this.#waiting.forEach(resolve => resolve(false));
         this.#waiting.clear();
     }
 
     /** Let the slave copy everything that is different, and wait until it has done it or the connection ends */
     async sync(): Promise<void> {
+        this.#isUrgent = true;
+        try {
+            let hasMore = true;
+            while (hasMore) {
+                hasMore = await this.#send(true);
+            }
+        } finally {
+            this.#isUrgent = false;
+        }
+    }
+
+    /**
+     * Send a list and wait until the slave has copied everything or does not go on with it
+     *
+     * @param isUrgent whether it is the last copy before the role is moved
+     * @returns whether the slave needs another list
+     */
+    async #send(isUrgent: boolean): Promise<boolean> {
         const start = performance.now();
         const list = await this.#source.list();
         this.#listTime = performance.now() - start;
-        if (this.#socket.destroyed) {
-            return;
+        if (this.#socket.destroyed || this.#isUrgent !== isUrgent) {
+            return false;
         }
         const id = ++this.#lastId;
-        await new Promise<void>(resolve => {
+        return new Promise<boolean>(resolve => {
             this.#waiting.set(id, resolve);
             writeFrame(this.#socket, { type: 'folders', id, list });
         });
@@ -87,7 +109,7 @@ export class FolderSender {
             const content = await this.#source.read(message.file);
             writeFrame(this.#socket, { type: 'folderFile', hasContent: !!content }, content ?? undefined);
         } else if (message.type === 'foldersCopied') {
-            this.#waiting.get(message.id)?.();
+            this.#waiting.get(message.id)?.(!!message.hasMore);
             this.#waiting.delete(message.id);
         }
     }

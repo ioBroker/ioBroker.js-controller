@@ -22,18 +22,23 @@ function getLongestGap(events: { time: number }[]): number {
 }
 
 /**
- * Get how long the former master still sent commands after the first one of the new master
+ * Count how often one host has sent commands in between while the other one was the master. A change of the role takes
+ * longer than a second, whatever happens
  *
  * @param commands all commands
- * @param former the former master
  * @param key which time counts
  */
-function getConflict(commands: Command[], former: HostName, key: 'time' | 'checkedAt'): number {
-    const getTimes = (isFormer: boolean): number[] =>
-        commands.filter(({ host }) => (host === former) === isFormer).map(command => command[key]);
-    const start = Math.min(...getTimes(false));
-    const end = Math.max(...getTimes(true));
-    return Math.max(0, end - start);
+function countConflicts(commands: Command[], key: 'time' | 'checkedAt'): number {
+    const runs: { host: HostName; start: number; end: number }[] = [];
+    for (const { host, [key]: time } of commands.toSorted((x, y) => x[key] - y[key])) {
+        const last = runs.at(-1);
+        if (last?.host === host) {
+            last.end = time;
+        } else {
+            runs.push({ host, start: time, end: time });
+        }
+    }
+    return runs.slice(1, -1).filter(({ start, end }) => end - start < 1_000).length;
 }
 
 describe('Redundant pair in containers', function () {
@@ -51,17 +56,23 @@ describe('Redundant pair in containers', function () {
      * @param test causes the failure and repairs it
      * @param expected the master afterwards
      * @param options what else is allowed
-     * @param options.maxConflict how long the device may get commands of both hosts from an instance that is not
-     *   prepared, in ms
+     * @param options.mayConflict whether the device may get commands of both hosts from an instance that is not prepared
      * @param options.mayLoseData whether objects may get lost that only one host has got
      * @param options.maxLoss objects of so many milliseconds before the failure may get lost
+     * @param options.isPairEnded whether a host works without a pair in between, then it runs everything with the normal settings
      * @param options.isLong whether nobody is the master for so long that the instance on the ordinary host gives up
      */
     function check(
         title: string,
         test: () => Promise<void>,
         expected?: 'same' | 'other',
-        { maxConflict = 0, mayLoseData = false, maxLoss = IS_REDIS ? REDIS_LOSS : 0, isLong = false } = {},
+        {
+            mayConflict = false,
+            mayLoseData = false,
+            maxLoss = IS_REDIS ? REDIS_LOSS : 0,
+            isLong = false,
+            isPairEnded = false,
+        } = {},
     ): void {
         for (let i = 1; i <= REPEAT; i++) {
             it(REPEAT > 1 ? `${title} (${i})` : title, async function () {
@@ -74,18 +85,26 @@ describe('Redundant pair in containers', function () {
                 const next = await pair.waitUntilHealthy();
                 const seen = await pair.getReport(start);
 
+                const { objects } = await pair.getDump(next);
+                // e.g. Redis confirms an object before the slave has it, so the last ones can get lost
+                const end = seen.commands.findLast(({ host }) => host === master)?.time ?? 0;
+                const missing = seen.objects.filter(({ id }) => !objects[`cfg.o.${id}`] && !acceptedLosses.has(id));
+                const isTooLate = (time: number): boolean => mayLoseData || Math.abs(time - end) < maxLoss;
+                missing.filter(({ time }) => isTooLate(time)).forEach(({ id }) => acceptedLosses.add(id));
+
                 assert.deepEqual(await pair.getAddressOwners(), [next], 'one host has the shared address');
-                const conflict = getConflict(seen.commands, master, 'time');
-                assert.ok(conflict <= maxConflict, `the device got commands of both hosts for ${conflict} ms`);
+                if (!mayConflict) {
+                    assert.equal(countConflicts(seen.commands, 'time'), 0, 'the device only gets commands of one host');
+                }
                 // a command that is under way when its host hangs arrives late, the instance cannot do anything about it
-                const preparedConflict = getConflict(seen.prepared, master, 'checkedAt');
-                assert.equal(preparedConflict, 0, 'a prepared instance is only active on one host');
+                const conflicts = countConflicts(seen.prepared, 'checkedAt');
+                assert.equal(conflicts, 0, 'a prepared instance is only active on one host');
                 assert.ok(
-                    [...seen.prepared].every(({ host, place }) => host === place),
+                    isPairEnded || seen.prepared.every(({ host, place }) => host === place),
                     'every host uses its own settings',
                 );
                 assert.ok(
-                    seen.bound.every(({ host }) => host === 'a'),
+                    isPairEnded || seen.bound.every(({ host }) => host === 'a'),
                     'an instance without redundancy only runs on its host',
                 );
                 if (!isLong) {
@@ -96,12 +115,6 @@ describe('Redundant pair in containers', function () {
                     assert.equal(next, expected === 'same' ? master : slave);
                 }
 
-                const { objects } = await pair.getDump(next);
-                // e.g. Redis confirms an object before the slave has it, so the last ones can get lost
-                const end = seen.commands.findLast(({ host }) => host === master)?.time ?? 0;
-                const missing = seen.objects.filter(({ id }) => !objects[`cfg.o.${id}`] && !acceptedLosses.has(id));
-                const isTooLate = (time: number): boolean => mayLoseData || Math.abs(time - end) < maxLoss;
-                missing.filter(({ time }) => isTooLate(time)).forEach(({ id }) => acceptedLosses.add(id));
                 const lost = missing.filter(({ id }) => !acceptedLosses.has(id));
                 assert.deepEqual(lost, [], 'no confirmed object is lost');
 
@@ -265,19 +278,90 @@ describe('Redundant pair in containers', function () {
             await pair.powerOn(slave);
             await wait(45_000);
             assert.equal(await pair.getRole(slave), null, 'it waits, as the other one can have newer data');
+            const status = await pair.runCli(slave, 'redundancy', 'status').catch(e => e.stdout);
+            assert.match(status, /can have newer data, so this one waits for it and starts alone in \d+ minutes/);
             await pair.powerOn(master);
         },
         'same',
         { isLong: true, maxLoss: DISK_INTERVAL + 1_000 },
     );
 
+    const redis = (host: HostName, ...args: string[]): Promise<string> =>
+        pair.exec(host, 'redis-cli', '--no-auth-warning', '-a', 'secret', ...args);
+
+    if (process.env.DATABASE === 'mixed') {
+        check(
+            'power fails after a move, and only one of the databases has stored the new epoch',
+            async () => {
+                for (const host of [master, slave]) {
+                    await redis(host, 'save');
+                    // with the default settings of Redis it can take minutes
+                    await redis(host, 'config', 'set', 'save', '');
+                }
+                await pair.runCli(master, 'redundancy', 'move');
+                await waitForSlave();
+                await wait(DISK_INTERVAL + 1_000);
+                await Promise.all([pair.powerOff(master), pair.powerOff(slave)]);
+                await Promise.all([pair.powerOn(master), pair.powerOn(slave)]);
+            },
+            undefined,
+            { isLong: true, mayLoseData: true },
+        );
+    }
+
+    check(
+        'pair is ended, one host works alone, and the pair is set up again',
+        async () => {
+            const restart = async (host: HostName): Promise<void> => {
+                await pair.kill(host, 'TERM', 'redundancy-agent').catch(() => {});
+                await pair.kill(host, 'TERM', '^iobroker.js-controller').catch(() => {});
+            };
+            const setup = (host: HostName, ...args: string[]): Promise<string> => {
+                const [own, other] = host === 'a' ? [11, 12] : [12, 11];
+                const options = `--shared 172.30.0.10 --router 172.30.0.254 --hostname pair --partner 172.30.0.${other}
+                    --direct 172.31.0.${own} --direct-partner 172.31.0.${other}`;
+                return pair.runCli(host, 'redundancy', 'setup', ...options.split(/\s+/), ...args);
+            };
+            const getKey = async (host: HostName): Promise<string> =>
+                JSON.parse(await pair.exec(host, 'cat', '/opt/iobroker/iobroker-data/iobroker.json')).redundancy.key;
+
+            // the other host has the newer epoch then
+            await pair.powerOff(master);
+            await waitForSlave();
+            await wait(DISK_INTERVAL + 1_000);
+            await pair.powerOff(slave);
+            await pair.powerOn(master);
+            await wait(5_000);
+            await pair.runCli(master, 'redundancy', 'disable');
+            await restart(master);
+            await wait(10_000);
+            const id = '0_userdata.0.alone';
+            await pair.runCli(master, 'object', 'set', id, '{"type":"state","common":{"name":"alone"},"native":{}}');
+
+            const formerKey = await getKey(master);
+            await setup(master);
+            const key = await getKey(master);
+            assert.notEqual(key, formerKey, 'the former partner must not understand this host');
+            await restart(master);
+            await pair.waitUntil('it is the master', async () => (await pair.getRole(master)) === 'master', 60_000);
+            await pair.powerOn(slave);
+            await wait(15_000);
+            assert.deepEqual(await pair.getAddressOwners(), [master], 'the former partner does nothing');
+
+            await setup(slave, '--join', '--key', key);
+            await restart(slave);
+            assert.equal(await pair.waitUntilHealthy(120_000), master);
+            assert.ok((await pair.getDump(slave)).objects[`cfg.o.${id}`], 'both have the data of the host that worked');
+        },
+        'same',
+        { isLong: true, mayLoseData: true, isPairEnded: true },
+    );
+
     if (IS_REDIS) {
         check(
             'Redis of the master crashes and comes back with old data',
             async () => {
-                const redis = (...args: string[]): Promise<string> =>
-                    pair.exec(master, 'redis-cli', '--no-auth-warning', '-a', 'secret', ...args);
-                await redis('config', 'set', 'save', '');
+                await redis(master, 'config', 'set', 'save', '');
                 await wait(5_000);
                 await pair.kill(master, 'KILL', '^redis-server');
                 await waitForSlave();
@@ -295,7 +379,7 @@ describe('Redundant pair in containers', function () {
             await pair.unfreeze(master);
         },
         'other',
-        { maxConflict: 1_000_000 },
+        { mayConflict: true },
     );
 
     check(

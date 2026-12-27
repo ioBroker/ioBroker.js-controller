@@ -1410,13 +1410,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * @param blockSize number of files of a block
      */
     async *_createFileList(blockSize = 50): AsyncGenerator<FileInfo[]> {
-        const ids = (await fs.pathExists(this.objectsDir))
-            ? (await fs.readdir(this.objectsDir, { withFileTypes: true }))
-                  .filter(entry => entry.isDirectory())
-                  .map(entry => entry.name)
-            : [];
-
-        for (const id of ids) {
+        for (const id of this._getFileIds()) {
             this._loadFileSettings(id);
             const names = new Set(this._getFileNames(id));
             // virtual files have only options
@@ -1439,6 +1433,16 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 yield block;
             }
         }
+    }
+
+    /** Get the IDs of all objects with files on the disk. Their directory can be a link to another disk */
+    private _getFileIds(): string[] {
+        return fs.existsSync(this.objectsDir)
+            ? fs
+                  .readdirSync(this.objectsDir)
+                  // nothing if the target of a link does not exist
+                  .filter(id => fs.statSync(path.join(this.objectsDir, id), { throwIfNoEntry: false })?.isDirectory())
+            : [];
     }
 
     /**
@@ -1504,11 +1508,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
     ): void {
         const apply = (): void => {
             const getPath = (id: string, name: string): string => path.join(this.objectsDir, id, name);
-            const existing = fs.existsSync(this.objectsDir)
-                ? fs
-                      .readdirSync(this.objectsDir)
-                      .filter(id => fs.statSync(path.join(this.objectsDir, id)).isDirectory())
-                : [];
+            const existing = this._getFileIds();
             const kept = new Set(files.filter(({ hash }) => hash).map(({ id, name }) => `${id}/${name}`));
 
             // first all that has to go, so a directory can take the place of a file and the other way round
@@ -1524,6 +1524,14 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 }
                 this.fileOptions[id] = {};
                 this.files[id] = {};
+            }
+            for (const id of new Set(files.map(file => file.id))) {
+                const location = path.join(this.objectsDir, id);
+                if (!fs.existsSync(location) && fs.lstatSync(location, { throwIfNoEntry: false })) {
+                    // a link to something that does not exist is in the way
+                    fs.ensureDirSync(backupDir);
+                    fs.renameSync(location, path.join(backupDir, id));
+                }
             }
 
             for (const { id, name, options } of files) {

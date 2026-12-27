@@ -58,13 +58,14 @@ interface Host {
      * Start the Redis server of a host. It does not store anything on the disk by itself
      *
      * @param port its port
+     * @param args more settings
      */
-    async function startRedis(port: number): Promise<ChildProcess> {
+    async function startRedis(port: number, args: string[] = []): Promise<ChildProcess> {
         const dataDir = path.join(dir, `${port}`);
         await fs.ensureDir(dataDir);
         const child = spawn(
             'redis-server',
-            ['--port', `${port}`, '--dir', dataDir, '--save', '', '--requirepass', PASSWORD],
+            ['--port', `${port}`, '--dir', dataDir, '--save', '', '--requirepass', PASSWORD, ...args],
             { stdio: 'ignore' },
         );
         const client = new Redis({ port, password: PASSWORD, retryStrategy: () => 20 });
@@ -275,6 +276,36 @@ interface Host {
         await a.node.follow();
         await until(async () => isSynchronized(b, a) && (await a.client.get('key')) === '1');
         assert.ok(!fs.existsSync(a.backup));
+    });
+
+    it('does not give the slave the old data of a server that has lost the last changes', async () => {
+        const [a, b] = await startPair();
+        await a.node.open();
+        await b.node.open();
+        await lead(a, 1);
+        await b.node.follow();
+        await until(() => isSynchronized(a, b));
+        await a.client.call('SAVE');
+        await a.client.set('key', 1);
+        const { seq } = a.node.position;
+        await until(async () => b.node.position.seq > seq && (await b.client.get('key')) === '1');
+
+        // as before Redis 7: the copy starts as soon as the slave has connected
+        a.process.kill('SIGKILL');
+        a.process = await startRedis(a.port, ['--repl-diskless-sync', 'no']);
+        await until(() => a.lost.length > 0);
+        await a.node.setReadOnly(true);
+        await wait(5_000);
+        assert.equal(await b.client.get('key').catch(() => 'loading'), '1');
+        assert.equal(await a.node.isIntact(), false);
+
+        // the other host is the master now, so this one can be the source again later
+        a.isSource = false;
+        await lead(b, 2);
+        await a.node.follow();
+        await until(async () => isSynchronized(b, a) && (await a.client.get('key')) === '1');
+        await lead(a, 3);
+        assert.equal(await a.node.isIntact(), true);
     });
 
     it('stores what is replaced if the master does not know it', async () => {

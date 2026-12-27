@@ -155,6 +155,19 @@ describe('Instances on the slave of a redundant pair', function () {
         assert.equal(isRunning(started[0]), true, 'it belongs to the controller now');
     });
 
+    it('starts an instance again if its adapter was installed, even in the same version', async () => {
+        standby.start();
+        await wait(1_200);
+        assert.equal(started.length, 1);
+        standby.adapterInstalled('other');
+        standby.adapterInstalled('test');
+        await once(started[0].child, 'exit');
+        await wait(1_200);
+        assert.equal(started.length, 2);
+        assert.ok(standby.has('system.adapter.test.0'));
+        assert.deepEqual(standby.errors, {});
+    });
+
     it('says why an instance does not run', async () => {
         standby.start();
         await wait(1_200);

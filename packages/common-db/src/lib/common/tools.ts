@@ -4390,13 +4390,20 @@ export function findPairDatabaseProblems(config: Pick<ioBroker.IoBrokerJson, 'ob
         objects: config.objects,
         states: config.states,
     })) {
+        const isOwn = (address: string): boolean => isLocalAddress(address) || ownIps.includes(address);
         if (type !== 'redis') {
+            // e.g. a former slave of a multihost system
+            if (host && [host].flat().some(address => !isOwn(address) && !isListenAllAddress(address))) {
+                problems.push(
+                    `${name}.host is ${[host].flat().join(', ')}, but every host of a pair needs its own databases. Set it to 127.0.0.1, or to 0.0.0.0 for a multihost system`,
+                );
+            }
             continue;
         }
         // Sentinel would change the direction of the replication too
         if (Array.isArray(host)) {
             problems.push(`${name} uses Redis Sentinel, a pair does not need it`);
-        } else if (port !== 0 && !isLocalAddress(host) && !ownIps.includes(host)) {
+        } else if (port !== 0 && !isOwn(host)) {
             problems.push(`${name}.host is ${host}, but every host of a pair needs its own Redis`);
         }
         if (options?.tls) {

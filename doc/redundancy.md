@@ -8,13 +8,13 @@ It works on Linux, with the databases `jsonl`, `file` and `redis` (also mixed, e
 
 ## What is needed
 
-| Address | Example | Use |
-|---|---|---|
-| shared | 192.168.1.10 | all devices and users use it, it is always on the master |
-| host A, main network | 192.168.1.11 | maintenance, copy of the databases, heartbeats |
-| host B, main network | 192.168.1.12 | maintenance, copy of the databases, heartbeats |
-| host A, direct line | 10.10.10.1 | heartbeats, copy if the main network fails |
-| host B, direct line | 10.10.10.2 | heartbeats, copy if the main network fails |
+| Address              | Example      | Use                                                      |
+| -------------------- | ------------ | -------------------------------------------------------- |
+| shared               | 192.168.1.10 | all devices and users use it, it is always on the master |
+| host A, main network | 192.168.1.11 | maintenance, copy of the databases, heartbeats           |
+| host B, main network | 192.168.1.12 | maintenance, copy of the databases, heartbeats           |
+| host A, direct line  | 10.10.10.1   | heartbeats, copy if the main network fails               |
+| host B, direct line  | 10.10.10.2   | heartbeats, copy if the main network fails               |
 
 The direct line is a network cable between both hosts. It is optional, but without it a broken switch looks like a failed host.
 
@@ -59,7 +59,11 @@ If something does not work for five minutes, e.g. the direct line, the adapters 
 ### Updates
 
 - **Adapters** are updated as always. The slave installs the same version by itself.
-- **js-controller, Node.js or the operating system:** first update the slave, and wait until `iobroker redundancy status` says that it can take over again. Then move the role with `iobroker redundancy move` and update the other host. The devices are without a master only for the seconds of the move. If the new js-controller is a later version, it runs its setup as soon as its host is the master.
+- **js-controller, Node.js or the operating system:** first update the slave, and wait until `iobroker redundancy status` says that it can take over again. Then move the role with `iobroker redundancy move` and update the other host. The devices are without a master only for the seconds of the move. If the new js-controller is a later version, it runs its setup as soon as its host is the master. The agent starts again by itself when the new js-controller connects to it. After an update from a version before this one run `sudo systemctl restart iobroker-redundancy` once.
+
+### End a pair
+
+`iobroker redundancy disable` lets a host work alone again. If you set up a pair with it later, it gets a new key, and its data counts more than the one of the former partner. That has to join with the command that `setup` shows, and does nothing before.
 
 ### Restore a backup
 
@@ -67,18 +71,18 @@ The other host would replace the restored data by its own, so stop ioBroker on b
 
 ### Settings
 
-| Setting in `redundancy` | Default | Meaning |
-|---|---|---|
-| `key` | | 64 hexadecimal digits, the same on both hosts. It protects the heartbeats and the copy |
-| `sharedAddress` | | the address with its prefix, e.g. `192.168.1.10/24` |
-| `router` | | address of the router |
-| `main`, `direct` | | `address` of this host and `partner` |
-| `port` | 9002 | TCP for the copy, UDP for the heartbeats |
-| `priority` | 0 | if both hosts start with the same data, the higher one becomes the master |
-| `startWaitTime` | 30 | seconds a host waits for the other one before it starts alone |
-| `outdatedWaitTime` | 600 | the same if the other host can have newer data, as it was the master or could have become it. With 0 the host never starts alone then, only with `iobroker redundancy takeover` |
-| `instanceStartInterval` | 500 | milliseconds between the starts of two instances after a takeover |
-| `copy` | false | this host has no data of its own and cannot become the master before it has got it |
+| Setting in `redundancy` | Default | Meaning                                                                                                                                                                         |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                   |         | 64 hexadecimal digits, the same on both hosts. It protects the heartbeats and the copy                                                                                          |
+| `sharedAddress`         |         | the address with its prefix, e.g. `192.168.1.10/24`                                                                                                                             |
+| `router`                |         | address of the router                                                                                                                                                           |
+| `main`, `direct`        |         | `address` of this host and `partner`                                                                                                                                            |
+| `port`                  | 9002    | TCP for the copy, UDP for the heartbeats                                                                                                                                        |
+| `priority`              | 0       | if both hosts start with the same data, the higher one becomes the master                                                                                                       |
+| `startWaitTime`         | 30      | seconds a host waits for the other one before it starts alone                                                                                                                   |
+| `outdatedWaitTime`      | 600     | the same if the other host can have newer data, as it was the master or could have become it. With 0 the host never starts alone then, only with `iobroker redundancy takeover` |
+| `instanceStartInterval` | 500     | milliseconds between the starts of two instances after a takeover                                                                                                               |
+| `copy`                  | false   | this host has no data of its own and cannot become the master before it has got it                                                                                              |
 
 `system.hostname` has to be the same on both hosts, so the instances belong to both.
 
@@ -86,12 +90,12 @@ The other host would replace the restored data by its own, so stop ioBroker on b
 
 All instances exist on both hosts, nothing is moved. What an instance does on the slave is its mode:
 
-| Mode | On the slave | For |
-|---|---|---|
-| `cold` | not started | every adapter, this is the default |
-| `warm` | runs and has its data, but no connections | adapters that need long to start |
-| `hot` | runs with its connections, but sends nothing | MQTT, KNX, ... |
-| `none` | the instance only runs on one of the hosts | a device that only one host has |
+| Mode   | On the slave                                 | For                                |
+| ------ | -------------------------------------------- | ---------------------------------- |
+| `cold` | not started                                  | every adapter, this is the default |
+| `warm` | runs and has its data, but no connections    | adapters that need long to start   |
+| `hot`  | runs with its connections, but sends nothing | MQTT, KNX, ...                     |
+| `none` | the instance only runs on one of the hosts   | a device that only one host has    |
 
 The developer says in `io-package.json` what the adapter can do:
 
@@ -168,6 +172,8 @@ The code and its reasons are in `election.ts`. In short:
 - Without a master the host with the newer data wins, then the higher `priority`, then the higher address.
 - A host remembers in `iobroker-data/redundancy.json` whether the other one can have newer data. If so, it does not start alone after 30 seconds, but only after 10 minutes: after a power failure the other host may just need more time. If the other host is broken, `iobroker redundancy takeover` ends the waiting.
 - A slave without all data never takes over by itself.
+- A slave that hears neither the master nor the router for 4 seconds is cut off, and the master may go on without it. When the network is back and the master does not answer, it waits like a host with old data.
+- While a host waits, `iobroker redundancy status` and the log of the agent say for what and how long.
 
 ## The copy of the data
 
@@ -176,7 +182,7 @@ The slave connects to the master, encrypted with the key of the pair (TLS with a
 - **jsonl and file:** every change of an object, a state or a file gets a number. The slave says its position and gets what it is missing. After a longer interruption, a crash or if both hosts have different data it gets a whole copy. Only what is different is written, and everything that is replaced goes to `iobroker-data/backup-redundancy`. An object is only confirmed to its writer when the slave has it, or if there is no slave that could take over. States are confirmed at once, so the last milliseconds can get lost if the master fails.
 - **Redis:** every host has its own Redis server, js-controller switches its replication (`REPLICAOF`). The data goes through the connection of the pair, so Redis does not have to be reachable from outside. Both servers need the same password. Everything in the server is copied, also what does not belong to ioBroker. Redis confirms objects at once too, so the last ones can get lost if the master fails. js-controller uses `CONFIG`, it must not be renamed.
 - **If both hosts have worked without each other**, one of them has changes the other one does not know, and they are replaced. The notification `redundancyConflict` tells it. The replaced data is kept in `iobroker-data/backup-redundancy/conflicts` on the host that had it, with Redis too (objects and states, but not the files).
-- **Directories of the instances:** every 10 seconds and before the role is moved, with very many files less often. Also the data of the adapter `history`, if it is below `iobroker-data`. Files larger than 64 MB are not copied, `iobroker redundancy status` shows them.
+- **Directories of the instances:** every 10 seconds and before the role is moved, with very many files less often. The directories with the least to copy are the first ones, and after 20 seconds the slave asks what has changed meanwhile. So the devices of Zigbee do not have to wait until years of `history` are copied. Files larger than 64 MB and directories outside of `iobroker-data` are not copied, `iobroker redundancy status` shows them.
 
 ## Other hosts
 

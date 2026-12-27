@@ -50,7 +50,7 @@ const MOVE_TIMEOUT = 1_000;
 /** Redis does not tell how many changes are missing. It works if the other host is not more positions behind */
 const MAX_REDIS_DELAY = 10;
 /** The other host gets the last files of the instances within this time, in ms */
-const FOLDERS_TIMEOUT = 5_000;
+const FOLDERS_TIMEOUT = 10_000;
 /** The other host gets the last changes within this time, else this one ends without it, in ms */
 const HANDOVER_TIMEOUT = 12_000;
 
@@ -192,15 +192,22 @@ export class RedundancyManager {
             .map(({ _id }) => _id);
     }
 
+    /** Directories of the instances that the other host does not get */
+    get foldersNotCopied(): string[] {
+        return getInstanceFolders(this.#databases.objects.getInstances(), tools.getHostName(), this.#dataDir).skipped;
+    }
+
     /** What the master shows about this host while it is the slave */
     async #getSlaveInfo(): Promise<SlaveInfo> {
         const own = this.#databases.objects
             .getInstances()
             .filter(instance => tools.isInstanceAssignedToHost(instance, tools.getHostName()));
+        const missingPrograms = this.status?.missingPrograms ?? [];
         return {
             version: this.#options.version,
+            missingPrograms,
             problems: {
-                ...Object.fromEntries((this.status?.missingPrograms ?? []).map(name => [name, 'is not installed'])),
+                ...Object.fromEntries(missingPrograms.map(name => [name, 'is not installed'])),
                 ...(await findMissingDevices(own, this.#options.iobJson.redundancy!)),
                 ...this.#standby.errors,
                 ...this.#packages.problems,
@@ -243,7 +250,7 @@ export class RedundancyManager {
                 this.#replaced.add(name);
             },
             folders: {
-                list: () => listFolders(dataDir, getInstanceFolders(objects.getInstances(), hostname)),
+                list: () => listFolders(dataDir, getInstanceFolders(objects.getInstances(), hostname, dataDir).folders),
                 read: file => readFolderFile(dataDir, file),
             },
             isSource: () => this.isMaster || !!this.#role?.yields,
@@ -262,7 +269,10 @@ export class RedundancyManager {
             logPrefix,
         };
         this.#standby = new StandbyInstances(followerOptions);
-        this.#packages = new AdapterPackages({ ...followerOptions, onInstalled: () => this.#standby.retry() });
+        this.#packages = new AdapterPackages({
+            ...followerOptions,
+            onInstalled: name => this.#standby.adapterInstalled(name),
+        });
         await this.#listen(config.main.address);
         if (config.direct) {
             await this.#listen(config.direct.address);
@@ -300,7 +310,12 @@ export class RedundancyManager {
     async handOver(): Promise<void> {
         this.onLost = null;
         if (this.isMaster && this.#agent && this.status?.partner) {
-            await Promise.race([this.#server.syncFolders(), wait(FOLDERS_TIMEOUT)]);
+            const isCopied = this.#server.syncFolders().then(() => true);
+            if (!(await Promise.race([isCopied, wait(FOLDERS_TIMEOUT)]))) {
+                this.#forwardingLogger.warn(
+                    `${this.#options.logPrefix} The other host may not have the last files of all instances, as there are too many. What is replaced here is kept in backup-redundancy`,
+                );
+            }
             // after the last change, so the other host knows what it has to wait for
             await Promise.all([...this.#redisNodes.values()].map(node => node.flush()));
             this.#report();
@@ -497,7 +512,9 @@ export class RedundancyManager {
             }
             if (this.#agent === socket) {
                 this.#agent = null;
-                logger.error(`${logPrefix} Lost the connection to the redundancy agent: ${error}`);
+                // it starts again after an update of js-controller
+                const level = this.isMaster ? 'error' : 'warn';
+                logger[level](`${logPrefix} Lost the connection to the redundancy agent: ${error}`);
                 // without the agent this host does not have the shared address, and the other one takes over
                 this.#lose('The redundancy agent does not work');
             } else {

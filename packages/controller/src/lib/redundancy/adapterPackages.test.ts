@@ -29,7 +29,7 @@ describe('Adapters on the slave of a redundant pair', function () {
             source: { getInstances: () => instances, getRevision: () => revision },
             hostname: 'pair',
             isSynchronized: () => isSynchronized,
-            onInstalled: () => log.push('done'),
+            onInstalled: name => log.push(`${name} done`),
             logger: { silly() {}, debug() {}, info() {}, warn() {}, error() {} },
             logPrefix: 'host.pair',
             getInstalled: name => (installed[name] ? { version: installed[name], installedFrom: sources[name] } : null),
@@ -54,7 +54,7 @@ describe('Adapters on the slave of a redundant pair', function () {
         assert.deepEqual(log, []);
         isSynchronized = true;
         await wait(2_200);
-        assert.deepEqual(log, ['mqtt@6.0.0', 'done']);
+        assert.deepEqual(log, ['mqtt@6.0.0', 'mqtt done']);
 
         instances[0] = create('admin', '7.1.0');
         revision++;
@@ -82,8 +82,8 @@ describe('Adapters on the slave of a redundant pair', function () {
     });
 
     it('are installed again if the master has the same version from somewhere else', async () => {
-        const setSource = (installedFrom: string): void => {
-            instances = [create('admin', '7.0.0')];
+        const setSource = (installedFrom: string, version = '7.0.0'): void => {
+            instances = [create('admin', version)];
             instances[0].common.installedFrom = installedFrom as ioBroker.InstalledFrom;
             revision++;
         };
@@ -94,19 +94,30 @@ describe('Adapters on the slave of a redundant pair', function () {
 
         setSource('ioBroker/ioBroker.admin#0123abc');
         await wait(4_200);
-        assert.deepEqual(log, ['admin@7.0.0', 'done']);
+        assert.deepEqual(log, ['admin@7.0.0', 'admin done']);
         assert.deepEqual(packages.problems, {});
 
-        // only the master has this file
+        // only the master has this file, and npm would not have the same
         setSource('/tmp/iobroker.admin-7.0.0.tgz');
-        await wait(4_200);
-        assert.equal(log.length, 4, 'it does not try it all the time');
+        await wait(2_200);
+        assert.equal(log.length, 2);
         assert.match(packages.problems['system.adapter.admin'], /maybe other code/);
+
+        // with another version it is better than nothing, but only once
+        setSource('/tmp/iobroker.admin-7.0.1.tgz', '7.0.1');
+        await wait(4_200);
+        assert.deepEqual(log.slice(2), ['admin@7.0.1', 'admin done']);
+        assert.match(packages.problems['system.adapter.admin'], /maybe other code/);
+
+        // the user has installed the same file here
+        sources.admin = '/tmp/iobroker.admin-7.0.1.tgz';
+        await wait(2_200);
+        assert.deepEqual(packages.problems, {});
     });
 
     it('come from where the master has them from, if this host can reach it', () => {
-        const get = (installedFrom?: string): string[] =>
-            getPackageUrls({ name: 'mqtt', version: '6.0.0', installedFrom });
+        const get = (installedFrom?: string, hasVersion?: boolean): string[] =>
+            getPackageUrls({ name: 'mqtt', version: '6.0.0', installedFrom }, hasVersion);
         const npm = 'iobroker.mqtt@6.0.0';
         assert.deepEqual(get(), [npm]);
         assert.deepEqual(get(npm), [npm]);
@@ -114,5 +125,10 @@ describe('Adapters on the slave of a redundant pair', function () {
         const github = 'https://github.com/ioBroker/ioBroker.mqtt/tarball/0123abc';
         assert.deepEqual(get(github), [github, npm]);
         assert.deepEqual(get('ioBroker/ioBroker.mqtt#0123abc'), ['ioBroker/ioBroker.mqtt#0123abc', npm]);
+
+        // this host has the version already
+        assert.deepEqual(get(github, true), [github]);
+        assert.deepEqual(get('/home/user/iobroker.mqtt-6.0.0.tgz', true), []);
+        assert.deepEqual(get(npm, true), [npm]);
     });
 });

@@ -20,6 +20,8 @@ export interface SlaveInfo {
     version: string;
     /** What does not work there, with the reasons per instance */
     problems: Record<string, string>;
+    /** Programs it needs to take over that are not installed there */
+    missingPrograms?: string[];
     /** Serial ports and sticks that are connected there */
     devices: string[];
 }
@@ -36,8 +38,11 @@ export type SlaveMessage =
     | { type: 'data' }
     /** The slave needs the content of a file of an instance */
     | { type: 'getFolderFile'; file: FolderFile }
-    /** The slave has everything of a list, or as much as was possible */
-    | { type: 'foldersCopied'; id: number }
+    /**
+     * The slave has everything of a list, or as much as was possible. `hasMore`: it has stopped before the end, as it
+     * took too long or another list has arrived, so it needs a new one
+     */
+    | { type: 'foldersCopied'; id: number; hasMore?: boolean }
     /** The slave has everything up to this position */
     | { type: 'ack'; position: ChangePosition }
     /** The slave needs the content of a file for its whole copy */

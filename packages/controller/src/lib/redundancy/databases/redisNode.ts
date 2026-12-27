@@ -88,6 +88,8 @@ export class RedisNode {
     readonly #client: Redis;
     #mode: 'locked' | 'slave' | 'master' = 'locked';
     #position: RedisPosition = NO_POSITION;
+    /** The server of this master has lost changes, so nobody may copy it until this host gets a role again */
+    #hasLostData = false;
     /** Rises with every change of the mode, so an answer of the server to an older question is ignored */
     #generation = 0;
     #linkPort = 0;
@@ -140,11 +142,20 @@ export class RedisNode {
 
     /** Whether the server still has all changes. If it was restarted, it can have lost the last ones or everything */
     async isIntact(): Promise<boolean> {
+        if (this.#hasLostData) {
+            return false;
+        }
         const { epochId, seq } = this.#position;
         const text = await this.#client.get(POSITION_KEY);
         const stored: ChangePosition | null = text ? JSON.parse(text) : null;
-        // the next one can just have been stored
-        return !!stored && stored.epochId === epochId && stored.seq >= seq && stored.seq <= this.#position.seq + 1;
+        // it can have been noticed meanwhile, and the next one can just have been stored
+        return (
+            !this.#hasLostData &&
+            !!stored &&
+            stored.epochId === epochId &&
+            stored.seq >= seq &&
+            stored.seq <= this.#position.seq + 1
+        );
     }
 
     /** Connect to the server. Nobody can change its data until this host is the master */
@@ -215,6 +226,7 @@ export class RedisNode {
         }
         const { seq, history = [] } = this.#position;
         const next = { epoch, epochId, seq: seq + 1, history: endEpoch(history, this.#position) };
+        this.#hasLostData = false;
         this.#setMode('master');
         this.#position = next;
         await this.#client.call('REPLICAOF', 'NO', 'ONE');
@@ -237,6 +249,7 @@ export class RedisNode {
         if (this.#mode === 'slave') {
             return;
         }
+        this.#hasLostData = false;
         this.#setMode('slave');
         this.#linkPort = await this.#options.link.open();
         await this.#startReplication();
@@ -410,6 +423,7 @@ export class RedisNode {
             if (!isSame) {
                 // At once: otherwise the last position would be stored again, as if nothing was missing, and the slave
                 // would replace its good data
+                this.#hasLostData = true;
                 this.#setMode('locked');
                 this.#position = stored ?? createPosition();
                 const reason = 'Redis was restarted and has lost the last changes';
@@ -417,6 +431,7 @@ export class RedisNode {
                     return;
                 }
                 // nobody has more, so it goes on with what is left
+                this.#hasLostData = false;
                 this.#setMode('master');
                 generation = this.#generation;
             }
@@ -431,6 +446,8 @@ export class RedisNode {
             this.#setError(e.message);
             const isDead = generation === this.#generation && performance.now() - this.#workedAt >= MAX_SILENCE;
             if (isDead && this.#options.onDataLost(`Redis does not work: ${e.message}`, null)) {
+                // it can come back with older data
+                this.#hasLostData = true;
                 this.#setMode('locked');
                 this.#position = NO_POSITION;
             }

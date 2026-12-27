@@ -5,7 +5,13 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { RedundancyConfig } from '@/lib/redundancy/config.js';
-import { Election, type Heartbeat, type HeartbeatPath, type RedundancyRole } from '@/lib/redundancy/election.js';
+import {
+    Election,
+    type Heartbeat,
+    type HeartbeatPath,
+    type RedundancyRole,
+    type Waiting,
+} from '@/lib/redundancy/election.js';
 import { CHANNELS, NO_DATA_EPOCH, getEpoch, type PairPosition } from '@/lib/redundancy/position.js';
 import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
@@ -35,6 +41,9 @@ const CONTROLLER_TIMEOUT = 15_000;
  */
 const LEASE_TIME = 1_000;
 
+/** The other host answers much faster at a normal start, in ms */
+const WAITING_LOG_DELAY = 10_000;
+
 /** Time to send the last heartbeat, in ms */
 const STOP_DELAY = 200;
 
@@ -57,6 +66,8 @@ export interface RedundancyAgentOptions {
     dataDir: string;
     /** User and group that may use the socket if the agent runs as root */
     owner?: { uid: number; gid: number };
+    /** End this process if js-controller was updated since its start, so the service starts the new code */
+    restartIfUpdated?: () => boolean;
 }
 
 /** The controller that is connected, and everything that ends with it */
@@ -72,6 +83,8 @@ interface ControllerSession {
     /** ID of the epoch this host has started as the master, its databases follow a moment later */
     epochId: string;
     timers: Set<NodeJS.Timeout>;
+    /** Since when this host waits for the other one, `Infinity` if the log says it already */
+    waitsSince: number | null;
 }
 
 /**
@@ -205,7 +218,12 @@ export class RedundancyAgent {
                 this.#force(socket);
             } else if (message.type === 'dataLost') {
                 this.#pairState.setOutdated(true);
-            } else if (this.#session?.socket === socket) {
+            } else if (message.type === 'getState') {
+                const election = this.#session?.election;
+                const waiting = election?.getWaiting(performance.now());
+                const text = waiting ? describeWaiting(waiting) : null;
+                sendMessage(socket, { type: 'state', role: election?.role ?? null, waiting: text });
+            } else if (message.type === 'move' && this.#session?.socket === socket) {
                 this.#move(this.#session);
             }
         });
@@ -219,6 +237,10 @@ export class RedundancyAgent {
      */
     #report(socket: net.Socket, report: Extract<ControllerMessage, { type: 'report' }>): void {
         const position = this.#getEffectivePosition(report.position);
+        if (!this.#session && this.#options.restartIfUpdated?.()) {
+            // the controller connects again
+            return;
+        }
         if (this.#session?.socket !== socket) {
             this.#disconnect('Another controller has connected');
             this.#pairState.reload();
@@ -272,6 +294,7 @@ export class RedundancyAgent {
             epochId: '',
             processes: new ProcessWatcher(pid),
             timers: new Set(),
+            waitsSince: null,
             election: new Election(now, {
                 hostId: this.#hostId,
                 session: randomUUID(),
@@ -345,6 +368,7 @@ export class RedundancyAgent {
         const { heartbeat, checkAddress } = session.election.tick(now);
         this.#writeLease(session.election.isActive(now), now);
         this.#pairState.setOutdated(session.election.mayBeOutdated);
+        this.#logWaiting(session, now);
         if (session.election.synchronized) {
             this.#pairState.setCopied();
         }
@@ -398,6 +422,21 @@ export class RedundancyAgent {
             session.election.move();
         } catch (e) {
             sendMessage(session.socket, { type: 'error', message: e.message });
+        }
+    }
+
+    /**
+     * Tell the user why nothing works yet after a start
+     *
+     * @param session the session
+     * @param now the current time
+     */
+    #logWaiting(session: ControllerSession, now: number): void {
+        const waiting = session.election.getWaiting(now);
+        session.waitsSince = waiting && (session.waitsSince ?? now);
+        if (waiting && now - session.waitsSince! >= WAITING_LOG_DELAY) {
+            session.waitsSince = Infinity;
+            this.#log('warn', describeWaiting(waiting));
         }
     }
 
@@ -541,4 +580,27 @@ export class RedundancyAgent {
     #log(level: keyof AgentLogger, message: string): void {
         this.#options.logger[level](message);
     }
+}
+
+/**
+ * Tell the user what this host waits for
+ *
+ * @param waiting what the election says
+ */
+export function describeWaiting(waiting: Waiting): string {
+    const { hasData, seesRouter, mayBeOutdated, rest } = waiting;
+    if (!hasData) {
+        return 'This host has not got the data of the other one yet, so it waits for it';
+    }
+    const takeover = '`iobroker redundancy takeover` starts it at once';
+    if (rest === null) {
+        return `The other host does not answer, and this one does not have all of its data, so it waits for it. ${takeover}`;
+    }
+    if (!seesRouter) {
+        return `Neither the other host nor the router answers, so this host waits for them. ${takeover}`;
+    }
+    const seconds = Math.ceil(rest / 1_000);
+    const time = seconds > 90 ? `${Math.ceil(seconds / 60)} minutes` : `${seconds} s`;
+    const reason = `The other host does not answer${mayBeOutdated ? ' and can have newer data' : ''}, so this one waits for it`;
+    return `${reason}${rest === Infinity ? '' : ` and starts alone in ${time}`}. ${takeover}`;
 }

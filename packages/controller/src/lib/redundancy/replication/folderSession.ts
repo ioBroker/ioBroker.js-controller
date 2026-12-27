@@ -12,6 +12,8 @@ export class FolderSession {
     /** Called with the content of the file that was requested */
     #onContent: ((content: Buffer | null) => void) | null = null;
     #copying: Promise<void> = Promise.resolve();
+    /** ID of the last list. An older one is not worth to be finished */
+    #lastId = 0;
     #isClosed = false;
     readonly #infoTimer: NodeJS.Timeout | null = null;
 
@@ -46,10 +48,12 @@ export class FolderSession {
             throw new Error(message.reason);
         } else if (message.type === 'folders') {
             const { id, list } = message;
+            this.#lastId = id;
+            const isOutdated = (): boolean => id !== this.#lastId || this.#isClosed;
             // the contents arrive with the next messages, so nobody can wait for it here
             this.#copying = this.#copying
-                .then(() => this.#receiver.apply(list, file => this.#fetch(file)))
-                .then(() => void writeFrame(this.#socket, { type: 'foldersCopied', id }))
+                .then(() => this.#receiver.apply(list, file => this.#fetch(file), isOutdated))
+                .then(({ hasMore }) => void writeFrame(this.#socket, { type: 'foldersCopied', id, hasMore }))
                 .catch(e => void this.#socket.destroy(e));
         } else if (message.type === 'folderFile') {
             this.#onContent?.(message.hasContent ? body : null);

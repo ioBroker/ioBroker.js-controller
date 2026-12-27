@@ -51,6 +51,7 @@ describe('Status of a redundant pair', () => {
             behind: 0,
             takeoverReason: null,
             instancesOfPartner: [],
+            foldersNotCopied: [],
             replacedData: null,
         };
         reporter = new PairStatusReporter({
@@ -99,6 +100,7 @@ describe('Status of a redundant pair', () => {
             behind: 0,
             devices: '{"192.168.1.11":[],"192.168.1.12":["/dev/ttyUSB7"]}',
             problems: '{}',
+            notCopied: '[]',
         };
         assert.deepEqual(states, expected);
         const ids = getPairObjects(HOST).map(({ _id }) => _id!.substring(`${HOST}.redundancy.`.length));
@@ -171,6 +173,26 @@ describe('Status of a redundant pair', () => {
         // both hosts hear each other, so this does not need the router
         await reporter.move();
         assert.equal(moves, 1);
+    });
+
+    it('knows that the other host cannot take over without its programs', () => {
+        pair.slaveInfo!.missingPrograms = ['iputils-arping'];
+        reporter.start();
+        assert.equal(states.synchronized, false);
+        clock.tick(6 * MINUTE);
+        assert.deepEqual(messages, [
+            'The other host 192.168.1.12 cannot take over if this one fails: Please install iputils-arping there',
+        ]);
+    });
+
+    it('works with an agent of an older version, and shows what is not copied', () => {
+        delete pair.status!.missingPrograms;
+        pair.foldersNotCopied = ['/mnt/disk/history'];
+        reporter.start();
+        clock.tick(6 * MINUTE);
+        assert.equal(states.synchronized, true);
+        assert.equal(states.notCopied, '["/mnt/disk/history"]');
+        assert.deepEqual(messages, []);
     });
 
     it('shows the instances that only work on the slave, but does not warn as the user wants it', () => {

@@ -11,8 +11,11 @@ setcap cap_net_admin,cap_net_bind_service,cap_net_raw+eip "$(command -v node)"
 if [ "$HOST_NAME" != c ] && [ "$DATABASE" != jsonl ]; then
     # as a service of the host, which is restarted if it ends
     install -d -o node /opt/iobroker/redis
+    # The default before Redis 7. The slave gets the data sooner then, also the one it must not have
+    [ "$DATABASE" = redis ] && diskless=no || diskless=yes
     while true; do
-        as_user redis-server --dir /opt/iobroker/redis --save 5 1 --requirepass secret --bind 0.0.0.0 --loglevel warning
+        as_user redis-server --dir /opt/iobroker/redis --save 5 1 --requirepass secret --bind 0.0.0.0 \
+            --loglevel warning --repl-diskless-sync $diskless
         sleep 1
     done &
 fi

@@ -16,7 +16,9 @@ export type ControllerMessage =
     /** The user wants the other host to be the master */
     | { type: 'move' }
     /** The user wants this host to be the master although it does not have all data. Sent by the CLI */
-    | { type: 'force' };
+    | { type: 'force' }
+    /** The CLI wants to know what this host does. The databases do not know it if there is no master */
+    | { type: 'getState' };
 
 /** The state of the pair, as this host sees it */
 export interface PairStatus {
@@ -28,8 +30,8 @@ export interface PairStatus {
     canPartnerTakeOver: boolean;
     /** Whether this host sees the router */
     isRouterVisible: boolean;
-    /** Programs the agent needs that are not installed on this host */
-    missingPrograms: string[];
+    /** Programs the agent needs that are not installed on this host. Missing if the agent is from an older version */
+    missingPrograms?: string[];
     /** The other host, missing as long as it was not heard */
     partner?: {
         /** Role of the other host */
@@ -59,7 +61,9 @@ export type AgentMessage =
     /** Something the user asked for is not possible */
     | { type: 'error'; message: string }
     /** This host tries to become the master, as the user has asked for it */
-    | { type: 'forced' };
+    | { type: 'forced' }
+    /** Answer to `getState`. The role is null if js-controller does not run, `waiting` says what this host waits for */
+    | { type: 'state'; role: RedundancyRole | null; waiting: string | null };
 
 /**
  * Send a message

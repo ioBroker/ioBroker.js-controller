@@ -14,7 +14,7 @@ import { PAIR_STATE_FILE, type PairState } from '@iobroker/js-controller-common-
 import { receiveMessages, sendMessage, type AgentMessage } from './messages.js';
 import type { Network } from './network.js';
 import { ProcessWatcher } from './processes.js';
-import { RedundancyAgent } from './redundancyAgent.js';
+import { RedundancyAgent, describeWaiting } from './redundancyAgent.js';
 
 const KEY = randomBytes(32);
 
@@ -68,12 +68,18 @@ describe('Heartbeat', () => {
      * @param options.isCopy whether it has joined an existing system
      * @param options.state what it knows about its data
      * @param options.epoch epoch of its data
+     * @param options.restartIfUpdated see {@link RedundancyAgentOptions}
      */
     async function startHost(
         address: string,
         partner: string,
         startWaitTime = 1_000,
-        { isCopy = false, state, epoch }: { isCopy?: boolean; state?: PairState; epoch?: number } = {},
+        {
+            isCopy = false,
+            state,
+            epoch,
+            restartIfUpdated,
+        }: { isCopy?: boolean; state?: PairState; epoch?: number; restartIfUpdated?: () => boolean } = {},
     ): Promise<{ roles: string[]; controller: net.Socket; agent: RedundancyAgent }> {
         const network: Network = {
             holdAddress: () => Promise.resolve(void (owner = address)),
@@ -113,6 +119,7 @@ describe('Heartbeat', () => {
             logger: { info: ignore, warn: ignore, error: ignore },
             socketPath,
             leasePath: path.join(dir, `${address}.lease`),
+            restartIfUpdated,
         });
         await agent.start();
         stops.push(() => agent.stop());
@@ -204,6 +211,57 @@ describe('Heartbeat', () => {
         await wait(4_000);
         assert.deepEqual(roles, []);
         assert.equal(owner, '127.0.0.20');
+    });
+
+    it('says what the host waits for, also without a controller', async () => {
+        const getState = async (address: string): Promise<Extract<AgentMessage, { type: 'state' }>> => {
+            const socket = net.connect(path.join(dir, `${address}.sock`));
+            const answer = new Promise<AgentMessage>(resolve => receiveMessages<AgentMessage>(socket, resolve));
+            sendMessage(socket, { type: 'getState' });
+            const message = await answer;
+            socket.destroy();
+            assert.ok(message.type === 'state');
+            return message;
+        };
+        const { controller, roles } = await startHost('127.0.0.11', '127.0.0.12', 1_000, {
+            state: { mayBeOutdated: true },
+        });
+        assert.deepEqual(await getState('127.0.0.11'), { type: 'state', role: 'starting', waiting: null });
+        await wait(2_500);
+        const { waiting } = await getState('127.0.0.11');
+        assert.match(waiting!, /can have newer data, so this one waits for it and starts alone in 10 minutes/);
+
+        sendMessage(controller, { type: 'force' });
+        await until(() => roles[0] === 'master');
+        assert.deepEqual(await getState('127.0.0.11'), { type: 'state', role: 'master', waiting: null });
+        controller.destroy();
+        await wait(100);
+        assert.deepEqual(await getState('127.0.0.11'), { type: 'state', role: null, waiting: null });
+    });
+
+    it('explains every reason to wait', () => {
+        const waiting = { hasData: true, seesRouter: true, mayBeOutdated: false, rest: 25_100 };
+        assert.match(describeWaiting(waiting), /does not answer, so this one waits for it and starts alone in 26 s\./);
+        assert.match(describeWaiting({ ...waiting, rest: Infinity }), /so this one waits for it\. `iobroker/);
+        assert.match(describeWaiting({ ...waiting, rest: null }), /does not have all of its data/);
+        assert.match(describeWaiting({ ...waiting, seesRouter: false }), /nor the router/);
+        assert.doesNotMatch(describeWaiting({ ...waiting, hasData: false }), /takeover/);
+    });
+
+    it('starts again if js-controller was updated', async () => {
+        let isUpdated = true;
+        const { roles, controller } = await startHost('127.0.0.11', '127.0.0.12', 1_000, {
+            restartIfUpdated: () => isUpdated,
+        });
+        await wait(4_000);
+        assert.deepEqual(roles, []);
+        isUpdated = false;
+        await until(() => roles[0] === 'master');
+        // not while the controller works
+        isUpdated = true;
+        await wait(500);
+        assert.ok(!controller.destroyed);
+        assert.deepEqual(roles, ['master']);
     });
 
     it('knows the processes of a controller that has ended', async () => {

@@ -69,12 +69,22 @@ describe('Directories of the instances', function () {
                     create('history.0', { dataFolder: '/var/history', redundancy: { files: ['../x', 'files'] } }),
                 ],
                 'pair',
+                '/opt/iobroker/iobroker-data',
             ),
-            ['a/1/b', 'history', 'history.0', 'zigbee.1', 'zigbee_1'],
+            {
+                folders: ['a/1/b', 'history', 'history.0', 'zigbee.1', 'zigbee_1'],
+                skipped: ['/opt/iobroker/x', '/var/history'],
+            },
         );
         const history = create('history.0', {});
-        history.native = { storeDir: 'values/' };
-        assert.deepEqual(getInstanceFolders([history], 'pair'), ['history.0', 'values']);
+        for (const [storeDir, folders, skipped] of [
+            ['values/', ['history.0', 'values'], []],
+            ['/data/values', ['history.0', 'values'], []],
+            ['/mnt/disk/values/', ['history.0'], ['/mnt/disk/values']],
+        ]) {
+            history.native = { storeDir };
+            assert.deepEqual(getInstanceFolders([history], 'pair', '/data'), { folders, skipped });
+        }
     });
 
     it('are never somewhere else, or something that belongs to js-controller', () => {
@@ -104,10 +114,11 @@ describe('Directories of the instances', function () {
         const requested: string[] = [];
         const copy = async (): Promise<boolean> => {
             requested.length = 0;
-            return receiver.apply(await listFolders(master, folders), file => {
+            const { isComplete } = await receiver.apply(await listFolders(master, folders), file => {
                 requested.push(file.path);
                 return readFolderFile(master, file);
             });
+            return isComplete;
         };
         write(slave, 'zigbee.0/shepherd.db', 'old');
         write(slave, 'zigbee.0/old.json', '{}');
@@ -146,8 +157,66 @@ describe('Directories of the instances', function () {
         const receiver = new FolderReceiver(slave);
         const list = await listFolders(master, folders);
         write(master, 'zigbee.0/shepherd.db', 'half of the dev');
-        assert.equal(await receiver.apply(list, file => readFolderFile(master, file)), false);
+        assert.deepEqual(await receiver.apply(list, file => readFolderFile(master, file)), {
+            isComplete: false,
+            hasMore: false,
+        });
         assert.equal(read(slave)['zigbee.0/shepherd.db'], undefined);
+    });
+
+    it('start with the ones that have the least to copy, and go on later if it takes too long', async () => {
+        for (let i = 0; i < 5; i++) {
+            write(master, `history/${i}.json`, `[${i}, "a long list of values"]`);
+        }
+        const all = ['history', ...folders];
+        write(slave, 'history/3.json', 'own');
+        const receiver = new FolderReceiver(slave);
+        const requested: string[] = [];
+        const copy = async (limit: number): Promise<{ isComplete: boolean; hasMore: boolean }> => {
+            requested.length = 0;
+            return receiver.apply(
+                await listFolders(master, all),
+                file => {
+                    requested.push(file.path);
+                    return readFolderFile(master, file);
+                },
+                () => requested.length >= limit,
+            );
+        };
+        assert.deepEqual(await copy(7), { isComplete: false, hasMore: true });
+        assert.ok(requested.slice(0, 3).every(name => !name.startsWith('history')));
+        const missing = new Set(['0', '1', '2', '3', '4'].map(name => `history/${name}.json`));
+        requested.forEach(name => missing.delete(name));
+        assert.equal(missing.size, 1);
+
+        // what has already come from the master must not replace the backup of the own files
+        write(master, 'history/3.json', 'newer values');
+        await copy(100);
+        assert.deepEqual(new Set(requested), new Set([...missing, 'history/3.json']));
+        assert.equal(read(slave)['history/3.json'], 'newer values');
+        const backups = Object.entries(read(slave)).filter(([name]) => name.startsWith('backup-redundancy/'));
+        assert.deepEqual(
+            backups.map(([name, content]) => [name.split('/').slice(3).join('/'), content]),
+            [['history/3.json', 'own']],
+        );
+    });
+
+    it('are copied even if one file cannot be written', async () => {
+        // files where the master has a directory, and the other way round
+        write(slave, 'shared', 'nobody replaces it');
+        write(slave, 'zigbee.0/shepherd.db/old', '');
+        const receiver = new FolderReceiver(slave);
+        const copy = async (): Promise<{ isComplete: boolean; hasMore: boolean }> =>
+            receiver.apply(await listFolders(master, folders), file => readFolderFile(master, file));
+        assert.deepEqual(await copy(), { isComplete: false, hasMore: false });
+        assert.equal(read(slave)['zigbee.0/backup/1.json'], '{}');
+        assert.equal(read(slave)['zigbee.0/shepherd.db'], 'devices');
+        assert.deepEqual(Object.keys(receiver.problems), ['shared/key.pem']);
+        assert.match(receiver.problems['shared/key.pem'], /cannot be copied: /);
+
+        fs.unlinkSync(path.join(slave, 'shared'));
+        assert.deepEqual(await copy(), { isComplete: true, hasMore: false });
+        assert.deepEqual(receiver.problems, {});
     });
 
     it('do not get a file that is too large, or somewhere else', async () => {

@@ -38,6 +38,14 @@ export interface FolderList {
 }
 
 /**
+ * How long the slave copies files until it asks for a new list, in ms. The files of an adapter that was changed meanwhile
+ * must not wait for hours until all values of the adapter history are here
+ */
+const MAX_ROUND_TIME = 20_000;
+/** Number of files that are looked at together */
+const LIST_PARALLEL = 32;
+
+/**
  * Get a path below the data directory
  *
  * @param folder path of a directory or file from the settings of an adapter
@@ -54,9 +62,16 @@ export function normalizeFolder(folder: string): string | null {
  *
  * @param instances all instances
  * @param hostname name of the host
+ * @param dataDir the data directory
+ * @returns the paths below the data directory, and the ones that are somewhere else
  */
-export function getInstanceFolders(instances: ioBroker.InstanceObject[], hostname: string): string[] {
+export function getInstanceFolders(
+    instances: ioBroker.InstanceObject[],
+    hostname: string,
+    dataDir: string,
+): { folders: string[]; skipped: string[] } {
     const folders = new Set<string>();
+    const skipped = new Set<string>();
     for (const instance of instances) {
         if (!instance.common || !tools.isInstanceAssignedToHost(instance, hostname)) {
             continue;
@@ -65,13 +80,21 @@ export function getInstanceFolders(instances: ioBroker.InstanceObject[], hostnam
         const { name, dataFolder, redundancy } = instance.common;
         const known = KNOWN_FOLDERS[name]?.(instance.native ?? {});
         for (const folder of [`${name}.${number}`, dataFolder, known, ...(redundancy?.files ?? [])]) {
-            const normalized = folder && normalizeFolder(folder.replace(/%INSTANCE%/g, number));
+            if (!folder) {
+                continue;
+            }
+            // the settings can have the whole path
+            const location = path.resolve(dataDir, folder.replace(/%INSTANCE%/g, number));
+            const relative = path.relative(dataDir, location).split(path.sep).join('/');
+            const normalized = normalizeFolder(relative);
             if (normalized) {
                 folders.add(normalized);
+            } else if (/^\.\.(\/|$)/.test(relative)) {
+                skipped.add(location);
             }
         }
     }
-    return [...folders].sort();
+    return { folders: [...folders].sort(), skipped: [...skipped].sort() };
 }
 
 /**
@@ -85,8 +108,9 @@ export async function listFolders(dataDir: string, folders: string[]): Promise<F
     const add = async (name: string): Promise<void> => {
         const info = await fs.lstat(path.join(dataDir, name)).catch(() => null);
         if (info?.isDirectory()) {
-            for (const entry of await fs.readdir(path.join(dataDir, name)).catch(() => [])) {
-                await add(`${name}/${entry}`);
+            const entries = await fs.readdir(path.join(dataDir, name)).catch(() => []);
+            for (let i = 0; i < entries.length; i += LIST_PARALLEL) {
+                await Promise.all(entries.slice(i, i + LIST_PARALLEL).map(entry => add(`${name}/${entry}`)));
             }
         } else if (info?.isFile()) {
             const { size, mtimeMs, mode } = info;
@@ -132,6 +156,10 @@ export class FolderReceiver {
     #isConflict = false;
     /** The files that are too large, with their size */
     #tooLarge: FolderFile[] = [];
+    /** Files this host cannot write or remove, with the reason */
+    #failed = new Map<string, string>();
+    /** Files of the master that arrived since the first list. They must not replace the backup of the former ones */
+    readonly #received = new Set<string>();
 
     /**
      * @param dataDir the data directory
@@ -142,12 +170,19 @@ export class FolderReceiver {
 
     /** Why files are missing, per file */
     get problems(): Record<string, string> {
-        return Object.fromEntries(
-            this.#tooLarge.map(({ path: name, size }) => [
-                name,
-                `the file is too large to be copied (${Math.round(size / 1024 / 1024)} MB)`,
-            ]),
-        );
+        const [first, ...others] = this.#failed;
+        return {
+            ...Object.fromEntries(
+                this.#tooLarge.map(({ path: name, size }) => [
+                    name,
+                    `the file is too large to be copied (${Math.round(size / 1024 / 1024)} MB)`,
+                ]),
+            ),
+            // with a full disk it can be all of them
+            ...(first && {
+                [first[0]]: `the file cannot be copied${others.length ? `, and ${others.length} others` : ''}: ${first[1]}`,
+            }),
+        };
     }
 
     /** What this host had before has changes the master does not know, so its backup must not be removed later */
@@ -172,44 +207,69 @@ export class FolderReceiver {
      *
      * @param list what the master has
      * @param fetch get the content of a file, null if it has changed meanwhile
-     * @returns whether this host has everything now
+     * @param isOutdated whether there is a newer list, so this one ends
+     * @returns whether this host has everything now, and whether it has stopped before the end
      */
-    async apply(list: FolderList, fetch: (file: FolderFile) => Promise<Buffer | null>): Promise<boolean> {
+    async apply(
+        list: FolderList,
+        fetch: (file: FolderFile) => Promise<Buffer | null>,
+        isOutdated: () => boolean = () => false,
+    ): Promise<{ isComplete: boolean; hasMore: boolean }> {
         const folders = list.folders.filter(folder => normalizeFolder(folder) === folder);
         const local = new Map((await listFolders(this.#dataDir, folders)).files.map(file => [file.path, file]));
         const isBelow = (name: string): boolean =>
             normalizeFolder(name) === name && folders.some(folder => name === folder || name.startsWith(`${folder}/`));
         const files = list.files.filter(file => isBelow(file.path));
         this.#tooLarge = files.filter(({ size }) => size > MAX_FILE_SIZE);
-        let isComplete = true;
+        const failed = new Map<string, string>();
+        // one file must not stop the copy of all others
+        const attempt = async (name: string, action: () => Promise<void>): Promise<void> => {
+            try {
+                await action();
+            } catch (e) {
+                failed.set(name, e.message);
+            }
+        };
 
         const names = new Set(files.map(file => file.path));
         for (const name of local.keys()) {
             if (!names.has(name)) {
-                await this.#remove(name);
+                await attempt(name, () => this.#remove(name));
             }
         }
-        for (const file of files) {
+        const different = files.filter(file => {
             const own = local.get(file.path);
             const isSame = own?.size === file.size && Math.abs(own.mtime - file.mtime) < TIME_TOLERANCE;
-            if (isSame || file.size > MAX_FILE_SIZE) {
-                continue;
+            return !isSame && file.size <= MAX_FILE_SIZE;
+        });
+        let isComplete = true;
+        let hasMore = false;
+        const end = performance.now() + MAX_ROUND_TIME;
+        for (const file of sortByFolder(different, folders)) {
+            if (isOutdated() || performance.now() >= end) {
+                hasMore = true;
+                break;
             }
             const content = await fetch(file);
             if (content) {
-                await this.#write(file, content, !!own);
+                await attempt(file.path, () => this.#write(file, content, local.has(file.path)));
             } else {
                 isComplete = false;
             }
         }
-        await fs.remove(path.join(this.#dataDir, TEMP_DIR));
+        await fs.remove(path.join(this.#dataDir, TEMP_DIR)).catch(() => {});
+        if (!hasMore) {
+            this.#failed = failed;
+        }
+        isComplete &&= !hasMore && !failed.size;
         if (isComplete) {
             this.#isFirst = false;
+            this.#received.clear();
             if (this.#isConflict) {
                 await this.#moveBackup();
             }
         }
-        return isComplete;
+        return { isComplete, hasMore };
     }
 
     /**
@@ -229,7 +289,14 @@ export class FolderReceiver {
             await this.#remove(file.path);
         }
         await fs.ensureDir(path.dirname(target));
-        await fs.rename(temporary, target);
+        // it cannot just be renamed if the directory is on another disk, or if an empty directory has this name
+        await fs.rename(temporary, target).catch(async () => {
+            await fs.rmdir(target).catch(() => {});
+            await fs.move(temporary, target, { overwrite: true });
+        });
+        if (this.#isFirst) {
+            this.#received.add(file.path);
+        }
     }
 
     /**
@@ -239,11 +306,28 @@ export class FolderReceiver {
      */
     async #remove(name: string): Promise<void> {
         const file = path.join(this.#dataDir, name);
-        if (this.#isFirst) {
+        if (this.#isFirst && !this.#received.has(name)) {
             this.#backupDir ??= await createBackupDir(this.#dataDir, 'folders');
             await fs.move(file, path.join(this.#backupDir, name), { overwrite: true });
         } else {
             await fs.remove(file);
         }
     }
+}
+
+/**
+ * Sort files so that the directories with the least data to copy are the first ones. Adapters with a few small files,
+ * e.g. the devices of Zigbee, do not have to wait for the ones with thousands
+ *
+ * @param files the files
+ * @param folders the directories, every file is in one of them
+ */
+function sortByFolder(files: FolderFile[], folders: string[]): FolderFile[] {
+    return folders
+        .map(folder => {
+            const group = files.filter(({ path: name }) => name === folder || name.startsWith(`${folder}/`));
+            return { group, size: group.reduce((sum, { size }) => sum + size, 0) };
+        })
+        .sort((a, b) => a.size - b.size)
+        .flatMap(({ group }) => group);
 }

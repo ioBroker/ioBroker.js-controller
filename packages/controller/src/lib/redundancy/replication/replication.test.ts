@@ -524,6 +524,27 @@ for (const [type, Objects, States] of [
             assert.deepEqual(names, ['a.json', 'z.json']);
         });
 
+        it('follows links to directories, and does not stop if their target is missing', async () => {
+            const master = await openHost('A');
+            const slave = await openHost('B');
+            const getDir = ({ objects }: typeof master, id = ''): string => path.join(objects.objectsDir, id);
+            master.objects._writeFile(FILE_ID, 'a.json', 'a');
+            // the files of a visualization are on another disk
+            fs.mkdirSync(path.join(dir, 'disk'));
+            fs.writeFileSync(path.join(dir, 'disk', 'main.json'), 'on another disk');
+            fs.symlinkSync(path.join(dir, 'disk'), getDir(master, 'vis.0'));
+            fs.symlinkSync(path.join(dir, 'missing'), getDir(master, 'dead'));
+            fs.mkdirSync(getDir(slave), { recursive: true });
+            fs.symlinkSync(path.join(dir, 'missing'), getDir(slave, 'dead too'));
+            fs.symlinkSync(path.join(dir, 'missing'), getDir(slave, 'vis.0'));
+            await serve(master);
+            follow(slave);
+            await until(() => isEqual(master, slave));
+            assert.equal(fs.readFileSync(path.join(getDir(slave, FILE_ID), 'a.json'), 'utf8'), 'a');
+            assert.equal(fs.readFileSync(path.join(getDir(slave, 'vis.0'), 'main.json'), 'utf8'), 'on another disk');
+            assert.ok(!fs.existsSync(path.join(dir, 'missing')));
+        });
+
         it('answers the writer of an object when the slave has it', async () => {
             const master = await openHost('A');
             const slave = await openHost('B');

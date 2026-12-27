@@ -27,6 +27,8 @@ export interface ReportedPair {
     takeoverReason: string | null;
     /** IDs of the enabled instances that only work on the other host */
     instancesOfPartner: string[];
+    /** Directories of instances that are not below the data directory, so the other host does not get them */
+    foldersNotCopied: string[];
     /** What was replaced on the other host although it had changes this one does not know */
     replacedData: string | null;
 }
@@ -102,6 +104,12 @@ export function getPairObjects(id: string): TaskObject[] {
             type: 'string',
             role: 'json',
         }),
+        create('notCopied', {
+            name: 'Directories the other host does not get',
+            desc: 'JSON array of the directories of instances outside of the data directory',
+            type: 'string',
+            role: 'json',
+        }),
         {
             _id: `${id}.redundancy.move`,
             type: 'state',
@@ -172,7 +180,8 @@ export class PairStatusReporter {
 
     /** Whether the other host could take over right now if this one fails. Without the router it would not do it */
     get isRedundant(): boolean {
-        return this.#canMove && !!this.#options.pair.status?.partner?.isRouterVisible;
+        const { status, slaveInfo } = this.#options.pair;
+        return this.#canMove && !!status?.partner?.isRouterVisible && !slaveInfo?.missingPrograms?.length;
     }
 
     /**
@@ -206,7 +215,7 @@ export class PairStatusReporter {
 
     #report(): void {
         const { pair, settings } = this.#options;
-        const { status, slaveInfo, behind, instancesOfPartner } = pair;
+        const { status, slaveInfo, behind, instancesOfPartner, foldersNotCopied } = pair;
         const { address, partner } = settings.main;
         const problems = {
             ...Object.fromEntries(
@@ -228,6 +237,7 @@ export class PairStatusReporter {
         this.#write('behind', behind);
         this.#write('devices', JSON.stringify({ [address]: this.#devices, [partner]: slaveInfo?.devices ?? [] }));
         this.#write('problems', JSON.stringify(problems));
+        this.#write('notCopied', JSON.stringify(foldersNotCopied));
         this.#checkWarning();
         this.#checkReplacedData();
     }
@@ -257,7 +267,9 @@ export class PairStatusReporter {
                 ? 'It does not answer'
                 : !status.partner.isRouterVisible
                   ? 'It does not see the router'
-                  : 'It does not have all data';
+                  : slaveInfo?.missingPrograms?.length
+                    ? `Please install ${slaveInfo.missingPrograms.join(', ')} there`
+                    : 'It does not have all data';
             return `The other host ${partner} cannot take over if this one fails: ${reason}`;
         }
         if (!status?.paths.main) {
@@ -266,7 +278,7 @@ export class PairStatusReporter {
         if (settings.direct && !status.paths.direct) {
             return `The direct line to the other host ${partner} does not work`;
         }
-        if (status.missingPrograms.length) {
+        if (status.missingPrograms?.length) {
             return `Please install ${status.missingPrograms.join(', ')} on ${settings.main.address}, the pair needs it`;
         }
         const [problem] = Object.entries(slaveInfo ? this.#getProblems() : {});

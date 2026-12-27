@@ -45,12 +45,24 @@ async function main(): Promise<void> {
         return;
     }
 
+    const packageFile = path.join(tools.getControllerDir(), 'package.json');
+    const readVersion = (): string => JSON.parse(fs.readFileSync(packageFile, 'utf8')).version;
+    const version = readVersion();
     const { uid, gid } = fs.statSync(tools.getConfigFileName());
     const { sharedAddress, prefixLength, router, main: addresses } = config;
-    const agent = new RedundancyAgent({
+    const agent: RedundancyAgent = new RedundancyAgent({
         config,
         logger,
         dataDir: path.dirname(tools.getConfigFileName()),
+        restartIfUpdated: () => {
+            const current = readVersion();
+            if (current === version) {
+                return false;
+            }
+            logger.info(`js-controller was updated from ${version} to ${current}, the agent starts again`);
+            void agent.stop().finally(() => process.exit());
+            return true;
+        },
         // only root can give files away, and everybody else already has the right owner
         ...(process.getuid?.() === 0 && { owner: { uid, gid } }),
         network: new LinuxNetwork({ sharedAddress, prefixLength, router, ownAddress: addresses.address }),

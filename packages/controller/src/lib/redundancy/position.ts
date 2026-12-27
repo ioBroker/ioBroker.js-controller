@@ -55,6 +55,16 @@ export function getEpoch(position: PairPosition): number {
 }
 
 /**
+ * The newest epoch of all databases, the next one has to be newer. The databases can be in different epochs: after a
+ * power failure Redis can have the data of some minutes ago
+ *
+ * @param position position of a host
+ */
+export function getHighestEpoch(position: PairPosition): number {
+    return Math.max(...CHANNELS.map(channel => position[channel].epoch));
+}
+
+/**
  * Compare how new the data of two hosts is
  *
  * @param a position of one host

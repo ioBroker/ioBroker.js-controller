@@ -32,8 +32,8 @@ export interface AdapterPackagesOptions {
     hostname: string;
     /** Whether this host has all data of the master */
     isSynchronized: () => boolean;
-    /** Called after an adapter was installed */
-    onInstalled: () => void;
+    /** Called after an adapter was installed, with its name */
+    onInstalled: (name: string) => void;
     /** Logger */
     logger: InternalLogger;
     /** Prefix of all log messages */
@@ -41,7 +41,14 @@ export interface AdapterPackagesOptions {
     /** Get an installed adapter, only for tests */
     getInstalled?: (name: string) => InstalledAdapter | null;
     /** Install an adapter, only for tests */
-    install?: (adapter: NeededAdapter) => Promise<void>;
+    install?: (adapter: NeededAdapter, urls: string[]) => Promise<void>;
+}
+
+/** Why an adapter is not the same as on the master */
+interface AdapterProblem extends InstalledAdapter {
+    message: string;
+    /** When to try the installation again */
+    retryAt: number;
 }
 
 /**
@@ -50,7 +57,7 @@ export interface AdapterPackagesOptions {
  */
 export class AdapterPackages {
     readonly #options: AdapterPackagesOptions;
-    readonly #problems = new Map<string, { version: string; message: string; retryAt: number }>();
+    readonly #problems = new Map<string, AdapterProblem>();
     #timer: NodeJS.Timeout | null = null;
     #revision: unknown = null;
     #needed: NeededAdapter[] = [];
@@ -102,11 +109,22 @@ export class AdapterPackages {
                 }
             }
             for (const adapter of this.#needed) {
-                const { name, version } = adapter;
+                const { name, version, installedFrom } = adapter;
+                const installed = getInstalled(name);
+                if (isSame(installed, adapter)) {
+                    this.#problems.delete(name);
+                    continue;
+                }
                 const problem = this.#problems.get(name);
-                const isWaiting = problem?.version === version && Date.now() < problem.retryAt;
-                if (this.#timer && !isWaiting && !isSame(getInstalled(name), adapter)) {
-                    await this.#install(adapter);
+                const isKnown = problem?.version === version && problem.installedFrom === installedFrom;
+                if (!this.#timer || (isKnown && Date.now() < problem.retryAt)) {
+                    continue;
+                }
+                const urls = getPackageUrls(adapter, installed?.version === version);
+                if (urls.length) {
+                    await this.#install(adapter, urls);
+                } else {
+                    this.#setDifferent(adapter, Infinity);
                 }
             }
         } finally {
@@ -128,11 +146,25 @@ export class AdapterPackages {
     }
 
     /**
+     * This host has the version of the master, but from somewhere else
+     *
+     * @param adapter the adapter
+     * @param retryAt when to try it again
+     */
+    #setDifferent({ name, version, installedFrom }: NeededAdapter, retryAt: number): void {
+        const { logger, logPrefix } = this.#options;
+        const message = `has the same version, but maybe other code: the master has it from ${installedFrom}, which this host cannot reach`;
+        this.#problems.set(name, { version, installedFrom, message, retryAt });
+        logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
+    }
+
+    /**
      * Install an adapter
      *
      * @param adapter the adapter
+     * @param urls what npm has to install, in the order to try it
      */
-    async #install(adapter: NeededAdapter): Promise<void> {
+    async #install(adapter: NeededAdapter, urls: string[]): Promise<void> {
         const { logger, logPrefix, onInstalled, install = installAdapter } = this.#options;
         const { getInstalled = readInstalled } = this.#options;
         const { name, version, installedFrom } = adapter;
@@ -144,24 +176,24 @@ export class AdapterPackages {
         logger.info(
             `${logPrefix} Installing adapter "${name}" ${describe(adapter)} like on the master${former ? `, this host has ${describe(former)}` : ''}`,
         );
-        this.#problems.set(name, { version, message: `version ${version} is being installed`, retryAt: 0 });
+        const setProblem = (message: string, retryAt: number): void =>
+            void this.#problems.set(name, { version, installedFrom, message, retryAt });
+        setProblem(`version ${version} is being installed`, 0);
         try {
-            await install(adapter);
+            await install(adapter, urls);
             const installed = getInstalled(name);
             if (installed?.version !== version) {
                 throw new Error(`got version ${installed?.version} instead`);
             }
             this.#problems.delete(name);
             logger.info(`${logPrefix} Adapter "${name}@${version}" is installed`);
-            onInstalled();
+            onInstalled(name);
             if (!isSame(installed, adapter)) {
-                const message = `has the same version, but maybe other code: the master has it from ${installedFrom}, which this host cannot reach`;
-                this.#problems.set(name, { version, message, retryAt: Date.now() + RETRY_DELAY });
-                logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
+                this.#setDifferent(adapter, Date.now() + RETRY_DELAY);
             }
         } catch (e) {
             const message = `cannot install version ${version}: ${e.message}`;
-            this.#problems.set(name, { version, message, retryAt: Date.now() + RETRY_DELAY });
+            setProblem(message, Date.now() + RETRY_DELAY);
             logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
         }
     }
@@ -207,22 +239,27 @@ function isSame(installed: InstalledAdapter | null, needed: NeededAdapter): bool
  * @param adapter.name
  * @param adapter.version
  * @param adapter.installedFrom
+ * @param hasVersion whether this host has the version already, but from somewhere else
  */
-export function getPackageUrls({ name, version, installedFrom }: NeededAdapter): string[] {
+export function getPackageUrls({ name, version, installedFrom }: NeededAdapter, hasVersion = false): string[] {
     const fromNpm = `${tools.appNameLowerCase}.${name}@${version}`;
+    const url = getUrl(installedFrom);
     // a file of the master is not here
-    const isReachable = !!installedFrom && (isRemoteInstallSource(installedFrom) || !isUrlInstallSource(installedFrom));
-    return [...new Set([...(isReachable ? [installedFrom] : []), fromNpm])];
+    const isReachable = url ? isRemoteInstallSource(url) : !!installedFrom;
+    const sources = isReachable ? [installedFrom!] : [];
+    // npm does not have the code of the master then, and there is no need to install it again
+    return url && hasVersion ? sources : [...new Set([...sources, fromNpm])];
 }
 
 /**
  * Install an adapter with npm
  *
  * @param adapter the adapter
+ * @param urls what to install, in the order to try it
  */
-async function installAdapter(adapter: NeededAdapter): Promise<void> {
+async function installAdapter(adapter: NeededAdapter, urls: string[]): Promise<void> {
     let error = '';
-    for (const url of getPackageUrls(adapter)) {
+    for (const url of urls) {
         const { success, stderr, exitCode } = await tools.installNodeModule(url);
         if (success && readInstalled(adapter.name)?.version === adapter.version) {
             await setInstalledFrom({ ...adapter, installedFrom: url });

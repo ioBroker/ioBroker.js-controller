@@ -10,8 +10,12 @@ describe('Settings of a redundant pair', () => {
         main: { address: '192.168.1.11', partner: '192.168.1.12' },
         direct: { address: '10.10.10.1', partner: '10.10.10.2' },
     };
-    const get = (change: object = {}, type = 'jsonl'): ReturnType<typeof getRedundancyConfig> =>
-        getRedundancyConfig({ redundancy: { ...redundancy, ...change }, objects: { type }, states: { type } } as any);
+    const get = (change: object = {}, type = 'jsonl', host?: unknown): ReturnType<typeof getRedundancyConfig> =>
+        getRedundancyConfig({
+            redundancy: { ...redundancy, ...change },
+            objects: { type, host },
+            states: { type },
+        } as any);
 
     it('are not needed', () => {
         assert.equal(getRedundancyConfig({ objects: { type: 'redis' }, states: { type: 'redis' } } as any), null);
@@ -49,6 +53,15 @@ describe('Settings of a redundant pair', () => {
         assert.equal(shared.states.host, '192.168.1.10');
         assert.equal(shared.states.options.retry_max_delay, 500);
         assert.deepEqual(getDatabases({ enabled: false }), { objects, states });
+    });
+
+    it('need databases on this host', () => {
+        for (const host of ['127.0.0.1', 'localhost', '0.0.0.0', '::']) {
+            assert.ok(get({}, 'jsonl', host));
+        }
+        // a former slave of a multihost system
+        assert.throws(() => get({}, 'jsonl', '192.0.2.1'), /objects\.host is 192\.0\.2\.1.*its own databases/);
+        assert.throws(() => get({}, 'file', ['192.0.2.1']), /its own databases/);
     });
 
     it('are refused if both hosts could not work with them', () => {
