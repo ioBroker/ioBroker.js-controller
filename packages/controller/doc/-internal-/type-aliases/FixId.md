@@ -8,7 +8,7 @@
 
 > **FixId** = (`id`, `isPattern?`) => `string`
 
-Defined in: [adapter/src/lib/adapter/managers/SubscriptionManager.ts:9](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/managers/SubscriptionManager.ts#L9)
+Defined in: [adapter/src/lib/adapter/managers/SubscriptionManager.ts:9](https://github.com/ioBroker/ioBroker.js-controller/blob/d6b641f892d8a327f63edae0b423bfcb942ef1a2/packages/adapter/src/lib/adapter/managers/SubscriptionManager.ts#L9)
 
 Prefixes an id or pattern with this adapter's namespace unless already namespaced. Bound to the adapter's Validator.
 

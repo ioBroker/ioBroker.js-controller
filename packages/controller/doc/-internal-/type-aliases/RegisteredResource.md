@@ -8,7 +8,7 @@
 
 > **RegisteredResource**\<`T`\> = `{ [K in T]: { data: UsedResourceDataMap[K]; instance: string; isBlocked: boolean; ts: number; type: K } }`\[`T`\]
 
-Defined in: [types-dev/index.d.ts:204](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/types-dev/index.d.ts#L204)
+Defined in: [types-dev/index.d.ts:204](https://github.com/ioBroker/ioBroker.js-controller/blob/d6b641f892d8a327f63edae0b423bfcb942ef1a2/packages/types-dev/index.d.ts#L204)
 
 A registered resource as stored on the host: the discriminating `type`, the type-specific payload
 in `data` and the ownership/bookkeeping fields (`instance`, `ts`, `isBlocked`).

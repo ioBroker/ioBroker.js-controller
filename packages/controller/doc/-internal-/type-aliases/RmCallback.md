@@ -8,7 +8,7 @@
 
 > **RmCallback** = (`err?`, `entries?`) => `void`
 
-Defined in: [types-dev/index.d.ts:859](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/types-dev/index.d.ts#L859)
+Defined in: [types-dev/index.d.ts:859](https://github.com/ioBroker/ioBroker.js-controller/blob/d6b641f892d8a327f63edae0b423bfcb942ef1a2/packages/types-dev/index.d.ts#L859)
 
 ## Parameters
 
