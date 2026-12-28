@@ -8,4 +8,4 @@
 
 > **GetCertificatesPromiseReturnType** = \[`cert`: [`Certificates`](../interfaces/Certificates.md), `useLetsEncryptCert?`: `boolean`\]
 
-Defined in: [adapter/src/lib/\_Types.ts:441](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/_Types.ts#L441)
+Defined in: [adapter/src/lib/\_Types.ts:441](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/_Types.ts#L441)

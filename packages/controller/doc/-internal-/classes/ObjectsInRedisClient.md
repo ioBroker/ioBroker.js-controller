@@ -36,7 +36,7 @@ Settings for the objects client including connection and namespaces
 
 > **activateSets**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1227
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1228
 
 Activates the usage of sets
 
@@ -50,7 +50,7 @@ Activates the usage of sets
 
 > **addPreserveSettings**(`settings`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1138
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1139
 
 Add object property paths that should be preserved when an object is overwritten (controller only)
 
@@ -72,7 +72,7 @@ One or more property paths to preserve
 
 > **checkFileAsync**(`id`, `name`, `userContext`, `flag`): `Promise`\<[`FileObject`](../interfaces/FileObject.md) \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:161
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:162
 
 Check whether the current options have the required rights on a file
 
@@ -112,7 +112,7 @@ The access flag(s) to check for
 
 > **checkFileRights**(`id`, `name`, `options`, `flag`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:179
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:180
 
 Check whether the current user is allowed to access a file
 
@@ -158,7 +158,7 @@ Called with the effective options once the rights have been checked
 
 > **chmodFile**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:503
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:504
 
 Change the file mode (permissions) of a single file
 
@@ -208,7 +208,7 @@ Called with the processed file
 
 > **chmodFileAsync**(`id`, `name`, `options`): `Promise`\<[`ChownFileResult`](../interfaces/ChownFileResult.md)[] \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:516
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:517
 
 Promise-version of chmodFile
 
@@ -252,7 +252,7 @@ The user on whose behalf the operation is performed
 
 > **chmodObject**(`pattern`, `options`, `callback?`): `void` \| `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:716
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:717
 
 Change the file mode (permissions) of all files matching the given pattern
 
@@ -308,7 +308,7 @@ Called with the list of changed objects
 
 > **chmodObjectAsync**(`pattern`, `options`): `Promise`\<[`Object`](../type-aliases/Object.md)[] \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:732
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:733
 
 Promise-version of chmodObject
 
@@ -358,7 +358,7 @@ The user on whose behalf the operation is performed
 
 > **chownFile**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:461
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:462
 
 Change the owner and owner group of a file
 
@@ -420,7 +420,7 @@ Called with the processed file(s)
 
 > **chownFileAsync**(`id`, `name`, `options`): `Promise`\<[`ChownFileResult`](../interfaces/ChownFileResult.md)[] \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:477
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:478
 
 Promise-version of chownFile
 
@@ -470,7 +470,7 @@ The user on whose behalf the operation is performed
 
 > **chownObject**(`pattern`, `options`, `callback?`): `void` \| `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:682
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:683
 
 Change the owner and owner group of all objects matching the given pattern
 
@@ -526,7 +526,7 @@ Called with the list of changed objects
 
 > **chownObjectAsync**(`pattern`, `options`): `Promise`\<[`Object`](../type-aliases/Object.md)[] \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:698
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:699
 
 Promise-version of chownObject
 
@@ -590,7 +590,7 @@ Connect to the objects database and set up the change and file subscriptions
 
 > **deactivateSets**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1231
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1232
 
 Deactivates the usage of sets
 
@@ -604,7 +604,7 @@ Deactivates the usage of sets
 
 > **delFile**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:314
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:315
 
 Delete a file of an object (alias for [unlink](#unlink))
 
@@ -644,7 +644,7 @@ Called once the file has been deleted
 
 > **delFileAsync**(`id`, `name`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:324
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:325
 
 Promise-version of delFile
 
@@ -680,7 +680,7 @@ The current request options including the user
 
 > **delObject**(`id`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:938
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:939
 
 Delete an object
 
@@ -706,7 +706,7 @@ Called once the object has been deleted
 
 > **delObject**(`id`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:946
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:947
 
 Delete an object
 
@@ -738,7 +738,7 @@ Called once the object has been deleted
 
 > **delObject**(`id`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:955
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:956
 
 Delete an object
 
@@ -766,7 +766,7 @@ The current request options including the user
 
 > **delObjectAsync**(`id`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:965
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:966
 
 Promise-version of delObject
 
@@ -798,7 +798,7 @@ The user on whose behalf the operation is performed
 
 > **destroy**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1162
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1163
 
 Destructor of the class. Called when shutting down to close the redis connections.
 
@@ -812,7 +812,7 @@ Destructor of the class. Called when shutting down to close the redis connection
 
 > **destroyDB**(`options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1147
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1148
 
 Delete the whole objects database (requires admin rights)
 
@@ -840,7 +840,7 @@ Called once the database has been destroyed
 
 > **destroyDBAsync**(`options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1156
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1157
 
 Promise-version of destroyDB
 
@@ -890,7 +890,7 @@ resolves true if the held commands may be sent
 
 > **enableFileCache**(`enabled`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:526
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:527
 
 Enable or disable the file cache
 
@@ -916,7 +916,7 @@ Called with the resulting cache state
 
 > **enableFileCache**(`enabled`, `options?`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:534
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:535
 
 Enable or disable the file cache
 
@@ -950,7 +950,7 @@ Called with the resulting cache state
 
 > **enableFileCacheAsync**(`enabled`, `options?`): `Promise`\<`boolean`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:543
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:544
 
 Promise-version of enableFileCache
 
@@ -978,7 +978,7 @@ The current request options including the user
 
 > **extendObject**\<`T`\>(`id`, `obj`, `options?`, `skipUnchanged?`): `Promise`\<\{ `id`: `string`; `value`: [`AnyObject`](../type-aliases/AnyObject.md); \}\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1073
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1074
 
 Extend an existing object with the given partial object, creating it if it does not exist
 
@@ -1024,7 +1024,7 @@ Do not write the object and do not publish an objectChange, if the merge changes
 
 > **extendObjectAsync**\<`T`\>(`id`, `obj`, `options?`): `Promise`\<\{ `id`: `string`; `value`: [`AnyObject`](../type-aliases/AnyObject.md); \}\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1085
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1086
 
 Promise-version of extendObject
 
@@ -1068,7 +1068,7 @@ use `extendObject` instead
 
 > **extendPrimaryHostLock**(`ms`): `Promise`\<`number`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1197
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1198
 
 Extend the primary host lock time
 Value will expire after ms milliseconds
@@ -1093,7 +1093,7 @@ ms until value expires
 
 > **fileExists**(`id`, `name`, `options?`): `Promise`\<`boolean`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:281
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:282
 
 Check if a given file exists
 
@@ -1129,7 +1129,7 @@ optional user context
 
 > **findObject**(`idOrName`, `type`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1110
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1111
 
 Find an object by its id or name
 
@@ -1167,7 +1167,7 @@ Called with the found id and the original id/name
 
 > **findObject**(`idOrName`, `type`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1121
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1122
 
 Find an object by its id or name
 
@@ -1199,7 +1199,7 @@ Called with the found id and the original id/name
 
 > **findObject**(`idOrName`, `type?`, `options?`): `Promise`\<`string` \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1129
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1130
 
 Find an object by its id or name
 
@@ -1233,7 +1233,7 @@ The current request options (may include a language)
 
 > **getFileId**(`id`, `name`, `isMeta?`): `string`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:152
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:153
 
 Build the internal redis key for a file
 
@@ -1261,6 +1261,10 @@ Whether to return the key of the meta-entry (true) or the data entry (false)
 
 `string`
 
+#### Throws
+
+if the ID is not allowed. There is no key to return then: an empty one matches the whole database in a scan
+
 ***
 
 ### getKeys()
@@ -1269,7 +1273,7 @@ Whether to return the key of the meta-entry (true) or the data entry (false)
 
 > **getKeys**(`pattern`, `options`, `callback`, `dontModify?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:784
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:785
 
 Get all object ids matching the given pattern
 
@@ -1307,7 +1311,7 @@ If true, the returned keys are not stripped of the namespace
 
 > **getKeys**(`pattern`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:793
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:794
 
 Get all object ids matching the given pattern
 
@@ -1333,7 +1337,7 @@ Called with the matching keys
 
 > **getKeys**(`pattern`, `options?`, `callback?`, `dontModify?`): `Promise`\<`string`[] \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:802
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:803
 
 Get all object ids matching the given pattern
 
@@ -1373,7 +1377,7 @@ If true, the returned keys are not stripped of the namespace
 
 > **getKeysAsync**(`pattern`, `options?`): `Promise`\<`string`[] \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:812
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:813
 
 Promise-version of getKeys
 
@@ -1405,7 +1409,7 @@ The user on whose behalf the keys are read
 
 > **getMeta**(`id`): `Promise`\<`string` \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1237
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1238
 
 Get value from meta namespace
 
@@ -1429,7 +1433,7 @@ redis key
 
 > **getObject**\<`T`\>(`id`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:746
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:747
 
 Get a single object by its id
 
@@ -1467,7 +1471,7 @@ Called with the read object
 
 > **getObject**\<`T`\>(`id`, `options?`): [`GetObjectPromise`](../type-aliases/GetObjectPromise.md)\<`T`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:755
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:756
 
 Get a single object by its id
 
@@ -1499,7 +1503,7 @@ The current request options including the user
 
 > **getObject**\<`T`\>(`id`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:764
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:765
 
 Get a single object by its id
 
@@ -1533,7 +1537,7 @@ Called with the read object
 
 > **getObjectAsync**\<`T`\>(`id`, `options?`): `Promise`\<[`ObjectIdToObjectType`](../type-aliases/ObjectIdToObjectType.md)\<`T`, `"read"`\> \| `null` \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:772
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:773
 
 Promise-version of getObject
 
@@ -1595,7 +1599,7 @@ id of the object
 
 > **getObjectList**(`params`): [`GetObjectListPromise`](../type-aliases/GetObjectListPromise.md)
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1024
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1025
 
 Get the list of objects matching the given parameters
 
@@ -1615,7 +1619,7 @@ Query parameters such as startkey and endkey
 
 > **getObjectList**(`params`, `options?`): [`GetObjectListPromise`](../type-aliases/GetObjectListPromise.md)
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1031
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1032
 
 Get the list of objects matching the given parameters
 
@@ -1641,7 +1645,7 @@ The current request options including the user
 
 > **getObjectList**(`params`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1041
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1042
 
 Get the list of objects matching the given parameters
 
@@ -1667,7 +1671,7 @@ Called with the matching objects
 
 > **getObjectList**\<`T`\>(`params`, `options?`, `callback?`): `T` *extends* [`GetObjectListCallback`](../type-aliases/GetObjectListCallback.md)\<[`Object`](../type-aliases/Object.md)\> ? `void` : [`GetObjectListPromise`](../type-aliases/GetObjectListPromise.md)
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1049
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1050
 
 Get the list of objects matching the given parameters
 
@@ -1707,7 +1711,7 @@ Called with the matching objects
 
 > **getObjectListAsync**(`params`, `options?`): [`GetObjectListPromise`](../type-aliases/GetObjectListPromise.md)
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1059
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1060
 
 Promise-version of getObjectList
 
@@ -1737,7 +1741,7 @@ The current request options including the user
 
 > **getObjects**(`keys`, `options?`): `Promise`\<[`AnyObject`](../type-aliases/AnyObject.md)[]\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:822
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:823
 
 Get multiple objects by their ids
 
@@ -1763,7 +1767,7 @@ The current request options including the user
 
 > **getObjects**(`keys`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:831
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:832
 
 Get multiple objects by their ids
 
@@ -1789,7 +1793,7 @@ Called with the read objects
 
 > **getObjects**(`keys`, `options`, `callback`, `dontModify?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:842
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:843
 
 Get multiple objects by their ids
 
@@ -1829,7 +1833,7 @@ If true, the returned objects are not cloned/modified
 
 > **getObjectsAsync**(`keys`, `options?`): `Promise`\<[`AnyObject`](../type-aliases/AnyObject.md)[]\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:853
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:854
 
 Promise-version of getObjects
 
@@ -1859,7 +1863,7 @@ The current request options including the user
 
 > **getObjectsByPattern**(`pattern`, `options`): `Promise`\<`void` \| [`AnyObject`](../type-aliases/AnyObject.md)[]\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:863
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:864
 
 Get all objects whose id matches the given pattern
 
@@ -1885,7 +1889,7 @@ The current request options including the user
 
 > **getObjectsByPattern**(`pattern`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:873
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:874
 
 Get all objects whose id matches the given pattern
 
@@ -1919,7 +1923,7 @@ Called with the matching objects
 
 > **getObjectsByPatternAsync**(`pattern`, `options`): `Promise`\<`void` \| ([`AnyObject`](../type-aliases/AnyObject.md) \| \{ `error`: `string`; \} \| `null`)[]\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:885
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:886
 
 Promise-version of getObjectsByPattern
 
@@ -1953,7 +1957,7 @@ The user on whose behalf the objects are read
 
 > **getObjectView**\<`Design`, `Search`\>(`design`, `search`, `params?`, `options?`): [`GetObjectViewPromise`](../type-aliases/GetObjectViewPromise.md)\<[`InferGetObjectViewItemType`](../type-aliases/InferGetObjectViewItemType.md)\<`Design`, `Search`\>\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:982
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:983
 
 Run a predefined object view (design document) and return the matching rows
 
@@ -2001,7 +2005,7 @@ The current request options including the user
 
 > **getObjectView**\<`Design`, `Search`\>(`design`, `search`, `params`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:994
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:995
 
 Run a predefined object view (design document) and return the matching rows
 
@@ -2055,7 +2059,7 @@ Called with the matching rows
 
 > **getObjectView**\<`Design`, `Search`\>(`design`, `search`, `params`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1005
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1006
 
 Run a predefined object view (design document) and return the matching rows
 
@@ -2105,7 +2109,7 @@ Called with the matching rows
 
 > **getObjectViewAsync**\<`Design`, `Search`\>(`design`, `search`, `params?`, `options?`): [`GetObjectViewPromise`](../type-aliases/GetObjectViewPromise.md)\<[`InferGetObjectViewItemType`](../type-aliases/InferGetObjectViewItemType.md)\<`Design`, `Search`\>\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1015
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1016
 
 Promise-version of getObjectView
 
@@ -2159,7 +2163,7 @@ The user on whose behalf the view is queried
 
 > **getPrimaryHost**(): `Promise`\<`string` \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1209
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1210
 
 Get the name of the primary host
 
@@ -2173,7 +2177,7 @@ Get the name of the primary host
 
 > **getProtocolVersion**(): `Promise`\<`string` \| `null`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1189
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1190
 
 Returns the protocol version from DB
 
@@ -2201,7 +2205,7 @@ Get the current status of the database
 
 > **getUserGroup**(`user`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:201
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:202
 
 Determine the groups and effective ACL of the given user
 
@@ -2229,7 +2233,7 @@ Called with the user, its groups, and the effective ACL
 
 > **isSystemLocaleSupported**(): `Promise`\<`boolean`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:971
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:972
 
 Function to check if comparisons will work according to the configured Locale
 
@@ -2243,7 +2247,7 @@ Function to check if comparisons will work according to the configured Locale
 
 > **loadLuaScripts**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1166
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1167
 
 Load and register the Lua scripts used for atomic operations on the redis server
 
@@ -2257,7 +2261,7 @@ Load and register the Lua scripts used for atomic operations on the redis server
 
 > **migrateToSets**(): `Promise`\<`number`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1185
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1186
 
 Migrate all objects to sets
 
@@ -2273,7 +2277,7 @@ number of migrated sets
 
 > **mkdir**(`id`, `dirName?`, `options?`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:430
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:431
 
 Create a directory for an object's files (simulated, as redis has no real directories)
 
@@ -2313,7 +2317,7 @@ Called once the directory has been created
 
 > **mkdirAsync**(`id`, `dirName?`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:442
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:443
 
 Promise-version of mkdir
 
@@ -2369,7 +2373,7 @@ The file name to normalize
 
 > **objectExists**(`id`, `options?`): `Promise`\<`boolean`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:271
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:272
 
 Check if a given object exists
 
@@ -2397,7 +2401,7 @@ optional user context
 
 > **readDir**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:336
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:337
 
 List the contents of a directory of an object
 
@@ -2437,7 +2441,7 @@ Called with the directory entries
 
 > **readDirAsync**(`id`, `name`, `options?`): [`ReadDirPromise`](../type-aliases/ReadDirPromise.md)
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:346
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:347
 
 Promise-version of readDir
 
@@ -2473,7 +2477,7 @@ The current request options including the user
 
 > **readFile**(`id`, `name`, `options?`): [`ReadFilePromise`](../type-aliases/ReadFilePromise.md)
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:251
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:252
 
 Read a file of an object
 
@@ -2505,7 +2509,7 @@ The current request options including the user
 
 > **readFile**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:262
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:263
 
 Read a file of an object
 
@@ -2545,7 +2549,7 @@ Called with the file content and mime type
 
 > **releasePrimaryHost**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1213
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1214
 
 Ensure we are no longer the primary host
 
@@ -2559,7 +2563,7 @@ Ensure we are no longer the primary host
 
 > **rename**(`id`, `oldName`, `newName`, `options?`, `callback?`): `void` \| `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:360
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:361
 
 Rename a file or directory of an object
 
@@ -2605,7 +2609,7 @@ Called once the file has been renamed
 
 > **renameAsync**(`id`, `oldName`, `newName`, `options`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:372
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:373
 
 Promise-version of rename
 
@@ -2649,7 +2653,7 @@ The user on whose behalf the operation is performed
 
 > **rm**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:408
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:409
 
 Delete a file or directory of an object
 
@@ -2689,7 +2693,7 @@ Called with the list of removed files
 
 > **rmAsync**(`id`, `name`, `options`): `Promise`\<`void` \| [`RmResult`](../interfaces/RmResult.md)[]\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:419
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:420
 
 Promise-version of rm
 
@@ -2727,7 +2731,7 @@ The user on whose behalf the operation is performed
 
 > **setDefaultAcl**(`defaultNewAcl`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:194
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:195
 
 Set the default ACL applied to new objects and apply it to all existing objects without an ACL
 
@@ -2749,7 +2753,7 @@ The default ACL to use, or null to use the built-in default
 
 > **setExists**(`id`): `Promise`\<`boolean`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1179
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1180
 
 Checks if a given set exists
 
@@ -2773,7 +2777,7 @@ id of the set
 
 > **setObject**\<`T`\>(`id`, `obj`, `options?`): `Promise`\<\{ `id`: `string`; \} \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:898
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:899
 
 Set anew or update an object
 
@@ -2811,7 +2815,7 @@ options for access control are optional
 
 > **setObject**\<`T`\>(`id`, `obj`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:909
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:910
 
 Set anew or update an object
 
@@ -2855,7 +2859,7 @@ return function
 
 > **setObject**\<`T`\>(`id`, `obj`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:919
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:920
 
 Set anew or update an object
 
@@ -2895,7 +2899,7 @@ return function
 
 > **setObjectAsync**(`id`, `obj`, `options?`): `Promise`\<\{ `id`: `string`; \} \| `undefined`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:928
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:929
 
 Promise-version of setObject
 
@@ -2933,7 +2937,7 @@ use `setObject` without callback instead
 
 > **setPrimaryHost**(`ms`): `Promise`\<`number`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1205
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1206
 
 Sets the current host as primary if no primary host active
 Value expires after ms milliseconds
@@ -2958,7 +2962,7 @@ ms until value expires
 
 > **setProtocolVersion**(`version`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1219
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1220
 
 Sets the protocol version to the DB
 
@@ -2982,7 +2986,7 @@ protocol version
 
 > **subscribe**(`pattern`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:576
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:577
 
 Subscribe to object changes matching the given pattern
 
@@ -3008,7 +3012,7 @@ Called once the subscription is registered
 
 > **subscribe**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:584
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:585
 
 Subscribe to object changes matching the given pattern
 
@@ -3042,7 +3046,7 @@ Called once the subscription is registered
 
 > **subscribeAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:593
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:594
 
 Promise-version of subscribe
 
@@ -3070,7 +3074,7 @@ The current request options including the user
 
 > **subscribePrimaryHost**(): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1223
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:1224
 
 Subscribe to expired events to get expiration of the primary host
 
@@ -3086,7 +3090,7 @@ Subscribe to expired events to get expiration of the primary host
 
 > **subscribeUser**(`pattern`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:602
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:603
 
 Subscribe a user to object changes matching the given pattern
 
@@ -3112,7 +3116,7 @@ Called once the subscription is registered
 
 > **subscribeUser**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:610
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:611
 
 Subscribe a user to object changes matching the given pattern
 
@@ -3146,7 +3150,7 @@ Called once the subscription is registered
 
 > **subscribeUserAsync**(`pattern`, `options`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:619
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:620
 
 Promise-version of subscribeUser
 
@@ -3174,7 +3178,7 @@ The current request options including the user
 
 > **subscribeUserFile**(`id`, `pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:555
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:556
 
 Subscribe a user to file changes of an object
 
@@ -3208,7 +3212,7 @@ The current request options including the user
 
 > **touch**(`id`, `name`, `options`, `callback`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:384
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:385
 
 Update the modification time of a file
 
@@ -3248,7 +3252,7 @@ Called once the file has been touched
 
 > **touchAsync**(`id`, `name`, `options`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:395
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:396
 
 Promise-version of touch
 
@@ -3286,7 +3290,7 @@ The user on whose behalf the operation is performed
 
 > **unlink**(`id`, `name`, `options`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:293
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:294
 
 Delete a file or directory of an object
 
@@ -3326,7 +3330,7 @@ Called with the list of removed files
 
 > **unlinkAsync**(`id`, `name`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:303
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:304
 
 Promise-version of unlink
 
@@ -3362,7 +3366,7 @@ The current request options including the user
 
 > **unsubscribe**(`pattern`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:630
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:631
 
 Unsubscribe from object changes matching the given pattern
 
@@ -3388,7 +3392,7 @@ Called once the subscription is removed
 
 > **unsubscribe**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:638
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:639
 
 Unsubscribe from object changes matching the given pattern
 
@@ -3422,7 +3426,7 @@ Called once the subscription is removed
 
 > **unsubscribeAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:647
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:648
 
 Promise-version of unsubscribe
 
@@ -3450,7 +3454,7 @@ The current request options including the user
 
 > **unsubscribeUser**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:657
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:658
 
 Unsubscribe a user from object changes matching the given pattern
 
@@ -3484,7 +3488,7 @@ Called once the subscription is removed
 
 > **unsubscribeUserAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:666
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:667
 
 Promise-version of unsubscribeUser
 
@@ -3512,7 +3516,7 @@ The current request options including the user
 
 > **unsubscribeUserFile**(`id`, `pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:565
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:566
 
 Unsubscribe a user from file changes of an object
 
@@ -3574,7 +3578,7 @@ if id is invalid
 
 > **writeFile**(`id`, `name`, `data`, `callback?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:211
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:212
 
 Write data into a file of an object
 
@@ -3612,7 +3616,7 @@ Called once the file has been written
 
 > **writeFile**(`id`, `name`, `data`, `options?`, `callback?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:221
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:222
 
 Write data into a file of an object
 
@@ -3658,7 +3662,7 @@ Called once the file has been written
 
 > **writeFileAsync**(`id`, `name`, `data`, `options?`): `Promise`\<`void`\>
 
-Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:236
+Defined in: db-objects-redis/build/esm/lib/objects/objectsInRedisClient.d.ts:237
 
 Promise-version of writeFile
 
