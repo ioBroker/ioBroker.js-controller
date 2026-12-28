@@ -950,6 +950,54 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         }
     }).timeout(60_000);
 
+    // del <adapter>.<instance> --custom
+    it(`${testName}del with --custom removes the custom settings of the instance from all objects`, async () => {
+        const instanceId = 'system.adapter.customdel.0';
+        const onlyId = '0_userdata.0.customDelOnly';
+        const otherId = '0_userdata.0.customDelOther';
+        const createState = (custom: Record<string, any>): ioBroker.StateObject =>
+            ({
+                type: 'state',
+                common: { name: 'Test', type: 'number', role: 'value', read: true, write: true, custom },
+                native: {},
+            }) as ioBroker.StateObject;
+
+        try {
+            for (const flag of ['', '--custom']) {
+                await context.objects.setObjectAsync(instanceId, {
+                    type: 'instance',
+                    common: { name: 'customdel', version: '1.0.0', enabled: false, host: 'customdel-host' },
+                    native: {},
+                } as unknown as ioBroker.InstanceObject);
+                await context.objects.setObjectAsync(onlyId, createState({ 'customdel.0': { enabled: true } }));
+                await context.objects.setObjectAsync(
+                    otherId,
+                    createState({ 'customdel.0': { enabled: true }, 'customdel.1': { enabled: true } }),
+                );
+
+                await execAsync(`"${process.execPath}" "${iobExecutable}" del customdel.0 ${flag}`);
+
+                assert.ok(!(await context.objects.getObjectAsync(instanceId)), 'instance must be deleted');
+                const only = await context.objects.getObjectAsync(onlyId);
+                const other = await context.objects.getObjectAsync(otherId);
+                if (flag) {
+                    assert.strictEqual(only!.common.custom, undefined);
+                    assert.deepStrictEqual(other!.common.custom, { 'customdel.1': { enabled: true } });
+                } else {
+                    // without the flag, the settings stay
+                    assert.deepStrictEqual(only!.common.custom, { 'customdel.0': { enabled: true } });
+                    assert.ok(other!.common.custom!['customdel.0']);
+                }
+            }
+        } finally {
+            for (const id of [instanceId, onlyId, otherId]) {
+                if (await context.objects.getObjectAsync(id)) {
+                    await context.objects.delObjectAsync(id);
+                }
+            }
+        }
+    }).timeout(60_000);
+
     // info
     it(`${testName}info`, async () => {
         const res = await execAsync(`"${process.execPath}" "${iobExecutable}" info`);

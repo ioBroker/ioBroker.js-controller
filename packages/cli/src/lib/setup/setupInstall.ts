@@ -1801,7 +1801,8 @@ export class Install {
                         }
 
                         if (obj?.common?.custom) {
-                            delete obj.common.custom[id];
+                            // setObject restores a missing custom entry from the stored object, only null deletes it
+                            obj.common.custom[id] = null;
                         }
                     }
                 }
