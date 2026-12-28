@@ -15,7 +15,7 @@
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { SYSTEM_REPOSITORY_FILES_ID } from '@/lib/common/constants.js';
-import { ERRORS } from '@/lib/common/tools.js';
+import { ERRORS, isObject } from '@/lib/common/tools.js';
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -128,7 +128,23 @@ export async function writeRepositoryContent(
 }
 
 /**
+ * Make sure that the stored content is the one of a repository
+ *
+ * A download that was not valid JSON was stored as text by earlier versions.
+ *
+ * @param content the stored content
+ */
+function checkContent(content: unknown): ioBroker.RepositoryJson {
+    if (!isObject(content)) {
+        throw new Error('the stored content is damaged');
+    }
+    return content as ioBroker.RepositoryJson;
+}
+
+/**
  * Read the content of a repository
+ *
+ * It throws if the content is damaged, and has to be downloaded again then.
  *
  * An entry that still has its content in `json`, as js-controller 7 wrote it, is answered with that.
  *
@@ -144,7 +160,7 @@ export async function readRepositoryContent(
         return null;
     }
     if (entry.json) {
-        return entry.json;
+        return checkContent(entry.json);
     }
     if (!entry.file) {
         return null;
@@ -164,7 +180,7 @@ export async function readRepositoryContent(
     }
 
     const buffer = typeof file === 'string' ? Buffer.from(file, 'binary') : file;
-    return JSON.parse((await gunzip(buffer)).toString('utf8'));
+    return checkContent(JSON.parse((await gunzip(buffer)).toString('utf8')));
 }
 
 /**
@@ -306,7 +322,8 @@ async function removeOrphanedRepositoryFiles(
 /**
  * Move the content that js-controller 7 kept in `json` of the entries into the files
  *
- * Needs no download. The object is changed in place, writing it is up to the caller.
+ * Needs no download, except for a damaged content, which is dropped. The object is changed in place, writing it is
+ * up to the caller.
  *
  * @param objects the objects database client
  * @param systemRepos the object `system.repositories`
@@ -319,7 +336,11 @@ export async function migrateRepositoryContents(
     let changed = false;
     for (const [repoName, entry] of Object.entries(systemRepos.native?.repositories || {})) {
         if (entry && typeof entry === 'object' && entry.json) {
-            await writeRepositoryContent(objects, repoName, entry, entry.json);
+            if (isObject(entry.json)) {
+                await writeRepositoryContent(objects, repoName, entry, entry.json);
+            } else {
+                await removeRepositoryContent(objects, entry);
+            }
             changed = true;
         }
     }

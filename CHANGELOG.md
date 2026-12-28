@@ -3,6 +3,9 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@GermanBluefox) An adapter repository that was not downloaded completely is no longer stored, and one that was stored damaged is downloaded again
+
 ## 8.0.4 (2026-12-28)
 * (@GermanBluefox) Fixed `powershell.exe` processes piling up on Windows without WMIC: the controller and every instance started a PowerShell every 15 seconds only to read their own CPU usage. Node.js provides these values itself, so no process is started for them anymore, and the dependency `pidusage` is gone (#3790)
 * (@GermanBluefox) Fixed the loss of all files with the objects database in Redis: deleting or renaming a file, or changing its rights, with an invalid ID (empty, `*` or a reserved name) affected the files of all adapters. Such IDs are refused now

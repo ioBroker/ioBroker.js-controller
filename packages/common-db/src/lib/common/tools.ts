@@ -1481,6 +1481,11 @@ export async function getRepositoryFileAsync(url: string, hash?: string, force?:
         }
     }
 
+    // axios gives invalid JSON back as text and without an error, e.g. if only a part of the file was on the server
+    if (!isObject(data)) {
+        throw new Error(`Repository file from "${url}" is damaged: it is not a valid JSON object`);
+    }
+
     return {
         json: data,
         changed: hashResponse?.data ? hash !== hashResponse.data.hash : true,
