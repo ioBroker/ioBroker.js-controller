@@ -368,6 +368,12 @@ describe('Redundant pair in containers', function () {
             await restart(slave);
             assert.equal(await pair.waitUntilHealthy(120_000), master);
             assert.ok((await pair.getDump(slave)).objects[`cfg.o.${id}`], 'both have the data of the host that worked');
+
+            // later the slave could replace the newer data of the master
+            await pair.runCli(slave, 'redundancy', 'disable');
+            await assert.rejects(setup(slave), ({ stderr }) => /is running and still belongs to a pair/.test(stderr));
+            await setup(slave, '--join', '--key', key);
+            await restart(slave);
         },
         'same',
         { isLong: true, mayLoseData: true, isPairEnded: true },
@@ -396,6 +402,17 @@ describe('Redundant pair in containers', function () {
         },
         'other',
         { mayConflict: true },
+    );
+
+    check(
+        'agent of the slave restarts',
+        async () => {
+            await pair.waitUntil('its instance runs', () => pair.isStandbyRunning(slave), 30_000);
+            await pair.kill(slave, 'TERM', 'redundancy-agent');
+            await wait(3_000);
+            await pair.waitUntil('it runs again', () => pair.isStandbyRunning(slave), 30_000);
+        },
+        'same',
     );
 
     check(

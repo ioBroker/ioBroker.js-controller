@@ -338,11 +338,37 @@ interface Host {
         a.canPartnerTakeOver = false;
         await a.node.open();
         await lead(a, 1);
-        const { seq } = a.node.position;
+        const { epochId } = a.node.position;
         a.process.kill('SIGKILL');
         a.process = await startRedis(a.port);
-        await until(() => a.node.position.epoch === 1 && a.node.position.seq > seq + 3);
+        await until(() => a.node.position.epoch === 1 && a.node.position.epochId !== epochId);
         await until(async () => (await a.client.set('key', 1).catch(() => null)) === 'OK');
+    });
+
+    it('stores what the slave has if the server of the master has lost it while the slave was off', async () => {
+        const [a, b] = await startPair();
+        a.canPartnerTakeOver = false;
+        await a.node.open();
+        await b.node.open();
+        await lead(a, 1);
+        await b.node.follow();
+        await a.client.set('cfg.o.test.0.first', '{"type":"state"}');
+        await until(() => isSynchronized(a, b));
+        await a.client.save();
+        const { seq, epochId } = a.node.position;
+        await a.client.set('cfg.o.test.0.late', '{"type":"state"}');
+        await until(() => b.node.position.seq > seq + 60);
+        await b.node.stopFollowing();
+
+        // it starts with the older data and goes on, as nobody else is there
+        a.process.kill('SIGKILL');
+        a.process = await startRedis(a.port);
+        await until(() => a.node.position.epochId !== epochId);
+        await b.node.follow();
+        await until(() => isSynchronized(a, b));
+        const content = gunzipSync(await fs.readFile(path.join(b.backup, 'objects.json.gz'))).toString();
+        assert.deepEqual(Object.keys(JSON.parse(content)).sort(), ['test.0.first', 'test.0.late']);
+        assert.equal(await b.client.get('cfg.o.test.0.late'), null);
     });
 
     it('notices that the server of the master does not work', async () => {

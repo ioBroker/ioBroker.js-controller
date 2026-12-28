@@ -116,6 +116,21 @@ describe('Instances on the slave of a redundant pair', function () {
         assert.equal(getStarted(), '0 4');
     });
 
+    it('starts the instances again after they were ended, even if nothing has changed', async () => {
+        standby.start();
+        await wait(1_200);
+        // the connection to the agent is lost for a moment
+        standby.kill();
+        standby.start();
+        await wait(1_200);
+        assert.equal(getStarted(), '0 0');
+        await standby.stop();
+        standby.start();
+        await wait(1_200);
+        assert.equal(getStarted(), '0 0 0');
+        assert.deepEqual(started.map(isRunning), [false, false, true]);
+    });
+
     it('starts an instance again if its settings change, and ends it if it is not needed', async () => {
         standby.start();
         await wait(1_200);

@@ -24,6 +24,12 @@ export interface NeededAdapter {
 /** An adapter that is installed on this host */
 export type InstalledAdapter = Pick<NeededAdapter, 'version' | 'installedFrom'>;
 
+/** What npm says about an installation */
+export type InstallResult = Pick<
+    Awaited<ReturnType<typeof tools.installNodeModule>>,
+    'success' | 'stderr' | 'exitCode'
+>;
+
 /** Options of the {@link AdapterPackages} */
 export interface AdapterPackagesOptions {
     /** Where the instances come from */
@@ -40,8 +46,8 @@ export interface AdapterPackagesOptions {
     logPrefix: string;
     /** Get an installed adapter, only for tests */
     getInstalled?: (name: string) => InstalledAdapter | null;
-    /** Install an adapter, only for tests */
-    install?: (adapter: NeededAdapter, urls: string[]) => Promise<void>;
+    /** Install a package, only for tests */
+    install?: (url: string, adapter: NeededAdapter) => Promise<InstallResult>;
 }
 
 /** Why an adapter is not the same as on the master */
@@ -165,7 +171,7 @@ export class AdapterPackages {
      * @param urls what npm has to install, in the order to try it
      */
     async #install(adapter: NeededAdapter, urls: string[]): Promise<void> {
-        const { logger, logPrefix, onInstalled, install = installAdapter } = this.#options;
+        const { logger, logPrefix, onInstalled } = this.#options;
         const { getInstalled = readInstalled } = this.#options;
         const { name, version, installedFrom } = adapter;
         const former = getInstalled(name);
@@ -180,22 +186,52 @@ export class AdapterPackages {
             void this.#problems.set(name, { version, installedFrom, message, retryAt });
         setProblem(`version ${version} is being installed`, 0);
         try {
-            await install(adapter, urls);
+            const hasOther = await this.#installFrom(adapter, urls);
             const installed = getInstalled(name);
-            if (installed?.version !== version) {
-                throw new Error(`got version ${installed?.version} instead`);
-            }
             this.#problems.delete(name);
             logger.info(`${logPrefix} Adapter "${name}@${version}" is installed`);
             onInstalled(name);
             if (!isSame(installed, adapter)) {
-                this.#setDifferent(adapter, Date.now() + RETRY_DELAY);
+                // if there is a newer version now, it would install that and the right one again and again
+                this.#setDifferent(adapter, hasOther ? Infinity : Date.now() + RETRY_DELAY);
             }
         } catch (e) {
             const message = `cannot install version ${version}: ${e.message}`;
             setProblem(message, Date.now() + RETRY_DELAY);
             logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
         }
+    }
+
+    /**
+     * Install an adapter from the first source that has the right version
+     *
+     * @param adapter the adapter
+     * @param urls what npm has to install, in the order to try it
+     * @returns whether a source has another version now, e.g. the branch of a developer
+     * @throws {Error} if no source has it
+     */
+    async #installFrom(adapter: NeededAdapter, urls: string[]): Promise<boolean> {
+        const { getInstalled = readInstalled, install = installPackage } = this.#options;
+        let error = '';
+        let hasOther = false;
+        for (const url of urls) {
+            const { success, stderr, exitCode } = await install(url, adapter);
+            const version = getInstalled(adapter.name)?.version;
+            if (success && version === adapter.version) {
+                return hasOther;
+            }
+            if (success) {
+                hasOther = true;
+                error = `got version ${version} instead`;
+                continue;
+            }
+            error = stderr.trim().split('\n')[0] || `npm has ended with code ${exitCode}`;
+            if (version === adapter.version) {
+                // it was here before, only the source is not reachable
+                break;
+            }
+        }
+        throw new Error(error);
     }
 }
 
@@ -248,26 +284,21 @@ export function getPackageUrls({ name, version, installedFrom }: NeededAdapter, 
     const isReachable = url ? isRemoteInstallSource(url) : !!installedFrom;
     const sources = isReachable ? [installedFrom!] : [];
     // npm does not have the code of the master then, and there is no need to install it again
-    return url && hasVersion ? sources : [...new Set([...sources, fromNpm])];
+    return url && hasVersion && !isReachable ? [] : [...new Set([...sources, fromNpm])];
 }
 
 /**
  * Install an adapter with npm
  *
- * @param adapter the adapter
- * @param urls what to install, in the order to try it
+ * @param url what to install
+ * @param adapter the adapter the master has
  */
-async function installAdapter(adapter: NeededAdapter, urls: string[]): Promise<void> {
-    let error = '';
-    for (const url of urls) {
-        const { success, stderr, exitCode } = await tools.installNodeModule(url);
-        if (success && readInstalled(adapter.name)?.version === adapter.version) {
-            await setInstalledFrom({ ...adapter, installedFrom: url });
-            return;
-        }
-        error = stderr.trim().split('\n')[0] || `npm has ended with code ${exitCode}`;
+async function installPackage(url: string, adapter: NeededAdapter): Promise<InstallResult> {
+    const result = await tools.installNodeModule(url);
+    if (result.success && readInstalled(adapter.name)?.version === adapter.version) {
+        await setInstalledFrom({ ...adapter, installedFrom: url });
     }
-    throw new Error(error);
+    return result;
 }
 
 /**

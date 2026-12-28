@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
 import { createBackupDir } from './backups.js';
+import type { FolderSource } from './folderSender.js';
 
 /** A larger file is not copied, as the controller has to keep it in memory and could not do anything else */
 export const MAX_FILE_SIZE = 64 * 1024 * 1024;
@@ -35,6 +36,16 @@ export interface FolderList {
     folders: string[];
     /** All files in them */
     files: FolderFile[];
+    /** Directories and files that cannot be read, and links. The slave keeps what it has there */
+    unreadable?: string[];
+}
+
+/** What a host has in the directories of the instances */
+export interface FolderListing extends Omit<FolderList, 'unreadable'> {
+    /** Why something cannot be read, per path */
+    unreadable: Record<string, string>;
+    /** Links in the directories. Nothing follows them */
+    links: string[];
 }
 
 /**
@@ -44,6 +55,10 @@ export interface FolderList {
 const MAX_ROUND_TIME = 20_000;
 /** Number of files that are looked at together */
 const LIST_PARALLEL = 32;
+/** Milliseconds until the master tries again to read a file that cannot be read */
+const READ_RETRY_DELAY = 10 * 60_000;
+/** Only the administrator can read it. It is on every disk, so also in a directory that is a whole one */
+const LOST_AND_FOUND = 'lost+found';
 
 /**
  * Get a path below the data directory
@@ -103,24 +118,89 @@ export function getInstanceFolders(
  * @param dataDir the data directory
  * @param folders directories and files below it
  */
-export async function listFolders(dataDir: string, folders: string[]): Promise<FolderList> {
+export async function listFolders(dataDir: string, folders: string[]): Promise<FolderListing> {
     const files = new Map<string, FolderFile>();
-    const add = async (name: string): Promise<void> => {
-        const info = await fs.lstat(path.join(dataDir, name)).catch(() => null);
-        if (info?.isDirectory()) {
-            const entries = await fs.readdir(path.join(dataDir, name)).catch(() => []);
-            for (let i = 0; i < entries.length; i += LIST_PARALLEL) {
-                await Promise.all(entries.slice(i, i + LIST_PARALLEL).map(entry => add(`${name}/${entry}`)));
+    const links = new Set<string>();
+    const unreadable: Record<string, string> = {};
+    const add = async (name: string, isFolder: boolean): Promise<void> => {
+        const file = path.join(dataDir, name);
+        try {
+            let info = await fs.lstat(file);
+            if (info.isSymbolicLink()) {
+                if (!isFolder) {
+                    // it can lead anywhere, e.g. to a whole disk with videos
+                    links.add(name);
+                    return;
+                }
+                await checkLink(dataDir, file);
+                info = await fs.stat(file);
             }
-        } else if (info?.isFile()) {
-            const { size, mtimeMs, mode } = info;
-            files.set(name, { path: name, size, mtime: Math.floor(mtimeMs), mode: mode & 0o777 });
+            if (info.isDirectory()) {
+                const entries = (await fs.readdir(file)).filter(entry => !isFolder || entry !== LOST_AND_FOUND);
+                for (let i = 0; i < entries.length; i += LIST_PARALLEL) {
+                    await Promise.all(entries.slice(i, i + LIST_PARALLEL).map(entry => add(`${name}/${entry}`, false)));
+                }
+            } else if (info.isFile()) {
+                const { size, mtimeMs, mode } = info;
+                files.set(name, { path: name, size, mtime: Math.floor(mtimeMs), mode: mode & 0o777 });
+            }
+        } catch (e) {
+            // everything that is not here is deleted on the slave, so only what really does not exist may be missing
+            if (!isMissing(e)) {
+                unreadable[name] = e.message;
+            } else if (isFolder && (await hasDeadLink(dataDir, name))) {
+                unreadable[name] = 'it is a link to something that does not exist';
+            }
         }
     };
     for (const folder of folders) {
-        await add(folder);
+        await add(folder, true);
     }
-    return { folders, files: [...files.values()] };
+    return { folders, files: [...files.values()], unreadable, links: [...links].sort() };
+}
+
+/**
+ * Whether an error says that there is no such file
+ *
+ * @param e the error
+ */
+function isMissing(e: NodeJS.ErrnoException): boolean {
+    return e.code === 'ENOENT' || e.code === 'ENOTDIR';
+}
+
+/**
+ * Whether a directory does not exist because it is a link, or is in one, that leads to nothing, e.g. to a disk that is
+ * not there
+ *
+ * @param dataDir the data directory
+ * @param folder path of the directory below it
+ */
+async function hasDeadLink(dataDir: string, folder: string): Promise<boolean> {
+    let dir = dataDir;
+    for (const part of folder.split('/')) {
+        dir = path.join(dir, part);
+        const info = await fs.lstat(dir).catch(() => null);
+        if (info?.isSymbolicLink() && !(await fs.pathExists(dir))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * The directory of an instance can be a link to another disk, but not to the data directory itself or to something in it
+ * that belongs to js-controller
+ *
+ * @param dataDir the data directory
+ * @param file path of the link
+ * @throws {Error} if it leads there, or to nothing
+ */
+async function checkLink(dataDir: string, file: string): Promise<void> {
+    const [from, to] = await Promise.all([fs.realpath(dataDir), fs.realpath(file)]);
+    const isIn = (dir: string, parent: string): boolean => !/^\.\.([\\/]|$)/.test(path.relative(parent, dir));
+    if (isIn(from, to) || (isIn(to, from) && !normalizeFolder(path.relative(from, to)))) {
+        throw new Error('it is a link to the data of js-controller');
+    }
 }
 
 /**
@@ -128,11 +208,13 @@ export async function listFolders(dataDir: string, folders: string[]): Promise<F
  *
  * @param dataDir the data directory
  * @param file the file as it was listed
+ * @param isFolder whether it is one of the directories and files of the instances, so it can be a link
  * @returns the content, or null if it has changed since then. The next list has it again
+ * @throws {Error} if it cannot be read
  */
-export async function readFolderFile(dataDir: string, file: FolderFile): Promise<Buffer | null> {
+export async function readFolderFile(dataDir: string, file: FolderFile, isFolder = false): Promise<Buffer | null> {
     const isSame = async (): Promise<boolean> => {
-        const info = await fs.lstat(path.join(dataDir, file.path));
+        const info = await (isFolder ? fs.stat : fs.lstat)(path.join(dataDir, file.path));
         return info.isFile() && info.size === file.size && Math.floor(info.mtimeMs) === file.mtime;
     };
     try {
@@ -141,8 +223,79 @@ export async function readFolderFile(dataDir: string, file: FolderFile): Promise
         }
         const content = await fs.readFile(path.join(dataDir, file.path));
         return content.length === file.size && (await isSame()) ? content : null;
-    } catch {
-        return null;
+    } catch (e) {
+        if (isMissing(e)) {
+            return null;
+        }
+        throw e;
+    }
+}
+
+/** The directories of the instances on the master */
+export class FolderReader implements FolderSource {
+    readonly #dataDir: string;
+    readonly #getFolders: () => string[];
+    #folders: string[] = [];
+    #unreadable: Record<string, string> = {};
+    #links: string[] = [];
+    /** Files that were listed, but could not be read */
+    readonly #failed = new Map<string, { file: FolderFile; reason: string; retryAt: number }>();
+
+    /**
+     * @param dataDir the data directory
+     * @param getFolders get the directories and files of the instances, paths below the data directory
+     */
+    constructor(dataDir: string, getFolders: () => string[]) {
+        this.#dataDir = dataDir;
+        this.#getFolders = getFolders;
+    }
+
+    /** What cannot be read, with the reason. The slave keeps what it has there */
+    get problems(): Record<string, string> {
+        const [first, ...others] = Object.entries(this.#unreadable);
+        return first
+            ? {
+                  [first[0]]: `cannot be read on the master${others.length ? `, and ${others.length} others` : ''}, so it is not copied: ${first[1]}`,
+              }
+            : {};
+    }
+
+    /** Links in the directories, they are not copied */
+    get links(): string[] {
+        return this.#links;
+    }
+
+    /** List all files */
+    async list(): Promise<FolderList> {
+        this.#folders = this.#getFolders();
+        const { folders, files, unreadable, links } = await listFolders(this.#dataDir, this.#folders);
+        const readable = files.filter(({ path: name, size, mtime }) => {
+            const failed = this.#failed.get(name);
+            if (failed?.file.size === size && failed.file.mtime === mtime && performance.now() < failed.retryAt) {
+                unreadable[name] = failed.reason;
+                return false;
+            }
+            this.#failed.delete(name);
+            return true;
+        });
+        this.#unreadable = unreadable;
+        this.#links = links;
+        return { folders, files: readable, unreadable: [...Object.keys(unreadable), ...links] };
+    }
+
+    /**
+     * Get the content of a file
+     *
+     * @param file the file as it was listed
+     * @returns the content, or null if it has changed since then or cannot be read
+     */
+    async read(file: FolderFile): Promise<Buffer | null> {
+        try {
+            return await readFolderFile(this.#dataDir, file, this.#folders.includes(file.path));
+        } catch (e) {
+            this.#failed.set(file.path, { file, reason: e.message, retryAt: performance.now() + READ_RETRY_DELAY });
+            return null;
+        }
     }
 }
 
@@ -232,8 +385,11 @@ export class FolderReceiver {
         };
 
         const names = new Set(files.map(file => file.path));
+        const unreadable = list.unreadable ?? [];
+        const isUnreadable = (name: string): boolean =>
+            unreadable.some(item => name === item || name.startsWith(`${item}/`));
         for (const name of local.keys()) {
-            if (!names.has(name)) {
+            if (!names.has(name) && !isUnreadable(name)) {
                 await attempt(name, () => this.#remove(name));
             }
         }
@@ -244,24 +400,44 @@ export class FolderReceiver {
         });
         let isComplete = true;
         let hasMore = false;
+        let hasProgress = false;
+        const checked = new Set<string>();
         const end = performance.now() + MAX_ROUND_TIME;
-        for (const file of sortByFolder(different, folders)) {
+        // the ones that did not work the last time must not keep the others waiting
+        const sorted = sortByFolder(different, folders);
+        const [others, again] = [false, true].map(isFailed =>
+            sorted.filter(({ path: name }) => this.#failed.has(name) === isFailed),
+        );
+        for (const file of [...others, ...again]) {
             if (isOutdated() || performance.now() >= end) {
                 hasMore = true;
                 break;
             }
             const content = await fetch(file);
             if (content) {
-                await attempt(file.path, () => this.#write(file, content, local.has(file.path)));
+                await attempt(file.path, async () => {
+                    await this.#removeLinks(file.path, folders, checked);
+                    await this.#write(file, content, local.has(file.path));
+                });
+                hasProgress ||= !failed.has(file.path);
             } else {
                 isComplete = false;
             }
         }
         await fs.remove(path.join(this.#dataDir, TEMP_DIR)).catch(() => {});
-        if (!hasMore) {
-            this.#failed = failed;
+        if (hasMore) {
+            // the others were not tried
+            const isOpen = new Set(different.map(({ path: name }) => name));
+            for (const [name, reason] of this.#failed) {
+                if (isOpen.has(name) && !failed.has(name)) {
+                    failed.set(name, reason);
+                }
+            }
         }
+        this.#failed = failed;
         isComplete &&= !hasMore && !failed.size;
+        // with a full disk nothing works, and it would start again and again without a pause
+        hasMore &&= hasProgress || isOutdated();
         if (isComplete) {
             this.#isFirst = false;
             this.#received.clear();
@@ -270,6 +446,31 @@ export class FolderReceiver {
             }
         }
         return { isComplete, hasMore };
+    }
+
+    /**
+     * Remove links from the path of a file. The master has directories there, and through a link nobody would see what is
+     * different. What they lead to stays
+     *
+     * @param name path of the file
+     * @param folders the directories of the instances, they can be links to another disk
+     * @param checked directories without a link, new ones are added
+     */
+    async #removeLinks(name: string, folders: string[], checked: Set<string>): Promise<void> {
+        if (folders.includes(name)) {
+            return;
+        }
+        for (let dir = path.posix.dirname(name); dir !== '.' && !folders.includes(dir); dir = path.posix.dirname(dir)) {
+            if (checked.has(dir)) {
+                return;
+            }
+            checked.add(dir);
+            const file = path.join(this.#dataDir, dir);
+            const info = await fs.lstat(file).catch(() => null);
+            if (info?.isSymbolicLink()) {
+                await fs.unlink(file);
+            }
+        }
     }
 
     /**
@@ -323,11 +524,13 @@ export class FolderReceiver {
  * @param folders the directories, every file is in one of them
  */
 function sortByFolder(files: FolderFile[], folders: string[]): FolderFile[] {
-    return folders
+    const sorted = folders
         .map(folder => {
             const group = files.filter(({ path: name }) => name === folder || name.startsWith(`${folder}/`));
             return { group, size: group.reduce((sum, { size }) => sum + size, 0) };
         })
         .sort((a, b) => a.size - b.size)
         .flatMap(({ group }) => group);
+    // a directory can be in another one
+    return [...new Set(sorted)];
 }

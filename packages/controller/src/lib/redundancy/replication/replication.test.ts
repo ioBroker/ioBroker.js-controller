@@ -537,9 +537,18 @@ for (const [type, Objects, States] of [
             fs.mkdirSync(getDir(slave), { recursive: true });
             fs.symlinkSync(path.join(dir, 'missing'), getDir(slave, 'dead too'));
             fs.symlinkSync(path.join(dir, 'missing'), getDir(slave, 'vis.0'));
+            master.objects._writeFile(FILE_ID, 'main/img/b.png', 'b');
+            fs.mkdirSync(getDir(slave, `${FILE_ID}/main`), { recursive: true });
+            fs.symlinkSync(path.join(dir, 'missing'), getDir(slave, `${FILE_ID}/main/img`));
             await serve(master);
             follow(slave);
             await until(() => isEqual(master, slave));
+            assert.equal(fs.readFileSync(getDir(slave, `${FILE_ID}/main/img/b.png`), 'utf8'), 'b');
+            // later too
+            fs.symlinkSync(path.join(dir, 'missing'), getDir(slave, `${FILE_ID}/views`));
+            master.objects._writeFile(FILE_ID, 'views/c.json', 'c');
+            await until(() => isEqual(master, slave));
+            assert.equal(fs.readFileSync(getDir(slave, `${FILE_ID}/views/c.json`), 'utf8'), 'c');
             assert.equal(fs.readFileSync(path.join(getDir(slave, FILE_ID), 'a.json'), 'utf8'), 'a');
             assert.equal(fs.readFileSync(path.join(getDir(slave, 'vis.0'), 'main.json'), 'utf8'), 'on another disk');
             assert.ok(!fs.existsSync(path.join(dir, 'missing')));

@@ -240,11 +240,20 @@ describe('Heartbeat', () => {
     });
 
     it('explains every reason to wait', () => {
-        const waiting = { hasData: true, seesRouter: true, mayBeOutdated: false, rest: 25_100 };
+        const waiting = {
+            hasData: true,
+            seesRouter: true,
+            mayBeOutdated: false,
+            rest: 25_100,
+            isAddressInUse: false,
+        };
         assert.match(describeWaiting(waiting), /does not answer, so this one waits for it and starts alone in 26 s\./);
         assert.match(describeWaiting({ ...waiting, rest: Infinity }), /so this one waits for it\. `iobroker/);
         assert.match(describeWaiting({ ...waiting, rest: null }), /does not have all of its data/);
         assert.match(describeWaiting({ ...waiting, seesRouter: false }), /nor the router/);
+        const inUse = describeWaiting({ ...waiting, isAddressInUse: true });
+        assert.match(inUse, /Another host has the shared address.*redundancy disable/);
+        assert.doesNotMatch(inUse, /takeover/);
         assert.doesNotMatch(describeWaiting({ ...waiting, hasData: false }), /takeover/);
     });
 

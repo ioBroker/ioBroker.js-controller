@@ -470,7 +470,8 @@ describe('Election of the master', () => {
             startPair(sim);
             sim.break('direct line');
             sim.break('main cable B');
-            sim.run(5_000 + sim.random() * MINUTE);
+            // the time without a network does not count
+            sim.run(5_000 + sim.random() * 20 * MINUTE);
             sim.powerOff(A);
             sim.run(sim.random() * MINUTE);
             sim.repair('direct line');

@@ -28,6 +28,8 @@ const ADDRESS_INTERVAL = 500;
 const ANNOUNCE_AFTER = [0, 500, 2_000, 10_000];
 /** Milliseconds between two searches for the processes of the controller */
 const PROCESS_INTERVAL = 1_000;
+/** Milliseconds between two checks whether missing programs were installed meanwhile */
+const PROGRAM_INTERVAL = 10_000;
 /** A path works if a heartbeat arrived within this time, in ms */
 const PATH_TIMEOUT = 1_000;
 /** With a restored backup the epoch rises so much that the other host cannot have a newer one */
@@ -164,9 +166,15 @@ export class RedundancyAgent {
 
     /** Without them this host could not take over, and nobody would notice it before */
     async #checkPrograms(): Promise<void> {
+        const former = this.#missingPrograms;
         this.#missingPrograms = await this.#options.network.findMissingPrograms();
+        if (this.#missingPrograms.join() === former.join()) {
+            return;
+        }
         if (this.#missingPrograms.length) {
             this.#log('error', `Please install ${this.#missingPrograms.join(', ')}, this host cannot work without it`);
+        } else {
+            this.#log('info', 'All programs are installed now');
         }
     }
 
@@ -314,6 +322,9 @@ export class RedundancyAgent {
         session.timers.add(setInterval(() => this.#tick(session), HEARTBEAT_INTERVAL));
         session.timers.add(setInterval(() => this.#sendStatus(session), STATUS_INTERVAL));
         session.timers.add(setInterval(() => session.processes.update(), PROCESS_INTERVAL));
+        session.timers.add(
+            setInterval(() => this.#missingPrograms.length && void this.#checkPrograms(), PROGRAM_INTERVAL),
+        );
         session.timers.add(
             setInterval(() => session.election.role === 'master' && this.#holdAddress(session), ADDRESS_INTERVAL),
         );
@@ -588,9 +599,12 @@ export class RedundancyAgent {
  * @param waiting what the election says
  */
 export function describeWaiting(waiting: Waiting): string {
-    const { hasData, seesRouter, mayBeOutdated, rest } = waiting;
+    const { hasData, seesRouter, mayBeOutdated, rest, isAddressInUse } = waiting;
     if (!hasData) {
         return 'This host has not got the data of the other one yet, so it waits for it';
+    }
+    if (isAddressInUse) {
+        return 'Another host has the shared address, but does not answer to this one, so this one cannot start. If it is from a former pair, end that there with `iobroker redundancy disable` and restart ioBroker';
     }
     const takeover = '`iobroker redundancy takeover` starts it at once';
     if (rest === null) {

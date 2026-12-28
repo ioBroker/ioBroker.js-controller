@@ -143,6 +143,7 @@ export class StandbyInstances {
     /** End all instances and wait until they have ended */
     async stop(): Promise<void> {
         this.#stopTimer();
+        this.#revision = null;
         await Promise.all(
             [...this.#instances].map(async ([id, { instance }]) => {
                 const child = this.take(id);
@@ -160,6 +161,8 @@ export class StandbyInstances {
     /** End all instances at once */
     kill(): void {
         this.#stopTimer();
+        // they have to be started again, even if nothing has changed until then
+        this.#revision = null;
         [...this.#instances.keys()].forEach(id => this.discard(id));
     }
 

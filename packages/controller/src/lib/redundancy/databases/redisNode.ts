@@ -412,14 +412,14 @@ export class RedisNode {
         }
         this.#isReading = true;
         let generation = this.#generation;
-        const expected = this.#position;
+        let current = this.#position;
         try {
             const text = await this.#client.get(POSITION_KEY);
             if (generation !== this.#generation) {
                 return;
             }
             const stored: RedisPosition | null = text ? JSON.parse(text) : null;
-            const isSame = stored?.epochId === expected.epochId && stored.seq === expected.seq;
+            const isSame = stored?.epochId === current.epochId && stored.seq === current.seq;
             if (!isSame) {
                 // At once: otherwise the last position would be stored again, as if nothing was missing, and the slave
                 // would replace its good data
@@ -430,12 +430,16 @@ export class RedisNode {
                 if (this.#options.onDataLost(reason, this.#position)) {
                     return;
                 }
-                // nobody has more, so it goes on with what is left
+                // Nobody has more right now, so it goes on with what is left. The slave may be off and have what is lost
+                // here, so its data must not look like an older part of this one
+                const { seq } = this.#position;
+                const history = endEpoch(stored?.history ?? [], this.#position);
+                current = { epoch: current.epoch, epochId: randomUUID(), seq, history };
                 this.#hasLostData = false;
                 this.#setMode('master');
                 generation = this.#generation;
             }
-            const next = { ...expected, seq: expected.seq + 1 };
+            const next = { ...current, seq: current.seq + 1 };
             await this.#client.set(POSITION_KEY, JSON.stringify(next));
             if (generation === this.#generation) {
                 this.#setPosition(next);

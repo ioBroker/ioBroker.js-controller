@@ -52,6 +52,7 @@ describe('Status of a redundant pair', () => {
             takeoverReason: null,
             instancesOfPartner: [],
             foldersNotCopied: [],
+            folderProblems: {},
             replacedData: null,
         };
         reporter = new PairStatusReporter({
@@ -188,11 +189,11 @@ describe('Status of a redundant pair', () => {
 
     it('works with an agent of an older version, and shows what is not copied', () => {
         delete pair.status!.missingPrograms;
-        pair.foldersNotCopied = ['/mnt/disk/history'];
+        pair.foldersNotCopied = ['/mnt/disk/history, it is not in the data directory'];
         reporter.start();
         clock.tick(6 * MINUTE);
         assert.equal(states.synchronized, true);
-        assert.equal(states.notCopied, '["/mnt/disk/history"]');
+        assert.equal(states.notCopied, '["/mnt/disk/history, it is not in the data directory"]');
         assert.deepEqual(messages, []);
     });
 

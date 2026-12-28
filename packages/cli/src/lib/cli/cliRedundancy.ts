@@ -11,6 +11,7 @@ import {
     getJoinCommand,
     getLoader,
     getLocalNetwork,
+    isPartnerRunning,
     writePairState,
     type PairArguments,
 } from '@/lib/setup/setupRedundancy.js';
@@ -76,7 +77,7 @@ export class CLIRedundancy extends CLICommand {
     execute(args: string[]): void {
         const { callback, showHelp } = this.options;
         const commands: Record<string, () => void> = {
-            setup: () => this.#setup(),
+            setup: () => void this.#setup(),
             service: () => this.#printService(),
             disable: () => this.#disable(),
             status: () => void this.#showStatus(),
@@ -108,7 +109,7 @@ export class CLIRedundancy extends CLICommand {
     }
 
     /** Check the settings of this host, and give it and its instances the common name of the pair */
-    #setup(): void {
+    async #setup(): Promise<void> {
         const { callback } = this.options;
         const options = this.options as PairArguments & { hostname?: string };
         if (process.platform !== 'linux') {
@@ -123,6 +124,7 @@ export class CLIRedundancy extends CLICommand {
             // partner would look like the newer one
             options.key = former.key;
         }
+        const isNewPair = !options.key;
         let settings;
         try {
             const missing = tools.findMissingPrograms();
@@ -136,6 +138,13 @@ export class CLIRedundancy extends CLICommand {
             settings = createPairSettings(options, getLocalNetwork());
         } catch (e) {
             console.error(`Cannot set up the pair: ${e.message}`);
+            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
+        }
+        if (isNewPair && (await isPartnerRunning(settings))) {
+            // it does not know the new key, so both would work alone. And later its data would be replaced
+            console.error(
+                `Cannot set up the pair: ${settings.main.partner} is running and still belongs to a pair. To use its data here, run "iobroker redundancy setup" there, it shows the command for this host. To use the data of this host, run "iobroker redundancy disable" there and restart ioBroker.`,
+            );
             return void callback(EXIT_CODES.INVALID_ARGUMENTS);
         }
         const formerName = tools.getHostName();
@@ -303,7 +312,7 @@ export class CLIRedundancy extends CLICommand {
                     console.log(`Problem on the slave:        ${id}: ${reason as string}`);
                 }
                 for (const folder of JSON.parse(((await get('notCopied')) as string) || '[]') as string[]) {
-                    console.log(`Not copied to the slave:     ${folder}, it is not in the data directory`);
+                    console.log(`Not copied to the slave:     ${folder}`);
                 }
                 callback();
             } catch (e) {

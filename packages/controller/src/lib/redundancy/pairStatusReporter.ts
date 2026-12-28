@@ -27,8 +27,10 @@ export interface ReportedPair {
     takeoverReason: string | null;
     /** IDs of the enabled instances that only work on the other host */
     instancesOfPartner: string[];
-    /** Directories of instances that are not below the data directory, so the other host does not get them */
+    /** Directories of instances the other host does not get, with the reason */
     foldersNotCopied: string[];
+    /** Directories of instances this host cannot read, with the reason */
+    folderProblems: Record<string, string>;
     /** What was replaced on the other host although it had changes this one does not know */
     replacedData: string | null;
 }
@@ -107,7 +109,7 @@ export function getPairObjects(id: string): TaskObject[] {
         }),
         create('notCopied', {
             name: 'Directories the other host does not get',
-            desc: 'JSON array of the directories of instances outside of the data directory',
+            desc: 'JSON array of directories of instances, each with the reason',
             type: 'string',
             role: 'json',
         }),
@@ -246,13 +248,14 @@ export class PairStatusReporter {
 
     /** What does not work on the other host */
     #getProblems(): Record<string, string> {
-        const { slaveInfo, version } = this.#options.pair;
+        const { slaveInfo, version, folderProblems } = this.#options.pair;
         return {
             ...(slaveInfo &&
                 slaveInfo.version !== version && {
                     'js-controller': `The other host has version ${slaveInfo.version}, this one ${version}`,
                 }),
             ...slaveInfo?.problems,
+            ...folderProblems,
         };
     }
 

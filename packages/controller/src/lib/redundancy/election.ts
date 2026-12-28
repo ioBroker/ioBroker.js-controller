@@ -107,6 +107,8 @@ export interface Waiting {
     mayBeOutdated: boolean;
     /** Milliseconds until it starts alone. `Infinity` or null if only the user can decide it */
     rest: number | null;
+    /** Whether another host had the shared address when it was looked for the last time */
+    isAddressInUse: boolean;
 }
 
 /** What the host has to do after a tick */
@@ -274,17 +276,20 @@ export class Election {
      */
     getWaiting(now: number): Waiting | null {
         const isSynchronized = this.#role === 'slave' && this.#synchronized;
-        if (this.#role === 'master' || isSynchronized || now - this.#aliveAt < this.#takeoverTime) {
+        const isHeard = now - this.#aliveAt < this.#takeoverTime && !this.#addressInUse;
+        if (this.#role === 'master' || isSynchronized || isHeard) {
             return null;
         }
-        const since = Math.max(this.#waitSince, this.#aliveAt);
+        const isCutOff = this.#mayBeOutdated && !this.#seesRouter(now);
+        const waited = this.#getWaited(isCutOff ? this.#routerAt : now);
         const hasData = getEpoch(this.#getPosition()) !== NO_DATA_EPOCH;
         return {
             hasData,
             seesRouter: this.#seesRouter(now),
             mayBeOutdated: this.#mayBeOutdated,
             // a slave that has not got everything only starts if the user wants it
-            rest: this.#role === 'slave' || !hasData ? null : Math.max(0, since + this.#getWaitTime() - now),
+            rest: this.#role === 'slave' || !hasData ? null : Math.max(0, this.#getWaitTime() - waited),
+            isAddressInUse: this.#addressInUse > 0,
         };
     }
 
@@ -343,6 +348,10 @@ export class Election {
     routerSeen(now: number): void {
         if (!this.#seesRouter(now)) {
             this.#routerSince = now;
+            if (this.#mayBeOutdated) {
+                // While this host was cut off, nobody could hear the partner with the newer data. So this time does not count
+                this.#waitSince = now - this.#getWaited(this.#routerAt);
+            }
             if (this.#waitsConnected) {
                 this.#waitTime = null;
             }
@@ -720,8 +729,17 @@ export class Election {
         }
         return (
             (this.#role === 'slave' && this.#synchronized && this.#echoedAt >= this.#synchronizedSince) ||
-            (this.#role === 'starting' && now - Math.max(this.#waitSince, this.#aliveAt) >= this.#getWaitTime())
+            (this.#role === 'starting' && this.#getWaited(now) >= this.#getWaitTime())
         );
+    }
+
+    /**
+     * How long this host had already waited for the partner
+     *
+     * @param time at this time
+     */
+    #getWaited(time: number): number {
+        return Math.max(0, time - Math.max(this.#waitSince, this.#aliveAt));
     }
 
     /** How long this host waits for the partner before it starts alone */

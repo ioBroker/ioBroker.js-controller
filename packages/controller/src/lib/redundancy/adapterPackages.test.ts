@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
-import { AdapterPackages, getPackageUrls, type NeededAdapter } from './adapterPackages.js';
+import sinon from 'sinon';
+import { AdapterPackages, getPackageUrls } from './adapterPackages.js';
+
+/** The master has version 7.0.0 from there, but now it has 7.1.0 */
+const BRANCH = 'ioBroker/ioBroker.admin#develop';
 
 describe('Adapters on the slave of a redundant pair', function () {
     this.timeout(20_000);
@@ -33,14 +37,15 @@ describe('Adapters on the slave of a redundant pair', function () {
             logger: { silly() {}, debug() {}, info() {}, warn() {}, error() {} },
             logPrefix: 'host.pair',
             getInstalled: name => (installed[name] ? { version: installed[name], installedFrom: sources[name] } : null),
-            install: ({ name, version, installedFrom }: NeededAdapter) => {
+            install: (url, { name, version, installedFrom }) => {
                 log.push(`${name}@${version}`);
                 if (isOffline) {
-                    return Promise.reject(new Error('no connection'));
+                    return Promise.resolve({ success: false, stderr: 'no connection\nand more', exitCode: 1 });
                 }
-                installed[name] = version;
-                sources[name] = installedFrom?.startsWith('/') ? undefined : installedFrom;
-                return Promise.resolve();
+                const isBranch = url === BRANCH;
+                installed[name] = isBranch ? '7.1.0' : version;
+                sources[name] = installedFrom?.startsWith('/') || installedFrom === BRANCH ? undefined : installedFrom;
+                return Promise.resolve({ success: true, stderr: '', exitCode: 0 });
             },
         });
     });
@@ -115,6 +120,45 @@ describe('Adapters on the slave of a redundant pair', function () {
         assert.deepEqual(packages.problems, {});
     });
 
+    it('are not installed again and again if the branch of a developer has a newer version meanwhile', async () => {
+        instances = [create('admin', '7.0.0')];
+        instances[0].common.installedFrom = BRANCH as ioBroker.InstalledFrom;
+        packages.start();
+        await wait(2_200);
+        // the version of the branch, and then the right one from npm
+        assert.deepEqual(log, ['admin@7.0.0', 'admin@7.0.0', 'admin done']);
+        assert.deepEqual(installed, { admin: '7.0.0' });
+        assert.match(packages.problems['system.adapter.admin'], /maybe other code/);
+        const later = Date.now() + 60 * 60_000;
+        const clock = sinon.stub(Date, 'now').returns(later);
+        try {
+            await wait(2_200);
+        } finally {
+            clock.restore();
+        }
+        assert.equal(log.length, 3);
+    });
+
+    it('stay as they are if the source of the master is not reachable for some time', async () => {
+        instances = [create('admin', '7.0.0')];
+        instances[0].common.installedFrom = 'ioBroker/ioBroker.admin#0123abc' as ioBroker.InstalledFrom;
+        isOffline = true;
+        packages.start();
+        await wait(2_200);
+        assert.deepEqual(log, ['admin@7.0.0'], 'npm does not have to install it again');
+        assert.match(packages.problems['system.adapter.admin'], /cannot install version 7\.0\.0: no connection$/);
+        isOffline = false;
+        const later = Date.now() + 60 * 60_000;
+        const clock = sinon.stub(Date, 'now').returns(later);
+        try {
+            await wait(2_200);
+        } finally {
+            clock.restore();
+        }
+        assert.deepEqual(log.slice(1), ['admin@7.0.0', 'admin done']);
+        assert.deepEqual(packages.problems, {});
+    });
+
     it('come from where the master has them from, if this host can reach it', () => {
         const get = (installedFrom?: string, hasVersion?: boolean): string[] =>
             getPackageUrls({ name: 'mqtt', version: '6.0.0', installedFrom }, hasVersion);
@@ -127,7 +171,7 @@ describe('Adapters on the slave of a redundant pair', function () {
         assert.deepEqual(get('ioBroker/ioBroker.mqtt#0123abc'), ['ioBroker/ioBroker.mqtt#0123abc', npm]);
 
         // this host has the version already
-        assert.deepEqual(get(github, true), [github]);
+        assert.deepEqual(get(github, true), [github, npm]);
         assert.deepEqual(get('/home/user/iobroker.mqtt-6.0.0.tgz', true), []);
         assert.deepEqual(get(npm, true), [npm]);
     });

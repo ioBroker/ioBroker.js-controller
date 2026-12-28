@@ -25,7 +25,7 @@ import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/
 import { RedisNode } from './databases/redisNode.js';
 import type { DatabaseName, SlaveInfo } from './replication/frames.js';
 import { createBackupDir } from './replication/backups.js';
-import { FolderReceiver, getInstanceFolders, listFolders, readFolderFile } from './replication/folders.js';
+import { FolderReader, FolderReceiver, getInstanceFolders } from './replication/folders.js';
 import type { PartnerAddress } from './replication/partner.js';
 import { RedisLink } from './replication/redisLink.js';
 import { ReplicationClient } from './replication/replicationClient.js';
@@ -120,6 +120,8 @@ export class RedundancyManager {
     #programs!: ProgramCache;
     readonly #dataDir = path.dirname(tools.getConfigFileName());
     readonly #folders = new FolderReceiver(this.#dataDir);
+    /** The directories of the instances, if this host is the master */
+    readonly #ownFolders = new FolderReader(this.#dataDir, () => this.#instanceFolders.folders);
     #takeoverReason: string | null = null;
     /** The data of the other host that had changes this one does not know */
     readonly #replaced = new Set<Channel>();
@@ -194,9 +196,22 @@ export class RedundancyManager {
             .map(({ _id }) => _id);
     }
 
-    /** Directories of the instances that the other host does not get */
+    /** Directories where the instances of this host store data */
+    get #instanceFolders(): ReturnType<typeof getInstanceFolders> {
+        return getInstanceFolders(this.#databases.objects.getInstances(), tools.getHostName(), this.#dataDir);
+    }
+
+    /** Directories of the instances that the other host does not get, with the reason */
     get foldersNotCopied(): string[] {
-        return getInstanceFolders(this.#databases.objects.getInstances(), tools.getHostName(), this.#dataDir).skipped;
+        return [
+            ...this.#instanceFolders.skipped.map(folder => `${folder}, it is not in the data directory`),
+            ...this.#ownFolders.links.map(link => `${link}, it is a link`),
+        ];
+    }
+
+    /** What this host cannot read in the directories of the instances, with the reason */
+    get folderProblems(): Record<string, string> {
+        return this.#ownFolders.problems;
     }
 
     /** What the master shows about this host while it is the slave */
@@ -243,7 +258,6 @@ export class RedundancyManager {
 
         const hostname = tools.getHostName();
         const channels = { ...objects.channels, ...states.channels };
-        const dataDir = this.#dataDir;
         this.#server = new ReplicationServer({
             channels,
             redis: this.#redis,
@@ -251,10 +265,7 @@ export class RedundancyManager {
                 logger.warn(`${logPrefix} The ${name} of the other host had changes this one does not know`);
                 this.#replaced.add(name);
             },
-            folders: {
-                list: () => listFolders(dataDir, getInstanceFolders(objects.getInstances(), hostname, dataDir).folders),
-                read: file => readFolderFile(dataDir, file),
-            },
+            folders: this.#ownFolders,
             isSource: () => this.isMaster || !!this.#role?.yields,
             // until the agent has said something about it, everything waits
             canSlaveTakeOver: () => this.status?.canPartnerTakeOver ?? true,

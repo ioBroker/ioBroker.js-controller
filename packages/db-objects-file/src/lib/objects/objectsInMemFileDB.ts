@@ -1525,13 +1525,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 this.fileOptions[id] = {};
                 this.files[id] = {};
             }
-            for (const id of new Set(files.map(file => file.id))) {
-                const location = path.join(this.objectsDir, id);
-                if (!fs.existsSync(location) && fs.lstatSync(location, { throwIfNoEntry: false })) {
-                    // a link to something that does not exist is in the way
-                    fs.ensureDirSync(backupDir);
-                    fs.renameSync(location, path.join(backupDir, id));
-                }
+            for (const link of this._findDeadLinks(files)) {
+                const target = path.join(backupDir, link);
+                fs.ensureDirSync(path.dirname(target));
+                fs.renameSync(path.join(this.objectsDir, link), target);
             }
 
             for (const { id, name, options } of files) {
@@ -1552,6 +1549,25 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             }
         };
         this._getEnabled(this.fileLog).replace(position, apply, history);
+    }
+
+    /**
+     * Find links to something that does not exist, where files need a directory
+     *
+     * @param files the files
+     * @returns the paths of the links below the directory of the files
+     */
+    _findDeadLinks(files: { id: string; name: string }[]): string[] {
+        const dirs = new Set<string>();
+        for (const { id, name } of files) {
+            for (let dir = path.dirname(path.join(id, name)); dir !== '.' && !dirs.has(dir); dir = path.dirname(dir)) {
+                dirs.add(dir);
+            }
+        }
+        return [...dirs].filter(dir => {
+            const location = path.join(this.objectsDir, dir);
+            return !fs.existsSync(location) && !!fs.lstatSync(location, { throwIfNoEntry: false });
+        });
     }
 
     /**
@@ -1604,6 +1620,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
 
             const { id, name } = utils.sanitizePath(change.id, change.name);
             this._loadFileSettings(id);
+            this._findDeadLinks([{ id, name }]).forEach(link => fs.unlinkSync(path.join(this.objectsDir, link)));
             fs.outputFileSync(path.join(this.objectsDir, id, name), content);
             if (change.options) {
                 this.fileOptions[id][name] = change.options;

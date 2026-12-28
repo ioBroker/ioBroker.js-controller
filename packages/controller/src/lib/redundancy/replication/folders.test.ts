@@ -4,13 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import fs from 'fs-extra';
+import sinon from 'sinon';
 import {
+    FolderReader,
     FolderReceiver,
     MAX_FILE_SIZE,
     getInstanceFolders,
-    listFolders,
     normalizeFolder,
-    readFolderFile,
     type FolderFile,
 } from './folders.js';
 import { ReplicationClient } from './replicationClient.js';
@@ -24,6 +24,7 @@ describe('Directories of the instances', function () {
     let dir: string;
     let master: string;
     let slave: string;
+    let reader: FolderReader;
     const folders = ['zigbee.0', 'zigbee_0', 'shared/key.pem'];
 
     beforeEach(() => {
@@ -31,6 +32,7 @@ describe('Directories of the instances', function () {
         master = path.join(dir, 'master');
         slave = path.join(dir, 'slave');
         fs.ensureDirSync(slave);
+        reader = new FolderReader(master, () => folders);
         write(master, 'zigbee.0/shepherd.db', 'devices');
         write(master, 'zigbee.0/backup/1.json', '{}');
         write(master, 'shared/key.pem', 'key');
@@ -114,9 +116,9 @@ describe('Directories of the instances', function () {
         const requested: string[] = [];
         const copy = async (): Promise<boolean> => {
             requested.length = 0;
-            const { isComplete } = await receiver.apply(await listFolders(master, folders), file => {
+            const { isComplete } = await receiver.apply(await reader.list(), file => {
                 requested.push(file.path);
-                return readFolderFile(master, file);
+                return reader.read(file);
             });
             return isComplete;
         };
@@ -155,9 +157,9 @@ describe('Directories of the instances', function () {
 
     it('do not get a file that is just being written', async () => {
         const receiver = new FolderReceiver(slave);
-        const list = await listFolders(master, folders);
+        const list = await reader.list();
         write(master, 'zigbee.0/shepherd.db', 'half of the dev');
-        assert.deepEqual(await receiver.apply(list, file => readFolderFile(master, file)), {
+        assert.deepEqual(await receiver.apply(list, file => reader.read(file)), {
             isComplete: false,
             hasMore: false,
         });
@@ -168,17 +170,17 @@ describe('Directories of the instances', function () {
         for (let i = 0; i < 5; i++) {
             write(master, `history/${i}.json`, `[${i}, "a long list of values"]`);
         }
-        const all = ['history', ...folders];
+        const all = new FolderReader(master, () => ['history', ...folders]);
         write(slave, 'history/3.json', 'own');
         const receiver = new FolderReceiver(slave);
         const requested: string[] = [];
         const copy = async (limit: number): Promise<{ isComplete: boolean; hasMore: boolean }> => {
             requested.length = 0;
             return receiver.apply(
-                await listFolders(master, all),
+                await all.list(),
                 file => {
                     requested.push(file.path);
-                    return readFolderFile(master, file);
+                    return all.read(file);
                 },
                 () => requested.length >= limit,
             );
@@ -207,7 +209,7 @@ describe('Directories of the instances', function () {
         write(slave, 'zigbee.0/shepherd.db/old', '');
         const receiver = new FolderReceiver(slave);
         const copy = async (): Promise<{ isComplete: boolean; hasMore: boolean }> =>
-            receiver.apply(await listFolders(master, folders), file => readFolderFile(master, file));
+            receiver.apply(await reader.list(), file => reader.read(file));
         assert.deepEqual(await copy(), { isComplete: false, hasMore: false });
         assert.equal(read(slave)['zigbee.0/backup/1.json'], '{}');
         assert.equal(read(slave)['zigbee.0/shepherd.db'], 'devices');
@@ -217,6 +219,154 @@ describe('Directories of the instances', function () {
         fs.unlinkSync(path.join(slave, 'shared'));
         assert.deepEqual(await copy(), { isComplete: true, hasMore: false });
         assert.deepEqual(receiver.problems, {});
+    });
+
+    it('do not keep the master busy if nothing can be written, and the files that failed are the last ones', async () => {
+        for (let i = 0; i < 4; i++) {
+            write(master, `zigbee_0/${i}`, `${i}`);
+        }
+        // a directory that is not empty has the name of each file
+        for (const name of ['0', '1', '2']) {
+            fs.ensureDirSync(path.join(slave, `zigbee_0/${name}/x`));
+        }
+        const receiver = new FolderReceiver(slave);
+        const requested: string[] = [];
+        const copy = async (limit: number): Promise<{ isComplete: boolean; hasMore: boolean }> => {
+            requested.length = 0;
+            const now = performance.now();
+            const clock = sinon.stub(performance, 'now').callsFake(() => now + requested.length);
+            try {
+                return await receiver.apply(
+                    await reader.list(),
+                    file => {
+                        requested.push(file.path);
+                        if (requested.length >= limit) {
+                            // the time is over
+                            clock.callsFake(() => now + 60_000);
+                        }
+                        return reader.read(file);
+                    },
+                    () => false,
+                );
+            } finally {
+                clock.restore();
+            }
+        };
+        // 3 of 7 files cannot be written. In the end they need all the time of a round
+        for (let i = 0; i < 4; i++) {
+            await copy(3);
+        }
+        assert.deepEqual(requested.sort(), ['zigbee_0/0', 'zigbee_0/1', 'zigbee_0/2']);
+        assert.deepEqual(await copy(2), { isComplete: false, hasMore: false }, 'there is a pause');
+        assert.match(Object.values(receiver.problems)[0], /cannot be copied, and 2 others: /);
+        assert.equal(Object.keys(read(slave)).length, 4, 'everything else is there');
+        write(master, 'zigbee.0/new', '');
+        assert.deepEqual(await copy(1), { isComplete: false, hasMore: true }, 'something was copied');
+        assert.deepEqual(requested, ['zigbee.0/new']);
+        assert.match(Object.values(receiver.problems)[0], /cannot be copied, and 2 others: /);
+    });
+
+    it('stay on the slave if the master cannot read them', async () => {
+        const receiver = new FolderReceiver(slave);
+        const copy = async (): Promise<{ isComplete: boolean; hasMore: boolean }> =>
+            receiver.apply(await reader.list(), file => reader.read(file));
+        const getProblems = (): Record<string, string> => reader.problems;
+        write(master, 'zigbee_0/state/1.json', '1');
+        write(master, 'zigbee_0/state/2.json', '2');
+        write(master, 'zigbee_0/other', '3');
+        await copy();
+        const all = read(slave);
+
+        // the directory of an instance is on a disk that is not there
+        fs.moveSync(path.join(master, 'zigbee.0'), path.join(dir, 'disk'));
+        fs.symlinkSync(path.join(dir, 'disk'), path.join(master, 'zigbee.0'));
+        fs.moveSync(path.join(dir, 'disk'), path.join(dir, 'disk2'));
+        await copy();
+        assert.deepEqual(read(slave), all);
+        assert.deepEqual(getProblems(), {
+            'zigbee.0':
+                'cannot be read on the master, so it is not copied: it is a link to something that does not exist',
+        });
+        fs.moveSync(path.join(dir, 'disk2'), path.join(dir, 'disk'));
+        await copy();
+        assert.deepEqual(getProblems(), {});
+
+        if (process.getuid?.() === 0) {
+            // nobody can forbid it root
+            return;
+        }
+        fs.chmodSync(path.join(master, 'zigbee_0/state'), 0);
+        fs.removeSync(path.join(master, 'zigbee_0/other'));
+        await copy();
+        delete all['zigbee_0/other'];
+        assert.deepEqual(read(slave), all, 'only what was really removed is gone');
+        assert.match(getProblems()['zigbee_0/state'], /^cannot be read on the master, so it is not copied: EACCES/);
+        fs.chmodSync(path.join(master, 'zigbee_0/state'), 0o755);
+
+        fs.chmodSync(path.join(master, 'zigbee_0/state/1.json'), 0);
+        write(master, 'zigbee_0/state/1.json.tmp', 'new');
+        fs.renameSync(path.join(master, 'zigbee_0/state/1.json.tmp'), path.join(master, 'zigbee_0/state/1.json'));
+        fs.chmodSync(path.join(master, 'zigbee_0/state/1.json'), 0);
+        assert.equal((await copy()).isComplete, false);
+        assert.deepEqual(await copy(), { isComplete: true, hasMore: false }, 'it does not ask for it all the time');
+        assert.deepEqual(read(slave), all);
+        assert.match(getProblems()['zigbee_0/state/1.json'], /EACCES/);
+        write(master, 'zigbee_0/state/1.json.tmp', 'newer');
+        fs.renameSync(path.join(master, 'zigbee_0/state/1.json.tmp'), path.join(master, 'zigbee_0/state/1.json'));
+        await copy();
+        assert.equal(read(slave)['zigbee_0/state/1.json'], 'newer');
+        assert.deepEqual(getProblems(), {});
+    });
+
+    it('can be links to another disk on both hosts, but links in them are not copied', async () => {
+        const requested: string[] = [];
+        const receiver = new FolderReceiver(slave);
+        const copy = async (): Promise<{ isComplete: boolean; hasMore: boolean }> => {
+            requested.length = 0;
+            return receiver.apply(await reader.list(), file => {
+                requested.push(file.path);
+                return reader.read(file);
+            });
+        };
+        for (const host of [master, slave]) {
+            const disk = path.join(dir, `disk of ${path.basename(host)}`);
+            fs.ensureDirSync(path.join(disk, 'lost+found'));
+            fs.symlinkSync(disk, path.join(host, 'zigbee_0'));
+        }
+        write(master, 'zigbee_0/data/1.json', '1');
+        write(master, 'zigbee_0/2.json', '2');
+        // the master has a directory there, the slave a link
+        write(dir, 'elsewhere/1.json', 'old');
+        write(dir, 'elsewhere/3.json', '3');
+        fs.symlinkSync(path.join(dir, 'elsewhere'), path.join(slave, 'zigbee_0/data'));
+        fs.symlinkSync(path.join(dir, 'elsewhere'), path.join(master, 'zigbee.0/videos'));
+        fs.symlinkSync(path.join(dir, 'elsewhere/3.json'), path.join(master, 'zigbee.0/3.json'));
+        write(slave, 'zigbee.0/videos/old', 'it was a directory before');
+
+        assert.deepEqual(await copy(), { isComplete: true, hasMore: false });
+        const disk = read(path.join(dir, 'disk of slave'));
+        assert.deepEqual(disk, { 'data/1.json': '1', '2.json': '2' });
+        assert.ok(fs.lstatSync(path.join(slave, 'zigbee_0')).isSymbolicLink());
+        assert.deepEqual(read(path.join(dir, 'elsewhere')), { '1.json': 'old', '3.json': '3' });
+        assert.deepEqual(reader.links, ['zigbee.0/3.json', 'zigbee.0/videos']);
+        assert.deepEqual(reader.problems, {});
+        assert.equal(read(slave)['zigbee.0/videos/old'], 'it was a directory before');
+
+        fs.removeSync(path.join(master, 'zigbee_0/2.json'));
+        await copy();
+        assert.deepEqual(requested, []);
+        assert.deepEqual(read(path.join(dir, 'disk of slave')), { 'data/1.json': '1' });
+
+        // never what belongs to js-controller
+        write(master, 'iobroker.json', 'secret');
+        fs.unlinkSync(path.join(master, 'zigbee_0'));
+        for (const target of [master, dir, path.join(master, 'iobroker.json')]) {
+            fs.symlinkSync(target, path.join(master, 'zigbee_0'));
+            await copy();
+            assert.deepEqual(requested, []);
+            assert.match(reader.problems.zigbee_0, /it is a link to the data of js-controller/);
+            fs.unlinkSync(path.join(master, 'zigbee_0'));
+        }
     });
 
     it('do not get a file that is too large, or somewhere else', async () => {
@@ -248,7 +398,7 @@ describe('Directories of the instances', function () {
         const logger = { silly() {}, debug() {}, info() {}, warn() {}, error() {} };
         const server = new ReplicationServer({
             channels: {},
-            folders: { list: () => listFolders(master, folders), read: file => readFolderFile(master, file) },
+            folders: reader,
             isSource: () => true,
             canSlaveTakeOver: () => true,
             key: KEY,
