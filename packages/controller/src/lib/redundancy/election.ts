@@ -198,6 +198,8 @@ export class Election {
     #aloneSince: number | null = null;
     /** Master: since when only the partner sees the router */
     #cutOffSince: number | null = null;
+    /** When this host has heard the partner in the main network */
+    #connectedAt = -Infinity;
     #moveRequested = false;
     /** Master: when to check whether another host has the shared address too, null while the partner is heard */
     #nextAddressCheck: number | null = null;
@@ -355,11 +357,17 @@ export class Election {
      *
      * @param now the current time
      * @param heartbeat the heartbeat
+     * @param isInMainNetwork whether it has come through the main network and not on the direct line
      */
-    receive(now: number, heartbeat: Heartbeat): void {
+    receive(now: number, heartbeat: Heartbeat, isInMainNetwork = false): void {
         const { hostId, session, sentAt, echo } = heartbeat;
         if (hostId === this.#hostId || session === this.#formerSession) {
             return;
+        }
+        const received = this.#received;
+        if (isInMainNetwork && session === received?.session && received.sentAt - sentAt < this.#leaseTime) {
+            // also if it was faster on the direct line
+            this.#connectedAt = now;
         }
         const isNewSession = session !== this.#partner?.session;
         if (isNewSession && this.#partner?.role !== 'stopped' && now - this.#receivedAt < this.#leaseTime) {
@@ -600,7 +608,11 @@ export class Election {
             this.#moveRequested = false;
             return;
         }
-        const isCutOff = this.#cutOffSince !== null && now - this.#cutOffSince >= this.#leaseTime;
+        // If both hosts hear each other in the main network, the cable is not the reason: some routers just do not answer
+        // to everything. The devices are still there, and they would be without a master while the role moves
+        const isConnected = now - this.#connectedAt < this.#leaseTime;
+        const maxTime = isConnected ? this.#startWaitTime : this.#leaseTime;
+        const isCutOff = this.#cutOffSince !== null && now - this.#cutOffSince >= maxTime;
         if (this.#moveRequested || isCutOff) {
             const reason = isCutOff ? 'Only the other host sees the router' : 'The user moves the role';
             this.#lookForPartner(now, reason, router ? this.#startWaitTime : null, true);

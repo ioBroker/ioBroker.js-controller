@@ -86,6 +86,7 @@ export function getPairObjects(id: string): TaskObject[] {
             desc: 'null if there is none',
         }),
         create('router', { ...indicator, name: 'This host sees the router' }),
+        create('partnerRouter', { ...indicator, name: 'The other host sees the router' }),
         create('behind', {
             name: 'Changes the other host does not have yet',
             desc: 'null if it is not connected',
@@ -234,6 +235,7 @@ export class PairStatusReporter {
         this.#write('mainNetwork', !!status?.paths.main);
         this.#write('directLine', settings.direct ? !!status?.paths.direct : null);
         this.#write('router', !!status?.isRouterVisible);
+        this.#write('partnerRouter', !!status?.partner?.isRouterVisible);
         this.#write('behind', behind);
         this.#write('devices', JSON.stringify({ [address]: this.#devices, [partner]: slaveInfo?.devices ?? [] }));
         this.#write('problems', JSON.stringify(problems));
@@ -260,7 +262,7 @@ export class PairStatusReporter {
         const { partner } = settings.main;
         const { status, slaveInfo } = pair;
         if (this.#canMove && !status!.partner!.isRouterVisible && !status!.isRouterVisible) {
-            return `No host sees the router ${settings.router}, so ${partner} cannot take over if this one fails. Please check the address, and whether the router answers to ping`;
+            return `No host sees the router ${settings.router}, so ${partner} cannot take over if this one fails. Please check the address`;
         }
         if (!this.isRedundant) {
             const reason = !status?.partner

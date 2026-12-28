@@ -311,7 +311,13 @@ describe('Election of the master', () => {
             assert.equal(sim.longestOverlap, 0);
         });
 
-        for (const fault of ['direct line', 'main cable B', 'router', 'heartbeats on main'] as Fault[]) {
+        for (const fault of [
+            'direct line',
+            'main cable B',
+            'router',
+            'router for B',
+            'heartbeats on main',
+        ] as Fault[]) {
             simulate(`${fault} is broken: the master stays`, sim => {
                 startPair(sim);
                 sim.break(fault);
@@ -322,6 +328,25 @@ describe('Election of the master', () => {
                 assert.deepEqual(sim.roles, []);
             });
         }
+
+        simulate('router does not answer to the master for some time: the role only moves if it lasts', (sim, A, B) => {
+            startPair(sim);
+            for (let i = 0; i < 5; i++) {
+                sim.break('router for A');
+                sim.run(sim.random() * 25_000);
+                sim.repair('router for A');
+                sim.run(sim.random() * 5_000 + 200);
+            }
+            assert.deepEqual(sim.roles, []);
+
+            sim.break('router for A');
+            sim.runUntil(() => sim.master === B, 35_000);
+            sim.run(sim.random() * MINUTE);
+            sim.repair('router for A');
+            checkHealthy(sim);
+            assert.equal(sim.master?.name, 'B');
+            assert.equal(sim.longestOverlap, 0);
+        });
 
         simulate('slave restarts or is off for some time: the master stays', (sim, A, B) => {
             startPair(sim);
@@ -539,7 +564,15 @@ describe('Election of the master', () => {
     function breakAtRandom(sim: Simulation, withPauses: boolean): void {
         startPair(sim);
         const { A, B } = sim.hosts;
-        const faults: Fault[] = ['direct line', 'main cable A', 'main cable B', 'router', 'heartbeats on main'];
+        const faults: Fault[] = [
+            'direct line',
+            'main cable A',
+            'main cable B',
+            'router',
+            'router for A',
+            'router for B',
+            'heartbeats on main',
+        ];
         const pick = <T>(values: T[]): T => values[Math.floor(sim.random() * values.length)];
 
         for (let round = 0; round < 5; round++) {

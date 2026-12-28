@@ -235,24 +235,40 @@ describe('Redundant pair in containers', function () {
         'router is off for some time',
         async () => {
             await pair.pull('router', 'main');
+            await pair.waitUntil(
+                'the user can see it',
+                async () => {
+                    const status = await pair.runCli(master, 'redundancy', 'status');
+                    return /can take over: +NO[^]*master sees the router: +NO[^]*slave sees the router: +NO/.test(
+                        status,
+                    );
+                },
+                10_000,
+            );
             await wait(8_000);
         },
         'same',
     );
 
     check(
-        'router does not answer to ping',
+        'router does not answer to ping, and the master fails',
         async () => {
             const rule = 'pref 1 ipproto 1 to 172.30.0.254 prohibit'.split(' ');
             const isRedundant = async (): Promise<boolean> =>
-                /The slave can take over: +yes/.test(await pair.runCli(master, 'redundancy', 'status'));
+                /The slave can take over: +yes/.test(await pair.runCli(slave, 'redundancy', 'status'));
             // the router was off in the test before
             await pair.waitUntil('the slave can take over', isRedundant, 10_000);
             await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'add', ...rule)));
-            await pair.waitUntil('the user can see it', async () => !(await isRedundant()), 10_000);
-            await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'del', ...rule)));
+            for (let i = 0; i < 5; i++) {
+                await wait(1_000);
+                assert.ok(await isRedundant(), 'the router still answers to questions for its address');
+            }
+            await pair.powerOff(master);
+            await waitForSlave();
+            await pair.exec(slave, 'ip', 'rule', 'del', ...rule);
+            await pair.powerOn(master);
         },
-        'same',
+        'other',
     );
 
     check(

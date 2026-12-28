@@ -97,6 +97,7 @@ describe('Status of a redundant pair', () => {
             mainNetwork: true,
             directLine: true,
             router: true,
+            partnerRouter: true,
             behind: 0,
             devices: '{"192.168.1.11":[],"192.168.1.12":["/dev/ttyUSB7"]}',
             problems: '{}',

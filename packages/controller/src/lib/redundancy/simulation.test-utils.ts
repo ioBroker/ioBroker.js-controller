@@ -17,6 +17,9 @@ export type Fault =
     | 'main cable A'
     | 'main cable B'
     | 'router'
+    /** The router works, but does not answer to one of the hosts */
+    | 'router for A'
+    | 'router for B'
     /** Heartbeats do not get through the main network, everything else does, e.g. because of a firewall */
     | 'heartbeats on main';
 
@@ -496,17 +499,17 @@ export class Simulation {
         const partner = this.partnerOf(host);
         for (const path of ['direct', 'main'] as const) {
             if (this.#hasPath(host, path) && !(path === 'main' && this.faults.has('heartbeats on main'))) {
-                this.#send(partner, path, () => this.#receive(partner, heartbeat));
+                this.#send(partner, path, () => this.#receive(partner, heartbeat, path === 'main'));
             }
         }
     }
 
-    #receive(host: SimulatedHost, heartbeat: Heartbeat): void {
-        host.process!.election.receive(host.now(this.time), structuredClone(heartbeat));
+    #receive(host: SimulatedHost, heartbeat: Heartbeat, isInMainNetwork: boolean): void {
+        host.process!.election.receive(host.now(this.time), structuredClone(heartbeat), isInMainNetwork);
     }
 
     #pingRouter(host: SimulatedHost): void {
-        if (this.#isOnNetwork(host) && !this.faults.has('router')) {
+        if (this.#isOnNetwork(host) && !this.faults.has('router') && !this.faults.has(`router for ${host.name}`)) {
             this.#at(
                 1 + this.random() * 5,
                 this.#forProcess(host, () => host.process!.election.routerSeen(host.now(this.time))),

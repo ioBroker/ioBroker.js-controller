@@ -405,7 +405,7 @@ export class RedundancyAgent {
         }
         this.#heardAt[name] = performance.now();
         this.#partner = heartbeat;
-        this.#session?.election.receive(performance.now(), heartbeat);
+        this.#session?.election.receive(performance.now(), heartbeat, name === 'main');
     }
 
     #isWarned = false;

@@ -184,9 +184,14 @@ export class CLIRedundancy extends CLICommand {
         fs.writeFileSync(file, JSON.stringify(config, null, 2));
 
         const { main, sharedAddress, router } = settings;
-        if (spawnSync('ping', ['-n', '-c', '3', '-i', '0.3', '-W', '1', router]).status !== 0) {
+        const isAnswering = spawnSync('ping', ['-n', '-c', '3', '-i', '0.3', '-W', '1', router]).status === 0;
+        // it is enough if it has told its address, not every router answers to ping
+        if (
+            !isAnswering &&
+            !spawnSync('ip', ['neigh', 'show', router], { encoding: 'utf8' }).stdout?.includes(' lladdr ')
+        ) {
             console.warn(
-                `WARNING: The router ${router} does not answer to ping. No host can take over if it does not see the router, so please check the address (--router) and the settings of the router.`,
+                `WARNING: The router ${router} does not answer. No host can take over if it does not see the router, so please check the address (--router).`,
             );
         }
         console.log(`This host ${main.address} works together with ${main.partner} now, both have the name "${name}".`);
@@ -287,6 +292,7 @@ export class CLIRedundancy extends CLICommand {
                     `  on the direct line:        ${settings.direct ? yesNo(await get('directLine')) : 'not configured'}`,
                 );
                 console.log(`The master sees the router:  ${yesNo(await get('router'))}`);
+                console.log(`The slave sees the router:   ${yesNo(await get('partnerRouter'))}`);
                 console.log(`Changes still to copy:       ${(await get('behind')) ?? 'everything'}`);
                 const problems = Object.entries(JSON.parse(((await get('problems')) as string) || '{}'));
                 for (const [id, reason] of problems) {

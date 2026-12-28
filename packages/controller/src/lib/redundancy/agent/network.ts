@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
+import { setTimeout as wait } from 'node:timers/promises';
 import { execFileAsync, findMissingPrograms } from '@iobroker/js-controller-common-db/tools';
 
 /** What the agent does in the network */
@@ -52,6 +53,14 @@ const PING_INTERVAL = 0.2;
 const ORPHAN_RETRIES_FILE = '/proc/sys/net/ipv4/tcp_orphan_retries';
 /** Pause before `ping` is started again, in ms */
 const PING_RESTART = 500;
+/** If the router does not answer to `ping` for this time, it is asked for its address, in ms */
+const PING_SILENCE = 400;
+/** Pause between two questions for the address of the router, in ms. There has to be an answer every second */
+const ARP_INTERVAL = 300;
+/** Milliseconds after which the router is most likely off */
+const LONG_SILENCE = 60_000;
+/** Pause between two questions then, in ms. `ping` goes on as before */
+const LONG_ARP_INTERVAL = 5_000;
 
 /** The network of a Linux host. It needs the rights CAP_NET_ADMIN and CAP_NET_RAW and the packages iproute2, iputils-ping and iputils-arping */
 export class LinuxNetwork implements Network {
@@ -119,13 +128,22 @@ export class LinuxNetwork implements Network {
 
     /** Ask whether another host has the shared address */
     isAddressInUse(): Promise<boolean> {
+        return this.#hasAddress(this.#options.sharedAddress);
+    }
+
+    /**
+     * Ask the main network who has an address
+     *
+     * @param address the address
+     * @returns whether another host has it
+     */
+    #hasAddress(address: string): Promise<boolean> {
         return new Promise((resolve, reject) => {
-            const { ownAddress, sharedAddress } = this.#options;
             // Ends as soon as someone answers. It asks with the address of this host and not without one (`-D`): if this
             // host has a second card in the same network, Linux would answer there, as if another host had the address
             const arping = spawn(
                 'arping',
-                ['-q', '-f', '-c', '1', '-w', '1', '-I', this.#interface, '-s', ownAddress, sharedAddress],
+                ['-q', '-f', '-c', '1', '-w', '1', '-I', this.#interface, '-s', this.#options.ownAddress, address],
                 { stdio: 'ignore' },
             );
             const timer = setTimeout(() => {
@@ -167,7 +185,9 @@ export class LinuxNetwork implements Network {
     }
 
     /**
-     * Call a function whenever the router answers
+     * Call a function whenever the router answers. Some routers do not answer to every ping, e.g. as they limit their
+     * number. As long as there is no answer, it is asked for its address too, every device in the network has to answer
+     * to this
      *
      * @param onAnswer the function
      * @returns a function to stop it
@@ -177,13 +197,19 @@ export class LinuxNetwork implements Network {
         let ping: ChildProcess;
         let timer: NodeJS.Timeout | undefined;
         let isStopped = false;
+        let answeredAt = performance.now();
         const start = (): void => {
             ping = spawn('ping', ['-n', '-i', `${PING_INTERVAL}`, '-I', ownAddress, router], {
                 stdio: ['ignore', 'pipe', 'ignore'],
                 env: { ...process.env, LC_ALL: 'C' },
             });
             // one line for every answer. The first one only says what is going to happen
-            ping.stdout!.on('data', (data: Buffer) => data.includes('bytes from') && onAnswer());
+            ping.stdout!.on('data', (data: Buffer) => {
+                if (data.includes('bytes from')) {
+                    answeredAt = performance.now();
+                    onAnswer();
+                }
+            });
             const restart = (): void => {
                 clearTimeout(timer);
                 if (!isStopped) {
@@ -193,7 +219,23 @@ export class LinuxNetwork implements Network {
             ping.on('error', restart);
             ping.on('exit', restart);
         };
+        const ask = async (): Promise<void> => {
+            while (!isStopped) {
+                const silence = performance.now() - answeredAt;
+                if (silence < PING_SILENCE) {
+                    await wait(PING_SILENCE - silence);
+                    continue;
+                }
+                // without a network or without `arping` there is just no answer
+                const isThere = await this.#hasAddress(router).catch(() => false);
+                if (isThere && !isStopped) {
+                    onAnswer();
+                }
+                await wait(isThere || silence < LONG_SILENCE ? ARP_INTERVAL : LONG_ARP_INTERVAL);
+            }
+        };
         start();
+        void ask();
         return () => {
             isStopped = true;
             clearTimeout(timer);

@@ -164,8 +164,8 @@ The code and its reasons are in `election.ts`. In short:
 
 - A running master stays the master. The role only changes after a failure or if someone moves it, there is no automatic way back.
 - Heartbeats go over both networks every 200 ms and carry the answer to the last heartbeat of the other side. So both know whether the connection works in both directions.
-- The slave takes over if it does not hear the master for 2 s, sees the router, has all data, and nobody has the shared address.
-- The master stops after 1 s if it neither gets answers nor sees the router. If only the other host sees the router, it gives its role away.
+- The slave takes over if it does not hear the master for 2 s, sees the router, has all data, and nobody has the shared address. A host sees the router if that answers to `ping` or to a question for its address (ARP). Some routers limit the number of answers to `ping`, but every one answers to the other.
+- The master stops after 1 s if it neither gets answers nor sees the router. If only the other host sees the router, it gives its role away. If both hosts still hear each other in the main network, this only happens after 30 seconds (`startWaitTime`), as the devices are most likely still there.
 - A host that hangs loses the role by itself: the kernel removes the shared address after 2 s if it is not renewed.
 - Linux tries to deliver the data of a killed process for more than a minute. If the network cable of the master is pulled and comes back later, a device would still get its last commands, although the other host already controls it. So the agent sets `net.ipv4.tcp_orphan_retries` to 1 as long as its host is not the master.
 - If a host stops, its agent tells it the other one, so that does not have to wait.
