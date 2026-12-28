@@ -6,7 +6,7 @@
 
 # Class: AdapterClass
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:157](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L157)
+Defined in: [adapter/src/lib/adapter/adapter.ts:158](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L158)
 
 Adapter class
 
@@ -23,7 +23,7 @@ How the initialization happens:
 
 > **new AdapterClass**(`options`): `AdapterClass`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1069](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1069)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1072](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1072)
 
 #### Parameters
 
@@ -43,7 +43,7 @@ Adapter options, or the adapter name as a string
 
 > `optional` **adapterConfig?**: [`InstanceObject`](../-internal-/interfaces/InstanceObject.md) \| [`AdapterOptions`](../-internal-/interfaces/AdapterOptions.md) \| `null`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:973](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L973)
+Defined in: [adapter/src/lib/adapter/adapter.ts:976](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L976)
 
 contents of io-package.json
 
@@ -53,7 +53,7 @@ contents of io-package.json
 
 > **adapterDir**: `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:975](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L975)
+Defined in: [adapter/src/lib/adapter/adapter.ts:978](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L978)
 
 ***
 
@@ -61,7 +61,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:975](https://github.com/ioBroker
 
 > **adapterReady**: `boolean` = `false`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:924](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L924)
+Defined in: [adapter/src/lib/adapter/adapter.ts:927](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L927)
 
 ***
 
@@ -69,7 +69,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:924](https://github.com/ioBroker
 
 > `optional` **common?**: [`InstanceCommon`](../-internal-/interfaces/InstanceCommon.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1003](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1003)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1006](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1006)
 
 ***
 
@@ -77,7 +77,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:1003](https://github.com/ioBroke
 
 > **config**: [`AdapterConfig`](../-internal-/interfaces/AdapterConfig.md) = `{}`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1001](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1001)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1004](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1004)
 
 ***
 
@@ -85,7 +85,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:1001](https://github.com/ioBroke
 
 > `optional` **connected?**: `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:974](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L974)
+Defined in: [adapter/src/lib/adapter/adapter.ts:977](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L977)
 
 ***
 
@@ -93,7 +93,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:974](https://github.com/ioBroker
 
 > `readonly` **constants**: `object`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1024](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1024)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1027](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1027)
 
 Constants for frequent use in adapters
 
@@ -107,7 +107,7 @@ Constants for frequent use in adapters
 
 > `optional` **dateFormat?**: `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:991](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L991)
+Defined in: [adapter/src/lib/adapter/adapter.ts:994](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L994)
 
 the configured date format of system.config, only available if requested via AdapterOptions `useFormatDate`
 
@@ -117,7 +117,7 @@ the configured date format of system.config, only available if requested via Ada
 
 > `readonly` **FORBIDDEN\_CHARS**: `RegExp`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:957](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L957)
+Defined in: [adapter/src/lib/adapter/adapter.ts:960](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L960)
 
 A RegExp to test for forbidden chars in object IDs
 
@@ -127,7 +127,7 @@ A RegExp to test for forbidden chars in object IDs
 
 > `optional` **host?**: `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1002](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1002)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1005](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1005)
 
 ***
 
@@ -135,7 +135,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:1002](https://github.com/ioBroke
 
 > `optional` **instance?**: `number`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:969](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L969)
+Defined in: [adapter/src/lib/adapter/adapter.ts:972](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L972)
 
 ***
 
@@ -143,7 +143,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:969](https://github.com/ioBroker
 
 > **ioPack**: [`InstanceObject`](../-internal-/interfaces/InstanceObject.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:979](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L979)
+Defined in: [adapter/src/lib/adapter/adapter.ts:982](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L982)
 
 contents of io-package.json
 
@@ -153,7 +153,7 @@ contents of io-package.json
 
 > `optional` **isFloatComma?**: `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:993](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L993)
+Defined in: [adapter/src/lib/adapter/adapter.ts:996](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L996)
 
 if float comma instead of dot is used, only available if requested via AdapterOptions `useFormatDate`
 
@@ -163,7 +163,7 @@ if float comma instead of dot is used, only available if requested via AdapterOp
 
 > `optional` **language?**: [`Languages`](../-internal-/type-aliases/Languages.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:995](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L995)
+Defined in: [adapter/src/lib/adapter/adapter.ts:998](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L998)
 
 configured language of system.config, only available if requested via AdapterOptions `useFormatDate`
 
@@ -173,7 +173,7 @@ configured language of system.config, only available if requested via AdapterOpt
 
 > `optional` **latitude?**: `number`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:999](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L999)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1002](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1002)
 
 latitude configured in system.config, only available if requested via AdapterOptions `useFormatDate`
 
@@ -183,7 +183,7 @@ latitude configured in system.config, only available if requested via AdapterOpt
 
 > **log**: [`Log`](../-internal-/classes/Log.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:941](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L941)
+Defined in: [adapter/src/lib/adapter/adapter.ts:944](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L944)
 
 For ease of use the log property is always defined, however it is only available after `ready` has been called.
 
@@ -193,7 +193,7 @@ For ease of use the log property is always defined, however it is only available
 
 > `optional` **longitude?**: `number`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:997](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L997)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1000](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1000)
 
 longitude configured in system.config, only available if requested via AdapterOptions `useFormatDate`
 
@@ -203,7 +203,7 @@ longitude configured in system.config, only available if requested via AdapterOp
 
 > **name**: `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:948](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L948)
+Defined in: [adapter/src/lib/adapter/adapter.ts:951](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L951)
 
 ***
 
@@ -211,7 +211,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:948](https://github.com/ioBroker
 
 > **namespace**: `` `${string}.${number}` ``
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:947](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L947)
+Defined in: [adapter/src/lib/adapter/adapter.ts:950](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L950)
 
 ***
 
@@ -219,7 +219,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:947](https://github.com/ioBroker
 
 > `optional` **oObjects?**: `Record`\<`string`, [`Object`](../-internal-/type-aliases/Object.md) \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:934](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L934)
+Defined in: [adapter/src/lib/adapter/adapter.ts:937](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L937)
 
 Contains a live cache of the adapter's objects.
 NOTE: This is only defined if the adapter was initialized with the option objects: true.
@@ -230,7 +230,7 @@ NOTE: This is only defined if the adapter was initialized with the option object
 
 > `optional` **oStates?**: `Record`\<`string`, [`State`](../-internal-/interfaces/State.md) \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:929](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L929)
+Defined in: [adapter/src/lib/adapter/adapter.ts:932](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L932)
 
 Contains a live cache of the adapter's states.
 NOTE: This is only defined if the adapter was initialized with the option states: true.
@@ -241,7 +241,7 @@ NOTE: This is only defined if the adapter was initialized with the option states
 
 > `optional` **pack?**: `Record`\<`string`, `any`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:977](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L977)
+Defined in: [adapter/src/lib/adapter/adapter.ts:980](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L980)
 
 contents of package.json
 
@@ -251,7 +251,7 @@ contents of package.json
 
 > **performStrictObjectChecks**: `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:942](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L942)
+Defined in: [adapter/src/lib/adapter/adapter.ts:945](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L945)
 
 ***
 
@@ -259,7 +259,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:942](https://github.com/ioBroker
 
 > `optional` **processLog?**: (`msg`) => `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1009](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1009)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1012](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1012)
 
 #### Parameters
 
@@ -277,7 +277,7 @@ Defined in: [adapter/src/lib/adapter/adapter.ts:1009](https://github.com/ioBroke
 
 > `optional` **requireLog?**: (`isActive`, `options?`) => `void` \| `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1018](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1018)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1021](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1021)
 
 Start or stop subscribing to log messages
 The method is only available if logTransporter is active via io-pack or adapter options
@@ -307,7 +307,7 @@ options passed to setState e.g. user permissions
 
 > `optional` **stop?**: (`params?`) => `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1005](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1005)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1008](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1008)
 
 Stop the adapter
 
@@ -327,7 +327,7 @@ Stop the adapter
 
 > `optional` **systemConfig?**: [`InternalAdapterJsonConfig`](../-internal-/interfaces/InternalAdapterJsonConfig.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:989](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L989)
+Defined in: [adapter/src/lib/adapter/adapter.ts:992](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L992)
 
 contents of iobroker.json if required via AdapterOptions
 
@@ -337,7 +337,7 @@ contents of iobroker.json if required via AdapterOptions
 
 > `optional` **version?**: `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1006](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1006)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1009](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1009)
 
 ## Methods
 
@@ -385,7 +385,7 @@ return result
 
 > **addChannelToEnum**(`enumName`, `addTo`, `parentDevice`, `channelName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6795](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6795)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6784](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6784)
 
 Add a channel to an enum.
 
@@ -429,7 +429,7 @@ return result
 
 > **addChannelToEnum**(`enumName`, `addTo`, `parentDevice`, `channelName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6812](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6812)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6801](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6801)
 
 Add a channel to an enum.
 
@@ -481,7 +481,7 @@ return result
 
 > **addChannelToEnumAsync**(`enumName`, `addTo`, `parentDevice`, `channelName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:264](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L264)
+Defined in: [adapter/src/lib/adapter/adapter.ts:265](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L265)
 
 Adds a channel to an enum
 
@@ -563,7 +563,7 @@ return result
 
 > **addStateToEnum**(`enumName`, `addTo`, `parentDevice`, `parentChannel`, `stateName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7660](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7660)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7649](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7649)
 
 Add a state to an enum.
 
@@ -613,7 +613,7 @@ return result
 
 > **addStateToEnum**(`enumName`, `addTo`, `parentDevice`, `parentChannel`, `stateName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7679](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7679)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7668](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7668)
 
 Add a state to an enum.
 
@@ -671,7 +671,7 @@ return result
 
 > **addStateToEnumAsync**(`enumName`, `addTo`, `parentDevice`, `parentChannel`, `stateName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:283](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L283)
+Defined in: [adapter/src/lib/adapter/adapter.ts:284](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L284)
 
 Adds a state to an enum
 
@@ -824,7 +824,7 @@ return result
 
 > **calculatePermissions**(`user`, `commandsPermissions`, `options?`, `callback?`): `Promise`\<`void` \| [`PermissionSet`](../-internal-/interfaces/PermissionSet.md)\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2509](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2509)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2498](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2498)
 
 Calculate the effective permissions of a user for the given commands
 
@@ -862,7 +862,7 @@ return result
 
 > **calculatePermissions**(`user`, `commandsPermissions`, `callback?`): `Promise`\<`void` \| [`PermissionSet`](../-internal-/interfaces/PermissionSet.md)\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2522](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2522)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2511](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2511)
 
 Calculate the effective permissions of a user for the given commands
 
@@ -896,7 +896,7 @@ return result
 
 > **calculatePermissionsAsync**(`user`, `commandsPermissions`, `options?`): `Promise`\<[`PermissionSet`](../-internal-/interfaces/PermissionSet.md)\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:424](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L424)
+Defined in: [adapter/src/lib/adapter/adapter.ts:425](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L425)
 
 <INTERNAL> Determines the users permissions
 
@@ -959,7 +959,7 @@ return result
 
 > **checkGroup**(`user`, `group`, `options?`, `callback?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2406](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2406)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2395](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2395)
 
 Returns if user exists and is in the group
 
@@ -997,7 +997,7 @@ return result
 
 > **checkGroup**(`user`, `group`, `callback?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2419](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2419)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2408](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2408)
 
 Returns if user exists and is in the group
 
@@ -1031,7 +1031,7 @@ return result
 
 > **checkGroupAsync**(`user`, `group`, `options?`): `Promise`\<`boolean`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:422](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L422)
+Defined in: [adapter/src/lib/adapter/adapter.ts:423](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L423)
 
 <INTERNAL> Checks if a user exists and is in the given group.
 
@@ -1092,7 +1092,7 @@ return result
 
 > **checkPassword**(`user`, `pw`, `options`, `callback`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2117](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2117)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2120](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2120)
 
 Validates user and password
 
@@ -1130,7 +1130,7 @@ return result
 
 > **checkPassword**(`user`, `pw`, `callback`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2130](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2130)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2133](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2133)
 
 Validates user and password
 
@@ -1164,7 +1164,7 @@ return result
 
 > **checkPasswordAsync**(`user`, `password`, `options?`): `Promise`\<\[`isPasswordCorrect`: `boolean`, `user`: `` `system.user.${string}` ``\]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:410](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L410)
+Defined in: [adapter/src/lib/adapter/adapter.ts:411](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L411)
 
 Validates username and password
 
@@ -1192,7 +1192,7 @@ Validates username and password
 
 > **checkUsedResource**\<`T`\>(`type`, `data?`): `Promise`\<[`RegisteredResource`](../-internal-/type-aliases/RegisteredResource.md)\<keyof [`UsedResourceDataMap`](../-internal-/interfaces/UsedResourceDataMap.md)\>[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9270](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9270)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9259](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9259)
 
 Ask whether another instance on this host currently holds an exclusive resource, without
 registering anything.
@@ -1280,7 +1280,7 @@ return result
 
 > **chmodFile**(`adapter`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8007](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8007)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7996](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7996)
 
 Change file access rights
 
@@ -1324,7 +1324,7 @@ return result
 
 > **chmodFile**(`adapter`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8021](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8021)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8010](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8010)
 
 Change file access rights
 
@@ -1358,7 +1358,7 @@ return result
 
 > **chmodFileAsync**(`adapter`, `path`, `options`): `Promise`\<\{ `entries`: [`ChownFileResult`](../-internal-/interfaces/ChownFileResult.md)[]; `id`: `string`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:300](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L300)
+Defined in: [adapter/src/lib/adapter/adapter.ts:301](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L301)
 
 Changes access rights of all files in the adapter directory
 
@@ -1433,7 +1433,7 @@ return result
 
 > **chownFile**(`_adapter`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8074](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8074)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8063](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8063)
 
 Change a file owner
 
@@ -1485,7 +1485,7 @@ return result
 
 > **chownFile**(`_adapter`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8095](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8095)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8084](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8084)
 
 Change a file owner
 
@@ -1519,7 +1519,7 @@ return result
 
 > **chownFileAsync**(...`args`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:307](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L307)
+Defined in: [adapter/src/lib/adapter/adapter.ts:308](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L308)
 
 Changes the owner of all files in the adapter directory
 
@@ -1539,7 +1539,7 @@ Changes the owner of all files in the adapter directory
 
 > **clearInterval**(`interval`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3420](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3420)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3409](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3409)
 
 Same as clearInterval but it checks the running intervals on unload
 
@@ -1561,7 +1561,7 @@ interval object
 
 > **clearTimeout**(`timer`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3314](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3314)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3303](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3303)
 
 Same as clearTimeout but it checks the running timers on unload
 
@@ -1583,7 +1583,7 @@ the timer object
 
 > **clearUsedResources**(): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9286](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9286)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9275](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9275)
 
 Free all exclusive resources this instance registered, across all types.
 
@@ -1649,7 +1649,7 @@ use `this.extendObject` instead
 
 > **createChannel**(`parentDevice`, `channelName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6369](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6369)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6358](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6358)
 
 ##### Parameters
 
@@ -1677,7 +1677,7 @@ use `this.extendObject` instead
 
 > **createChannel**(`parentDevice`, `channelName`, `roleOrCommon`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6371](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6371)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6360](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6360)
 
 ##### Parameters
 
@@ -1709,7 +1709,7 @@ use `this.extendObject` instead
 
 > **createChannel**(`parentDevice`, `channelName`, `roleOrCommon`, `native`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6378](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6378)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6367](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6367)
 
 ##### Parameters
 
@@ -1745,7 +1745,7 @@ use `this.extendObject` instead
 
 > **createChannel**(`parentDevice`, `channelName`, `roleOrCommon`, `native`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6386](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6386)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6375](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6375)
 
 ##### Parameters
 
@@ -1789,7 +1789,7 @@ use `this.extendObject` instead
 
 > **createChannelAsync**(`parentDevice`, `channelName`, `roleOrCommon?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:713](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L713)
+Defined in: [adapter/src/lib/adapter/adapter.ts:714](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L714)
 
 Creates an object with a type channel. It must be located under a device
 
@@ -1819,7 +1819,7 @@ use `extendObject` instead
 
 > **createChannelAsync**(`parentDevice`, `channelName`, `roleOrCommon`, `native?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:719](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L719)
+Defined in: [adapter/src/lib/adapter/adapter.ts:720](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L720)
 
 ##### Parameters
 
@@ -1851,7 +1851,7 @@ use `extendObject` instead
 
 > **createChannelAsync**(`parentDevice`, `channelName`, `roleOrCommon`, `native`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:726](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L726)
+Defined in: [adapter/src/lib/adapter/adapter.ts:727](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L727)
 
 ##### Parameters
 
@@ -1925,7 +1925,7 @@ use `this.extendObject` instead
 
 > **createDevice**(`deviceName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6276](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6276)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6265](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6265)
 
 ##### Parameters
 
@@ -1949,7 +1949,7 @@ use `this.extendObject` instead
 
 > **createDevice**(`deviceName`, `common`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6278](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6278)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6267](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6267)
 
 ##### Parameters
 
@@ -1977,7 +1977,7 @@ use `this.extendObject` instead
 
 > **createDevice**(`deviceName`, `common`, `native`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6284](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6284)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6273](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6273)
 
 ##### Parameters
 
@@ -2009,7 +2009,7 @@ use `this.extendObject` instead
 
 > **createDevice**(`deviceName`, `common`, `native`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6291](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6291)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6280](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6280)
 
 ##### Parameters
 
@@ -2049,7 +2049,7 @@ use `this.extendObject` instead
 
 > **createDeviceAsync**(`deviceName`, `common?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:693](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L693)
+Defined in: [adapter/src/lib/adapter/adapter.ts:694](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L694)
 
 creates an object with type device
 
@@ -2075,7 +2075,7 @@ use `extendObject` instead
 
 > **createDeviceAsync**(`deviceName`, `common`, `native?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:695](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L695)
+Defined in: [adapter/src/lib/adapter/adapter.ts:696](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L696)
 
 ##### Parameters
 
@@ -2103,7 +2103,7 @@ use `extendObject` instead
 
 > **createDeviceAsync**(`deviceName`, `common`, `native`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:701](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L701)
+Defined in: [adapter/src/lib/adapter/adapter.ts:702](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L702)
 
 ##### Parameters
 
@@ -2137,7 +2137,7 @@ use `extendObject` instead
 
 > **createDiskFileReadStream**(`url`): `Readable`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9212](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9212)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9201](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9201)
 
 Read the file an `iobdisk://` URL points to as a stream, piece by piece, from this or another host.
 
@@ -2213,7 +2213,7 @@ use `this.extendObject` instead
 
 > **createState**(`parentDevice`, `parentChannel`, `stateName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6478](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6478)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6467](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6467)
 
 ##### Parameters
 
@@ -2245,7 +2245,7 @@ use `this.extendObject` instead
 
 > **createState**(`parentDevice`, `parentChannel`, `stateName`, `roleOrCommon`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6485](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6485)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6474](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6474)
 
 ##### Parameters
 
@@ -2281,7 +2281,7 @@ use `this.extendObject` instead
 
 > **createState**(`parentDevice`, `parentChannel`, `stateName`, `roleOrCommon`, `native`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6493](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6493)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6482](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6482)
 
 ##### Parameters
 
@@ -2321,7 +2321,7 @@ use `this.extendObject` instead
 
 > **createState**(`parentDevice`, `parentChannel`, `stateName`, `roleOrCommon`, `native`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6502](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6502)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6491](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6491)
 
 ##### Parameters
 
@@ -2369,7 +2369,7 @@ use `this.extendObject` instead
 
 > **createStateAsync**(`parentDevice`, `parentChannel`, `stateName`, `roleOrCommon?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:739](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L739)
+Defined in: [adapter/src/lib/adapter/adapter.ts:740](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L740)
 
 Creates a state and the corresponding object. It must be located in a channel under a device
 
@@ -2403,7 +2403,7 @@ use `extendObject` instead
 
 > **createStateAsync**(`parentDevice`, `parentChannel`, `stateName`, `roleOrCommon`, `native?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:746](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L746)
+Defined in: [adapter/src/lib/adapter/adapter.ts:747](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L747)
 
 ##### Parameters
 
@@ -2439,7 +2439,7 @@ use `extendObject` instead
 
 > **createStateAsync**(`parentDevice`, `parentChannel`, `stateName`, `roleOrCommon`, `native`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:754](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L754)
+Defined in: [adapter/src/lib/adapter/adapter.ts:755](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L755)
 
 ##### Parameters
 
@@ -2497,7 +2497,7 @@ value to decrypt (if secret is provided)
 
 > **decrypt**(`secretVal`, `value?`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1706](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1706)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1709](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1709)
 
 Decrypt the password/value with given key
 
@@ -2523,7 +2523,7 @@ value to decrypt (if secret is provided)
 
 > **decrypt**(`value`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1712](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1712)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1715](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1715)
 
 Decrypt the password/value with the system secret
 
@@ -2545,7 +2545,7 @@ value to decrypt
 
 > **delay**(`timeout`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3339](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3339)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3328](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3328)
 
 Delays the fulfillment of the promise the amount of time.
 
@@ -2610,7 +2610,7 @@ return result
 
 > **deleteChannel**(`channelName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7098](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7098)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7087](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7087)
 
 ##### Parameters
 
@@ -2634,7 +2634,7 @@ use `this.delObject` instead
 
 > **deleteChannel**(`channelName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7100](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7100)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7089](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7089)
 
 ##### Parameters
 
@@ -2662,7 +2662,7 @@ use `this.delObject` instead
 
 > **deleteChannel**(`parentDevice`, `channelName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7102](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7102)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7091](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7091)
 
 ##### Parameters
 
@@ -2698,7 +2698,7 @@ use `this.delObject` instead
 
 > **deleteChannelAsync**(`channelName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:768](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L768)
+Defined in: [adapter/src/lib/adapter/adapter.ts:769](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L769)
 
 Deletes a channel and its states. It must have been created with createChannel
 
@@ -2724,7 +2724,7 @@ use `this.delObject` instead
 
 > **deleteChannelAsync**(`parentDevice`, `channelName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:770](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L770)
+Defined in: [adapter/src/lib/adapter/adapter.ts:771](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L771)
 
 ##### Parameters
 
@@ -2788,7 +2788,7 @@ return result
 
 > **deleteChannelFromEnum**(`enumName`, `parentDevice`, `channelName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6966](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6966)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6955](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6955)
 
 Remove a channel from an enum.
 
@@ -2826,7 +2826,7 @@ return result
 
 > **deleteChannelFromEnum**(`enumName`, `parentDevice`, `channelName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6981](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6981)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6970](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6970)
 
 Remove a channel from an enum.
 
@@ -2872,7 +2872,7 @@ return result
 
 > **deleteChannelFromEnumAsync**(`enumName`, `parentDevice`, `channelName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:272](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L272)
+Defined in: [adapter/src/lib/adapter/adapter.ts:273](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L273)
 
 Removes a channel from an enum
 
@@ -2935,7 +2935,7 @@ return result
 
 > **deleteDevice**(`deviceName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6710](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6710)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6699](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6699)
 
 ##### Parameters
 
@@ -2959,7 +2959,7 @@ use `this.delObject` instead
 
 > **deleteDevice**(`deviceName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6712](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6712)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6701](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6701)
 
 ##### Parameters
 
@@ -2989,7 +2989,7 @@ use `this.delObject` instead
 
 > **deleteDeviceAsync**(`deviceName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:262](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L262)
+Defined in: [adapter/src/lib/adapter/adapter.ts:263](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L263)
 
 deletes a device, its channels and states
 
@@ -3013,7 +3013,7 @@ deletes a device, its channels and states
 
 > **deleteDiskFile**(`url`): `Promise`\<`boolean`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9228](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9228)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9217](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9217)
 
 Delete the file an `iobdisk://` URL points to, e.g. a video of another instance after it was processed.
 
@@ -3082,7 +3082,7 @@ use `this.delObject` instead
 
 > **deleteState**(`parentChannel`, `stateName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7214](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7214)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7203](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7203)
 
 ##### Parameters
 
@@ -3114,7 +3114,7 @@ use `this.delObject` instead
 
 > **deleteState**(`stateName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7216](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7216)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7205](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7205)
 
 ##### Parameters
 
@@ -3142,7 +3142,7 @@ use `this.delObject` instead
 
 > **deleteState**(`parentDevice`, `parentChannel`, `stateName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7218](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7218)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7207](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7207)
 
 ##### Parameters
 
@@ -3182,7 +3182,7 @@ use `this.delObject` instead
 
 > **deleteStateAsync**(`stateName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:781](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L781)
+Defined in: [adapter/src/lib/adapter/adapter.ts:782](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L782)
 
 Deletes a state. It must have been created with createState
 
@@ -3208,7 +3208,7 @@ use `this.delObject` instead
 
 > **deleteStateAsync**(`parentChannel`, `stateName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:783](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L783)
+Defined in: [adapter/src/lib/adapter/adapter.ts:784](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L784)
 
 ##### Parameters
 
@@ -3236,7 +3236,7 @@ use `this.delObject` instead
 
 > **deleteStateAsync**(`parentDevice`, `parentChannel`, `stateName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:789](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L789)
+Defined in: [adapter/src/lib/adapter/adapter.ts:790](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L790)
 
 ##### Parameters
 
@@ -3310,7 +3310,7 @@ return result
 
 > **deleteStateFromEnum**(`enumName`, `parentDevice`, `parentChannel`, `stateName`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7848](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7848)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7837](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7837)
 
 Remove a state from an enum.
 
@@ -3354,7 +3354,7 @@ return result
 
 > **deleteStateFromEnum**(`enumName`, `parentDevice`, `parentChannel`, `stateName`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7865](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7865)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7854](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7854)
 
 Remove a state from an enum.
 
@@ -3406,7 +3406,7 @@ return result
 
 > **deleteStateFromEnumAsync**(`enumName`, `parentDevice`, `parentChannel`, `stateName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:292](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L292)
+Defined in: [adapter/src/lib/adapter/adapter.ts:293](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L293)
 
 Removes a state from an enum
 
@@ -3444,7 +3444,7 @@ Removes a state from an enum
 
 > **delFile**(`adapterName`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:581](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L581)
+Defined in: [adapter/src/lib/adapter/adapter.ts:582](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L582)
 
 Deletes a given file
 
@@ -3470,7 +3470,7 @@ Deletes a given file
 
 > **delFile**(`adapterName`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:590](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L590)
+Defined in: [adapter/src/lib/adapter/adapter.ts:591](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L591)
 
 Deletes a given file
 
@@ -3510,7 +3510,7 @@ return result
 
 > **delFileAsync**(`adapterName`, `path`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:321](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L321)
+Defined in: [adapter/src/lib/adapter/adapter.ts:322](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L322)
 
 Deletes a given file
 
@@ -3567,7 +3567,7 @@ return result
 
 > **delForeignObject**(`id`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5631](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5631)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5620](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5620)
 
 Delete any object.
 
@@ -3593,7 +3593,7 @@ return result
 
 > **delForeignObject**(`id`, `options`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5639](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5639)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5628](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5628)
 
 Delete any object.
 
@@ -3627,7 +3627,7 @@ return result
 
 > **delForeignObjectAsync**(`id`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:231](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L231)
+Defined in: [adapter/src/lib/adapter/adapter.ts:232](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L232)
 
 Deletes an object (which might not belong to this adapter) from the object db
 
@@ -3679,7 +3679,7 @@ function (err) {}
 
 > **delForeignState**(`id`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11377](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11377)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11366](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11366)
 
 Deletes a state of any adapter. The object is NOT deleted.
 
@@ -3705,7 +3705,7 @@ return result
 
 > **delForeignState**(`id`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11385](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11385)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11374](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11374)
 
 Deletes a state of any adapter. The object is NOT deleted.
 
@@ -3739,7 +3739,7 @@ return result
 
 > **delForeignStateAsync**(`id`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:381](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L381)
+Defined in: [adapter/src/lib/adapter/adapter.ts:382](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L382)
 
 Deletes a state from the states DB, but not the associated object
 
@@ -3795,7 +3795,7 @@ return result
 
 > **delObject**(`id`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5554](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5554)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5543](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5543)
 
 Delete an object of this instance.
 
@@ -3821,7 +3821,7 @@ return result
 
 > **delObject**(`id`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5562](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5562)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5551](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5551)
 
 Delete an object of this instance.
 
@@ -3855,7 +3855,7 @@ return result
 
 > **delObjectAsync**(`id`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:229](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L229)
+Defined in: [adapter/src/lib/adapter/adapter.ts:230](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L230)
 
 Deletes an object from the object db
 
@@ -3912,7 +3912,7 @@ return result
 
 > **delState**(`id`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11312](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11312)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11301](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11301)
 
 Deletes a state of this instance. The object is NOT deleted.
 
@@ -3938,7 +3938,7 @@ return result
 
 > **delState**(`id`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11320](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11320)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11309](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11309)
 
 Deletes a state of this instance. The object is NOT deleted.
 
@@ -3972,7 +3972,7 @@ return result
 
 > **delStateAsync**(`id`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:379](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L379)
+Defined in: [adapter/src/lib/adapter/adapter.ts:380](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L380)
 
 Deletes a state from the states DB, but not the associated object. Consider using deleteState instead
 
@@ -3996,7 +3996,7 @@ Deletes a state from the states DB, but not the associated object. Consider usin
 
 > **destroySession**(`id`, `callback?`): [`MaybePromise`](../-internal-/type-aliases/MaybePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1851](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1851)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1854](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1854)
 
 Destroy a session in the states DB
 
@@ -4024,7 +4024,7 @@ return result
 
 > **disable**(): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3162](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3162)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3151](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3151)
 
 Disables and stops the adapter instance.
 
@@ -4054,7 +4054,7 @@ value to encrypt (if secret is provided)
 
 > **encrypt**(`secretVal`, `value?`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1738](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1738)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1741](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1741)
 
 Encrypt the password/value with given key
 
@@ -4080,7 +4080,7 @@ value to encrypt (if secret is provided)
 
 > **encrypt**(`value`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1744](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1744)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1747](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1747)
 
 Encrypt the password/value with the system secret
 
@@ -4138,7 +4138,7 @@ return result
 
 > **extendForeignObject**\<`T`\>(`id`, `objPart`): `Promise`\<\{ `id`: `string`; \} \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4224](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4224)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4213](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4213)
 
 Extend any object and create it if it might not exist.
 
@@ -4170,7 +4170,7 @@ the partial object to merge into the existing object
 
 > **extendForeignObject**\<`T`\>(`id`, `objPart`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4235](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4235)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4224](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4224)
 
 Extend any object and create it if it might not exist.
 
@@ -4208,7 +4208,7 @@ return result
 
 > **extendForeignObject**\<`T`\>(`id`, `objPart`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4248](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4248)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4237](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4237)
 
 Extend any object and create it if it might not exist.
 
@@ -4252,7 +4252,7 @@ return result
 
 > **extendForeignObject**\<`T`\>(`id`, `objPart`, `options`): `Promise`\<\{ `id`: `string`; \} \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4261](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4261)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4250](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4250)
 
 Extend any object and create it if it might not exist.
 
@@ -4292,7 +4292,7 @@ optional user context
 
 > **extendForeignObjectAsync**\<`T`\>(`id`, `objPart`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:195](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L195)
+Defined in: [adapter/src/lib/adapter/adapter.ts:196](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L196)
 
 Extend an object (which might not belong to this adapter) and create it if it might not exist
 
@@ -4406,7 +4406,7 @@ return result
 
 > **extendObject**(`id`, `objPart`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3792](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3792)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3781](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3781)
 
 Extend some object and create it if it does not exist
 
@@ -4432,7 +4432,7 @@ the partial object to merge into the existing object
 
 > **extendObject**(`id`, `objPart`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3800](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3800)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3789](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3789)
 
 Extend some object and create it if it does not exist
 
@@ -4464,7 +4464,7 @@ return result
 
 > **extendObject**(`id`, `objPart`, `options`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3808](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3808)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3797](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3797)
 
 Extend some object and create it if it does not exist
 
@@ -4496,7 +4496,7 @@ optional user context
 
 > **extendObject**(`id`, `objPart`, `options`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3821](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3821)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3810](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3810)
 
 Extend some object and create it if it does not exist
 
@@ -4536,7 +4536,7 @@ return result
 
 > **extendObjectAsync**(`id`, `objPart`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:181](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L181)
+Defined in: [adapter/src/lib/adapter/adapter.ts:182](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L182)
 
 Extend an object and create it if it might not exist
 
@@ -4568,7 +4568,7 @@ use `adapter.extendObject` without a callback instead
 
 > **fetchAdapterDir**(`options`): `Promise`\<[`FetchAdapterDirResult`](../-internal-/interfaces/FetchAdapterDirResult.md)\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9369](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9369)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9358](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9358)
 
 Copy a directory of an installed adapter into a local directory - also from another host.
 
@@ -4648,7 +4648,7 @@ cb function if none provided, a promise is returned
 
 > **fileExists**(`adapterName`, `path`): `Promise`\<`boolean`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8568](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8568)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8557](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8557)
 
 Checks if file exists in DB.
 
@@ -4674,7 +4674,7 @@ path to file without adapter name
 
 > **fileExists**(`adapterName`, `path`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8576](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8576)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8565](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8565)
 
 Checks if file exists in DB.
 
@@ -4706,7 +4706,7 @@ cb function if none provided, a promise is returned
 
 > **fileExists**(`adapterName`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8585](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8585)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8574](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8574)
 
 Checks if file exists in DB.
 
@@ -4746,7 +4746,7 @@ cb function if none provided, a promise is returned
 
 > **fileExistsAsync**(`adapterName`, `path`, `options?`): `Promise`\<`boolean`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:363](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L363)
+Defined in: [adapter/src/lib/adapter/adapter.ts:364](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L364)
 
 Checks if a file exists in the DB
 
@@ -4810,7 +4810,7 @@ return result
 
 > **findForeignObject**(`idOrName`, `type`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5354](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5354)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5343](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5343)
 
 Find any object by name or ID.
 
@@ -4842,7 +4842,7 @@ return result
 
 > **findForeignObject**(`idOrName`, `type`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5363](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5363)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5352](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5352)
 
 Find any object by name or ID.
 
@@ -4900,7 +4900,7 @@ return result
 
 > **findForeignObjectAsync**(`id`, `type`, `options?`): `Promise`\<\{ `id?`: `string`; `name`: [`StringOrTranslated`](../-internal-/type-aliases/StringOrTranslated.md); \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5437](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5437)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5426](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5426)
 
 Find an object by the exact name or ID.
 
@@ -4946,7 +4946,7 @@ if the object was found by ID it will return id and may be the multi-language na
 
 > **foreignObjectExists**(`id`, `options?`): `Promise`\<`boolean` \| `void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4498](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4498)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4487](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4487)
 
 Checks if an object exists to the given id
 
@@ -4996,7 +4996,7 @@ optional format string
 
 > **formatDate**(`dateObj`, `format?`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8693](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8693)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8682](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8682)
 
 Formats a date according to the given format string.
 
@@ -5022,7 +5022,7 @@ optional format string
 
 > **formatDate**(`dateObj`, `isDuration`, `format?`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8701](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8701)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8690](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8690)
 
 Formats a date or duration according to the given format string.
 
@@ -5078,7 +5078,7 @@ optional format string for the decimal and thousands separator
 
 > **formatValue**(`value`, `format?`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8638](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8638)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8627](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8627)
 
 Formats a numeric value using the given format string.
 
@@ -5104,7 +5104,7 @@ optional format string for the decimal and thousands separator
 
 > **formatValue**(`value`, `decimals`, `format?`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8646](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8646)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8635](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8635)
 
 Formats a numeric value using the given format string.
 
@@ -5138,7 +5138,7 @@ optional format string for the decimal and thousands separator
 
 > **freeUsedResource**\<`T`\>(`type`, `data?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9304](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9304)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9293](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9293)
 
 Free previously registered exclusive resources of this instance.
 
@@ -5183,7 +5183,7 @@ when the host refuses the command or does not answer
 
 > **getAdapterObjects**(`callback`): `Promise`\<`void` \| `Record`\<`string`, [`AdapterScopedObject`](../-internal-/type-aliases/AdapterScopedObject.md)\>\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3704](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3704)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3693](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3693)
 
 Get all states, channels and devices of this adapter.
 
@@ -5205,7 +5205,7 @@ return result
 
 > **getAdapterObjectsAsync**(): `Promise`\<`Record`\<`string`, [`AdapterScopedObject`](../-internal-/type-aliases/AdapterScopedObject.md)\>\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:462](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L462)
+Defined in: [adapter/src/lib/adapter/adapter.ts:463](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L463)
 
 Get all states, channels, devices and folders of this adapter
 
@@ -5219,7 +5219,7 @@ Get all states, channels, devices and folders of this adapter
 
 > **getAdapterScopedPackageIdentifier**(`moduleName`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1610](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1610)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1613](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1613)
 
 Get the adapter scoped package identifier of a node module
 
@@ -5241,7 +5241,7 @@ name of the node module
 
 > **getCertificates**(`publicName?`, `privateName?`, `chainedName?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3027](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3027)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3016](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3016)
 
 Get the certificates of the system.
 
@@ -5283,7 +5283,7 @@ return result
 
 > **getCertificatesAsync**(`publicName?`, `privateName?`, `chainedName?`): `Promise`\<[`GetCertificatesPromiseReturnType`](../-internal-/type-aliases/GetCertificatesPromiseReturnType.md)\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:456](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L456)
+Defined in: [adapter/src/lib/adapter/adapter.ts:457](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L457)
 
 Get the certificates of the system.
 
@@ -5315,7 +5315,7 @@ name of the chained certificate
 
 > **getCertificatesAsync**(`publicName?`, `privateName?`, `chainedName?`): `Promise`\<[`GetCertificatesPromiseReturnType`](../-internal-/type-aliases/GetCertificatesPromiseReturnType.md)\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3003](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3003)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2992](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2992)
 
 Loads SSL certificates by name and installs restart-on-change watchers: file watchers for
 file-backed certificate values, and a subscription to `system.certificates` covering inline
@@ -5353,7 +5353,7 @@ chained certificate name (defaults to `config.certChained`)
 
 > **getChannels**(`callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:814](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L814)
+Defined in: [adapter/src/lib/adapter/adapter.ts:815](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L815)
 
 Returns a list of all channels in this adapter instance
 
@@ -5371,7 +5371,7 @@ Returns a list of all channels in this adapter instance
 
 > **getChannels**(`parentDevice`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:821](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L821)
+Defined in: [adapter/src/lib/adapter/adapter.ts:822](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L822)
 
 Returns a list of all channels in this adapter instance
 
@@ -5397,7 +5397,7 @@ return result
 
 > **getChannels**(`parentDevice`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:829](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L829)
+Defined in: [adapter/src/lib/adapter/adapter.ts:830](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L830)
 
 Returns a list of all channels in this adapter instance
 
@@ -5433,7 +5433,7 @@ return result
 
 > **getChannelsAsync**(): `Promise`\<[`ChannelObject`](../-internal-/interfaces/ChannelObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:839](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L839)
+Defined in: [adapter/src/lib/adapter/adapter.ts:840](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L840)
 
 Returns a list of all channels in this adapter instance parentDevice (optional)
 Name of the parent device to filter the channels by options (optional) Some internal options.
@@ -5446,7 +5446,7 @@ Name of the parent device to filter the channels by options (optional) Some inte
 
 > **getChannelsAsync**(`parentDevice`, `options?`): `Promise`\<[`ChannelObject`](../-internal-/interfaces/ChannelObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:846](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L846)
+Defined in: [adapter/src/lib/adapter/adapter.ts:847](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L847)
 
 Returns a list of all channels in this adapter instance, optionally filtered by parent device.
 
@@ -5496,7 +5496,7 @@ return result
 
 > **getChannelsOf**(`callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7413](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7413)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7402](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7402)
 
 Get all channels of this adapter or of the given device.
 
@@ -5516,7 +5516,7 @@ return result
 
 > **getChannelsOf**(`parentDevice`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7420](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7420)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7409](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7409)
 
 Get all channels of this adapter or of the given device.
 
@@ -5542,7 +5542,7 @@ return result
 
 > **getChannelsOf**(`parentDevice`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7428](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7428)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7417](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7417)
 
 Get all channels of this adapter or of the given device.
 
@@ -5578,7 +5578,7 @@ return result
 
 > **getChannelsOfAsync**(): `Promise`\<[`ChannelObject`](../-internal-/interfaces/ChannelObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:799](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L799)
+Defined in: [adapter/src/lib/adapter/adapter.ts:800](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L800)
 
 Returns a list of all channels in this adapter instance
 
@@ -5590,7 +5590,7 @@ Returns a list of all channels in this adapter instance
 
 > **getChannelsOfAsync**(`parentDevice`, `options?`): `Promise`\<[`ChannelObject`](../-internal-/interfaces/ChannelObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:806](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L806)
+Defined in: [adapter/src/lib/adapter/adapter.ts:807](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L807)
 
 Returns a list of all channels in this adapter instance, optionally filtered by parent device.
 
@@ -5634,7 +5634,7 @@ return result
 
 > **getDevices**(`callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7339](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7339)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7328](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7328)
 
 Get all devices of this adapter.
 
@@ -5654,7 +5654,7 @@ return result
 
 > **getDevices**(`options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7346](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7346)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7335](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7335)
 
 Get all devices of this adapter.
 
@@ -5682,7 +5682,7 @@ return result
 
 > **getDevicesAsync**(`options?`): `Promise`\<[`DeviceObject`](../-internal-/interfaces/DeviceObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:280](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L280)
+Defined in: [adapter/src/lib/adapter/adapter.ts:281](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L281)
 
 Returns a list of all devices in this adapter instance
 
@@ -5702,7 +5702,7 @@ Returns a list of all devices in this adapter instance
 
 > **getDiskFileUrl**(`filePath`): `string`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9186](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9186)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9175](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9175)
 
 Build an `iobdisk://` URL for a file in the data directory of this instance.
 
@@ -5735,7 +5735,7 @@ if the file is outside the data directory of this instance
 
 > **getEncryptedConfig**(`attribute`, `callback?`): `Promise`\<`string` \| `void` \| `string`[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3188](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3188)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3177](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3177)
 
 Reads a parameter which is stored encrypted and returns its decrypted value.
 
@@ -5809,7 +5809,7 @@ return result
 
 > **getEnum**(`callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4794](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4794)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4783](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4783)
 
 Get the enum tree.
 
@@ -5829,7 +5829,7 @@ return result
 
 > **getEnum**(`name`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4801](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4801)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4790](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4790)
 
 Get the enum tree.
 
@@ -5855,7 +5855,7 @@ return result
 
 > **getEnum**(`name`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4809](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4809)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4798](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4798)
 
 Get the enum tree.
 
@@ -5889,7 +5889,7 @@ return result
 
 > **getEnumAsync**(`name`, `options?`): `Promise`\<\{ `requestEnum`: `string`; `result`: `Record`\<`string`, [`EnumObject`](../-internal-/interfaces/EnumObject.md)\>; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:219](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L219)
+Defined in: [adapter/src/lib/adapter/adapter.ts:220](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L220)
 
 Returns the enum tree, filtered by the optional enum name
 
@@ -5970,7 +5970,7 @@ return result
 
 > **getEnums**(`callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4905](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4905)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4894](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4894)
 
 Read the members of given enums.
 
@@ -5990,7 +5990,7 @@ return result
 
 > **getEnums**(`enumList`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4912](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4912)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4901](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4901)
 
 Read the members of given enums.
 
@@ -6016,7 +6016,7 @@ return result
 
 > **getEnums**(`enumList`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4920](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4920)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4909](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4909)
 
 Read the members of given enums.
 
@@ -6050,7 +6050,7 @@ return result
 
 > **getEnumsAsync**(`enumList?`, `options?`): [`GetEnumsPromise`](../-internal-/type-aliases/GetEnumsPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:224](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L224)
+Defined in: [adapter/src/lib/adapter/adapter.ts:225](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L225)
 
 Returns the enum tree, filtered by the optional enum name
 
@@ -6103,7 +6103,7 @@ return result
 
 > **getForeignObject**\<`T`\>(`id`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5466](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5466)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5455](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5455)
 
 Get any object.
 
@@ -6135,7 +6135,7 @@ return result
 
 > **getForeignObject**\<`T`\>(`id`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5474](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5474)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5463](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5463)
 
 Get any object.
 
@@ -6175,7 +6175,7 @@ return result
 
 > **getForeignObjectAsync**\<`T`\>(`id`, `options?`): [`GetObjectPromise`](../-internal-/type-aliases/GetObjectPromise.md)\<`T`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:465](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L465)
+Defined in: [adapter/src/lib/adapter/adapter.ts:466](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L466)
 
 Reads an object (which might not belong to this adapter) from the object db
 
@@ -6272,7 +6272,7 @@ return result
 
 > **getForeignObjects**(`patter`): `Promise`\<`Record`\<`string`, [`AnyObject`](../-internal-/type-aliases/AnyObject.md) \| `null`\>\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5072](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5072)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5061](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5061)
 
 Get all objects matching the given pattern.
 
@@ -6292,7 +6292,7 @@ the pattern to match object ids against
 
 > **getForeignObjects**(`pattern`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5079](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5079)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5068](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5068)
 
 Get all objects matching the given pattern.
 
@@ -6318,7 +6318,7 @@ return result
 
 > **getForeignObjects**(`pattern`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5087](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5087)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5076](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5076)
 
 Get all objects matching the given pattern.
 
@@ -6350,7 +6350,7 @@ return result
 
 > **getForeignObjects**\<`T`\>(`pattern`, `type`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5099](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5099)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5088](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5088)
 
 Get all objects of the given type matching the given pattern.
 
@@ -6388,7 +6388,7 @@ return result
 
 > **getForeignObjects**\<`T`\>(`pattern`, `type`, `enums`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5112](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5112)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5101](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5101)
 
 Get all objects of the given type matching the given pattern.
 
@@ -6432,7 +6432,7 @@ return result
 
 > **getForeignObjects**\<`T`\>(`pattern`, `type`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5126](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5126)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5115](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5115)
 
 Get all objects of the given type matching the given pattern.
 
@@ -6476,7 +6476,7 @@ return result
 
 > **getForeignObjects**\<`T`\>(`pattern`, `type`, `enums`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5141](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5141)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5130](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5130)
 
 Get all objects of the given type matching the given pattern.
 
@@ -6530,7 +6530,7 @@ return result
 
 > **getForeignObjectsAsync**\<`T`\>(`pattern`, `type`, `enums?`, `options?`): [`GetObjectsPromiseTyped`](../-internal-/type-aliases/GetObjectsPromiseTyped.md)\<`T`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:659](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L659)
+Defined in: [adapter/src/lib/adapter/adapter.ts:660](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L660)
 
 Get foreign objects by pattern, by specific type and resolve their enums.
 
@@ -6566,7 +6566,7 @@ Get foreign objects by pattern, by specific type and resolve their enums.
 
 > **getForeignObjectsAsync**\<`T`\>(`pattern`, `type`, `options?`): [`GetObjectsPromiseTyped`](../-internal-/type-aliases/GetObjectsPromiseTyped.md)\<`T`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:672](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L672)
+Defined in: [adapter/src/lib/adapter/adapter.ts:673](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L673)
 
 Get foreign objects by pattern and specific type.
 
@@ -6604,7 +6604,7 @@ optional user context
 
 > **getForeignObjectsAsync**(`pattern`, `options?`): [`GetObjectsPromise`](../-internal-/type-aliases/GetObjectsPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:683](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L683)
+Defined in: [adapter/src/lib/adapter/adapter.ts:684](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L684)
 
 Get foreign objects by pattern.
 
@@ -6663,7 +6663,7 @@ return result
 
 > **getForeignState**(`id`, `callback`): [`GetStatePromise`](../-internal-/type-aliases/GetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10945](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10945)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10934](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10934)
 
 Read value from states DB for any instance and system state.
 
@@ -6689,7 +6689,7 @@ return result
 
 > **getForeignState**(`id`, `options`, `callback`): [`GetStatePromise`](../-internal-/type-aliases/GetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10953](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10953)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10942](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10942)
 
 Read value from states DB for any instance and system state.
 
@@ -6723,7 +6723,7 @@ return result
 
 > **getForeignStateAsync**(`id`, `options?`): [`GetStatePromise`](../-internal-/type-aliases/GetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:408](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L408)
+Defined in: [adapter/src/lib/adapter/adapter.ts:409](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L409)
 
 Read a value (which might not belong to this adapter) from the state's DB.
 
@@ -6781,7 +6781,7 @@ function (err, states) {}, where states is an object like {"ID1": {"val": 1, "ac
 
 > **getForeignStates**(`pattern`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11611](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11611)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11600](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11600)
 
 Read all states of all adapters (and system states), that pass the pattern
 
@@ -6807,7 +6807,7 @@ return result
 
 > **getForeignStates**(`pattern`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11619](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11619)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11608](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11608)
 
 Read all states of all adapters (and system states), that pass the pattern
 
@@ -6841,7 +6841,7 @@ return result
 
 > **getForeignStatesAsync**(`pattern`, `options?`): [`GetStatesPromise`](../-internal-/type-aliases/GetStatesPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:385](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L385)
+Defined in: [adapter/src/lib/adapter/adapter.ts:386](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L386)
 
 Read all states (which might not belong to this adapter) which match the given pattern
 
@@ -6920,7 +6920,7 @@ return result
 
 > **getHistory**(`id`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11152](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11152)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11141](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11141)
 
 Read historian data for states of any instance or system state.
 
@@ -6952,7 +6952,7 @@ return result
 
 > **getHistory**(`id`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11159](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11159)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11148](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11148)
 
 Read historian data for states of any instance or system state.
 
@@ -6980,7 +6980,7 @@ return result
 
 > **getHistoryAsync**(`id`, `options?`): `Promise`\<\{ `result?`: [`GetHistoryResult`](../-internal-/type-aliases/GetHistoryResult.md); `sessionId?`: `number`; `step?`: `number`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:370](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L370)
+Defined in: [adapter/src/lib/adapter/adapter.ts:371](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L371)
 
 Read historian data for states of any instance or system state.
 
@@ -7012,7 +7012,7 @@ resource type to read; if omitted, the resources of every type are returned
 
 > **getHostUsedResources**\<`T`\>(`type`): `Promise`\<[`RegisteredResource`](../-internal-/type-aliases/RegisteredResource.md)\<`T`\>[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9324](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9324)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9313](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9313)
 
 Query the exclusive resources currently registered as used on the **host** this instance runs on.
 
@@ -7047,7 +7047,7 @@ the list of registered resources of that type (across all instances of this host
 
 > **getHostUsedResources**(): `Promise`\<[`RegisteredResource`](../-internal-/type-aliases/RegisteredResource.md)\<keyof [`UsedResourceDataMap`](../-internal-/interfaces/UsedResourceDataMap.md)\>[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9330](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9330)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9319](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9319)
 
 Query the exclusive resources of every type currently registered as used on the host this instance runs on.
 
@@ -7092,7 +7092,7 @@ return result
 
 > **getObject**(`id`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4531](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4531)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4520](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4520)
 
 Get object of this instance.
 
@@ -7118,7 +7118,7 @@ return result
 
 > **getObject**(`id`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4539](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4539)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4528](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4528)
 
 Get object of this instance.
 
@@ -7152,7 +7152,7 @@ return result
 
 > **getObjectAsync**(`id`, `options?`): [`GetObjectPromise`](../-internal-/type-aliases/GetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:201](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L201)
+Defined in: [adapter/src/lib/adapter/adapter.ts:202](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L202)
 
 Reads an object from the object db
 
@@ -7215,7 +7215,7 @@ optional callback
 
 > **getObjectList**(`params`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4724](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4724)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4713](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4713)
 
 Read object list from DB.
 
@@ -7241,7 +7241,7 @@ optional callback
 
 > **getObjectList**(`params`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4735](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4735)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4724](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4724)
 
 Read object list from DB.
 
@@ -7281,7 +7281,7 @@ optional callback
 
 > **getObjectListAsync**(`params`, `options?`): [`GetObjectListPromise`](../-internal-/type-aliases/GetObjectListPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:214](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L214)
+Defined in: [adapter/src/lib/adapter/adapter.ts:215](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L215)
 
 Returns a list of objects with id between params.startkey and params.endkey
 
@@ -7356,7 +7356,7 @@ return result
 
 > **getObjectView**\<`Design`, `Search`\>(`design`, `search`, `params`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4593](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4593)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4582](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4582)
 
 Read object view from DB.
 
@@ -7404,7 +7404,7 @@ return result
 
 > **getObjectView**\<`Design`, `Search`\>(`design`, `search`, `params`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4608](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4608)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4597](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4597)
 
 Read object view from DB.
 
@@ -7460,7 +7460,7 @@ return result
 
 > **getObjectViewAsync**\<`Design`, `Search`\>(`design`, `search`, `params`, `options?`): [`GetObjectViewPromise`](../-internal-/type-aliases/GetObjectViewPromise.md)\<[`InferGetObjectViewItemType`](../-internal-/type-aliases/InferGetObjectViewItemType.md)\<`Design`, `Search`\>\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:207](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L207)
+Defined in: [adapter/src/lib/adapter/adapter.ts:208](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L208)
 
 Query a predefined object view (similar to SQL stored procedures) and return the results
 For a detailed description refer to https://github.com/ioBroker/ioBroker/wiki/Adapter-Development-Documentation#object-fields
@@ -7504,7 +7504,7 @@ or http://guide.couchdb.org/editions/1/en/views.html
 
 > **getPluginConfig**(`name`): `Record`\<`string`, `any`\> \| `null`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:12041](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L12041)
+Defined in: [adapter/src/lib/adapter/adapter.ts:12030](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L12030)
 
 Return plugin configuration
 
@@ -7528,7 +7528,7 @@ plugin configuration or null if not existent or not isActive
 
 > **getPluginInstance**(`name`): [`Plugin`](../-internal-/type-aliases/Plugin.md) \| `null`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:12017](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L12017)
+Defined in: [adapter/src/lib/adapter/adapter.ts:12006](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L12006)
 
 Return plugin instance
 
@@ -7584,7 +7584,7 @@ return result
 
 > **getPort**(`port`, `host?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2008](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2008)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2011](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2011)
 
 Helper function to find next free port
 
@@ -7616,7 +7616,7 @@ return result
 
 > **getPort**(`port`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2015](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2015)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2018](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2018)
 
 Helper function to find next free port
 
@@ -7644,7 +7644,7 @@ return result
 
 > **getPortAsync**(`port`): `Promise`\<`number`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:406](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L406)
+Defined in: [adapter/src/lib/adapter/adapter.ts:407](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L407)
 
 Helper function that looks for the first free TCP port starting with the given one.
 
@@ -7664,7 +7664,7 @@ Helper function that looks for the first free TCP port starting with the given o
 
 > **getSession**(`id`, `callback`): [`MaybePromise`](../-internal-/type-aliases/MaybePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1771](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1771)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1774](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1774)
 
 Read a session from the states DB
 
@@ -7724,7 +7724,7 @@ return result
 
 > **getState**(`id`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10893](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10893)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10882](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10882)
 
 Read value from states DB.
 
@@ -7750,7 +7750,7 @@ return result
 
 > **getState**(`id`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10901](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10901)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10890](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10890)
 
 Read value from states DB.
 
@@ -7784,7 +7784,7 @@ return result
 
 > **getStateAsync**(`id`, `options?`): [`GetStatePromise`](../-internal-/type-aliases/GetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:237](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L237)
+Defined in: [adapter/src/lib/adapter/adapter.ts:238](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L238)
 
 Read a value from the states DB.
 
@@ -7842,7 +7842,7 @@ function (err, states) {}, where states is an object like {"ID1": {"val": 1, "ac
 
 > **getStates**(`pattern`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11457](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11457)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11446](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11446)
 
 Read all states of this adapter, that pass the pattern
 
@@ -7868,7 +7868,7 @@ return result
 
 > **getStates**(`pattern`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11465](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11465)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11454](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11454)
 
 Read all states of this adapter, that pass the pattern
 
@@ -7902,7 +7902,7 @@ return result
 
 > **getStatesAsync**(`pattern`, `options?`): [`GetStatesPromise`](../-internal-/type-aliases/GetStatesPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:383](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L383)
+Defined in: [adapter/src/lib/adapter/adapter.ts:384](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L384)
 
 Read all states of this adapter that match the given pattern
 
@@ -7954,7 +7954,7 @@ return result
 
 > **getStatesOf**(`callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7509](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7509)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7498](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7498)
 
 Get all states of this adapter or of the given device/channel.
 
@@ -7974,7 +7974,7 @@ return result
 
 > **getStatesOf**(`parentDevice`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7516](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7516)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7505](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7505)
 
 Get all states of this adapter or of the given device/channel.
 
@@ -8000,7 +8000,7 @@ return result
 
 > **getStatesOf**(`parentDevice`, `parentChannel`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7524](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7524)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7513](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7513)
 
 Get all states of this adapter or of the given device/channel.
 
@@ -8032,7 +8032,7 @@ return result
 
 > **getStatesOf**(`parentDevice`, `parentChannel`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:7537](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L7537)
+Defined in: [adapter/src/lib/adapter/adapter.ts:7526](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L7526)
 
 Get all states of this adapter or of the given device/channel.
 
@@ -8074,7 +8074,7 @@ return result
 
 > **getStatesOfAsync**(): `Promise`\<[`StateObject`](../-internal-/interfaces/StateObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:854](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L854)
+Defined in: [adapter/src/lib/adapter/adapter.ts:855](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L855)
 
 Returns a list of all states in this adapter instance
 
@@ -8086,7 +8086,7 @@ Returns a list of all states in this adapter instance
 
 > **getStatesOfAsync**(`parentDevice`, `parentChannel?`): `Promise`\<[`StateObject`](../-internal-/interfaces/StateObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:861](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L861)
+Defined in: [adapter/src/lib/adapter/adapter.ts:862](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L862)
 
 Returns a list of all states in this adapter instance, optionally filtered by parent device/channel.
 
@@ -8112,7 +8112,7 @@ Name of the parent channel to filter the states by
 
 > **getStatesOfAsync**(`parentDevice`, `parentChannel`, `options?`): `Promise`\<[`StateObject`](../-internal-/interfaces/StateObject.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:869](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L869)
+Defined in: [adapter/src/lib/adapter/adapter.ts:870](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L870)
 
 Returns a list of all states in this adapter instance, optionally filtered by parent device/channel.
 
@@ -8146,7 +8146,7 @@ Some internal options
 
 > **getSuitableLicenses**(`all?`, `adapterName?`): `Promise`\<[`SuitableLicense`](../-internal-/interfaces/SuitableLicense.md)[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:12065](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L12065)
+Defined in: [adapter/src/lib/adapter/adapter.ts:12054](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L12054)
 
 This method returns the list of license that can be used by this adapter
 
@@ -8176,7 +8176,7 @@ list of suitable licenses
 
 > **getUserID**(`username`): `Promise`\<`string` \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2246](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2246)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2256](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2256)
 
 Return ID of given username
 
@@ -8198,7 +8198,7 @@ name of the user
 
 > **idToDCS**(`id`): \{ `channel`: `string`; `device`: `string`; `state`: `string`; \} \| `null`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11271](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11271)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11260](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11260)
 
 Convert ID into object with device's, channel's and state's name.
 
@@ -8222,7 +8222,7 @@ parsed ID as an object
 
 > **importNodeModule**(`moduleName`): `Promise`\<`unknown`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1683](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1683)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1686](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1686)
 
 Import a node module which has been installed via `installNodeModule`
 
@@ -8246,7 +8246,7 @@ the required node module
 
 > **installNodeModule**(`moduleName`, `options`): `Promise`\<`CommandResult`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1620](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1620)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1623](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1623)
 
 Install specified npm module
 
@@ -8274,7 +8274,7 @@ install options including the version
 
 > **listInstalledNodeModules**(): `Promise`\<`string`[]\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1654](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1654)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1657](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1657)
 
 List all additional installed node modules from this adapter
 
@@ -8288,7 +8288,7 @@ List all additional installed node modules from this adapter
 
 > **mayRead**(`options`): `Promise`\<`boolean`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9944](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9944)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9933](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9933)
 
 Whether a user may read something - a state, an object, or a file of an adapter.
 
@@ -8356,7 +8356,7 @@ return result
 
 > **mkdir**(`adapterName`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8359](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8359)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8348](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8348)
 
 Creates a directory in the DB.
 
@@ -8388,7 +8388,7 @@ return result
 
 > **mkdir**(`adapterName`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8368](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8368)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8357](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8357)
 
 Creates a directory in the DB.
 
@@ -8438,7 +8438,7 @@ return result
 
 > **mkdirAsync**(`adapterName`, `path`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:334](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L334)
+Defined in: [adapter/src/lib/adapter/adapter.ts:335](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L335)
 
 Creates a directory in the DB
 
@@ -8466,7 +8466,7 @@ Creates a directory in the DB
 
 > **objectExists**(`id`, `options?`): `Promise`\<`boolean` \| `void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4465](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4465)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4454](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4454)
 
 Checks if an object exists to the given id, id will be fixed first
 
@@ -8496,7 +8496,7 @@ optional user context
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:159](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L159)
+Defined in: [adapter/src/lib/adapter/adapter.ts:160](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L160)
 
 Listen for state changes
 
@@ -8518,7 +8518,7 @@ Listen for state changes
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:161](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L161)
+Defined in: [adapter/src/lib/adapter/adapter.ts:162](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L162)
 
 Listen for object changes
 
@@ -8540,7 +8540,7 @@ Listen for object changes
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:163](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L163)
+Defined in: [adapter/src/lib/adapter/adapter.ts:164](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L164)
 
 Listen for file changes
 
@@ -8562,7 +8562,7 @@ Listen for file changes
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:165](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L165)
+Defined in: [adapter/src/lib/adapter/adapter.ts:166](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L166)
 
 Emitted when the adapter is ready
 
@@ -8584,7 +8584,7 @@ Emitted when the adapter is ready
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:167](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L167)
+Defined in: [adapter/src/lib/adapter/adapter.ts:168](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L168)
 
 Emitted when the adapter is installed
 
@@ -8606,7 +8606,7 @@ Emitted when the adapter is installed
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:169](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L169)
+Defined in: [adapter/src/lib/adapter/adapter.ts:170](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L170)
 
 Emitted when the adapter is unloaded
 
@@ -8628,7 +8628,7 @@ Emitted when the adapter is unloaded
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:171](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L171)
+Defined in: [adapter/src/lib/adapter/adapter.ts:172](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L172)
 
 Emitted when a message is received
 
@@ -8650,7 +8650,7 @@ Emitted when a message is received
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:173](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L173)
+Defined in: [adapter/src/lib/adapter/adapter.ts:174](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L174)
 
 Only emitted for compact instances
 
@@ -8672,7 +8672,7 @@ Only emitted for compact instances
 
 > **on**(`event`, `listener`): `this`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:175](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L175)
+Defined in: [adapter/src/lib/adapter/adapter.ts:176](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L176)
 
 Emitted on a new log message
 
@@ -8751,7 +8751,7 @@ return result
 
 > **readDir**(`adapterName`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8159](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8159)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8148](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8148)
 
 Read directory from DB.
 
@@ -8783,7 +8783,7 @@ return result
 
 > **readDir**(`adapterName`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8168](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8168)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8157](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8157)
 
 Read directory from DB.
 
@@ -8823,7 +8823,7 @@ return result
 
 > **readDirAsync**(`adapterName`, `path`, `options?`): [`ReadDirPromise`](../-internal-/type-aliases/ReadDirPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:309](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L309)
+Defined in: [adapter/src/lib/adapter/adapter.ts:310](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L310)
 
 reads the content of directory from DB for given adapter and path
 
@@ -8851,7 +8851,7 @@ reads the content of directory from DB for given adapter and path
 
 > **readDiskFile**(`url`): `Promise`\<`Buffer`\<`ArrayBufferLike`\>\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9200](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9200)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9189](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9189)
 
 Read the whole file an `iobdisk://` URL points to.
 
@@ -8923,7 +8923,7 @@ return result
 
 > **readFile**(`adapterName`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8417](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8417)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8406](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8406)
 
 Read file from DB.
 
@@ -8955,7 +8955,7 @@ return result
 
 > **readFile**(`adapterName`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8426](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8426)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8415](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8415)
 
 Read file from DB.
 
@@ -8995,7 +8995,7 @@ return result
 
 > **readFileAsync**(`adapterName`, `path`, `options?`): [`ReadFilePromise`](../-internal-/type-aliases/ReadFilePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:344](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L344)
+Defined in: [adapter/src/lib/adapter/adapter.ts:345](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L345)
 
 reads the content of directory from DB for given adapter and path
 
@@ -9023,7 +9023,7 @@ reads the content of directory from DB for given adapter and path
 
 > **registerNotification**\<`Scope`\>(`scope`, `category`, `message`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9154](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9154)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9143](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9143)
 
 Send notification with given scope and category to host of this adapter
 
@@ -9069,7 +9069,7 @@ Additional options for the notification, currently `contextData` is supported
 
 > **registerUsedResource**\<`T`\>(`type`, `data`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9248](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9248)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9237](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9237)
 
 Register an exclusive resource (serial port, TCP/UDP port, USB device, ...) as used by this instance.
 
@@ -9150,7 +9150,7 @@ return result
 
 > **rename**(`adapterName`, `oldName`, `newName`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8300](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8300)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8289](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8289)
 
 Renames a file in the DB.
 
@@ -9188,7 +9188,7 @@ return result
 
 > **rename**(`adapterName`, `oldName`, `newName`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8310](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8310)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8299](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8299)
 
 Renames a file in the DB.
 
@@ -9234,7 +9234,7 @@ return result
 
 > **renameAsync**(`adapterName`, `oldName`, `newName`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:327](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L327)
+Defined in: [adapter/src/lib/adapter/adapter.ts:328](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L328)
 
 Renames a file in the DB
 
@@ -9266,7 +9266,7 @@ Renames a file in the DB
 
 > **restart**(): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3093](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3093)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3082](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3082)
 
 Restarts an instance of the adapter.
 
@@ -9323,7 +9323,7 @@ optional options to define a timeout. This allows to get an error callback if no
 
 > **sendTo**(`instanceName`, `message`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8868](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8868)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8857](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8857)
 
 Send a message to a specific instance or all instances of some specific adapter.
 
@@ -9355,7 +9355,7 @@ optional return result
 
 > **sendTo**(`instanceName`, `command`, `message`, `callback?`, `options?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8882](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8882)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8871](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8871)
 
 Send a message to a specific instance or all instances of some specific adapter.
 
@@ -9403,7 +9403,7 @@ optional options to control the send behaviour
 
 > **sendToAsync**(`instanceName`, `message`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:562](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L562)
+Defined in: [adapter/src/lib/adapter/adapter.ts:563](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L563)
 
 Sends a message to a specific instance or all instances of some specific adapter.
 
@@ -9425,7 +9425,7 @@ Sends a message to a specific instance or all instances of some specific adapter
 
 > **sendToAsync**(`instanceName`, `command`, `message`, `options?`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:571](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L571)
+Defined in: [adapter/src/lib/adapter/adapter.ts:572](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L572)
 
 Sends a message to a specific instance or all instances of some specific adapter.
 
@@ -9463,7 +9463,7 @@ optional options to control the send behaviour
 
 > **sendToAsync**(`instanceName`, `command`, `message?`, `options?`): `any`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8996](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8996)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8985](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8985)
 
 Async version of sendTo
 As we have a special case (first arg can be error or result, we need to promisify manually)
@@ -9548,7 +9548,7 @@ sent on behalf of - the host sees it as `obj.user`
 
 > **sendToHost**(`hostName`, `message`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9015](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9015)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9004](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9004)
 
 Send a message to a specific host or all hosts.
 
@@ -9580,7 +9580,7 @@ optional return result
 
 > **sendToHost**(`hostName`, `command`, `message`, `callback?`, `options?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9029](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9029)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9018](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9018)
 
 Send a message to a specific host or all hosts.
 
@@ -9628,7 +9628,7 @@ optional options to control the send behaviour
 
 > **sendToHostAsync**(`hostName`, `message`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:543](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L543)
+Defined in: [adapter/src/lib/adapter/adapter.ts:544](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L544)
 
 Sends a message to a specific host or all hosts.
 
@@ -9650,7 +9650,7 @@ Sends a message to a specific host or all hosts.
 
 > **sendToHostAsync**(`hostName`, `command`, `message`, `options?`): `Promise`\<`any`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:552](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L552)
+Defined in: [adapter/src/lib/adapter/adapter.ts:553](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L553)
 
 Sends a message to a specific host or all hosts.
 
@@ -9688,7 +9688,7 @@ optional options to control the send behaviour
 
 > **sendToHostAsync**(`hostName`, `command`, `message?`, `options?`): `any`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9116](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9116)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9105](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9105)
 
 Async version of sendToHost
 
@@ -9728,7 +9728,7 @@ optional send options, e.g. a `timeout` or the `user` the message is sent for
 
 > **sendToUI**(`options`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9135](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9135)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9124](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9124)
 
 Send a message to an active UI Client
 
@@ -9750,7 +9750,7 @@ clientId and data options
 
 > **setExecutableCapabilities**(`execPath`, `capabilities`, `modeEffective?`, `modePermitted?`, `modeInherited?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:187](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L187)
+Defined in: [adapter/src/lib/adapter/adapter.ts:188](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L188)
 
 Set the capabilities of the given executable. Only works on Linux systems.
 
@@ -9822,7 +9822,7 @@ return result
 
 > **setForeignObject**\<`T`\>(`id`, `obj`): `Promise`\<\{ `id`: `string`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4079](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4079)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4068](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4068)
 
 Same as [AdapterClass.setObject](#setobject), but for any object.
 
@@ -9854,7 +9854,7 @@ new object
 
 > **setForeignObject**\<`T`\>(`id`, `obj`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4090](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4090)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4079](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4079)
 
 Same as [AdapterClass.setObject](#setobject), but for any object.
 
@@ -9892,7 +9892,7 @@ return result
 
 > **setForeignObject**\<`T`\>(`id`, `obj`, `options`): `Promise`\<\{ `id`: `string`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4102](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4102)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4091](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4091)
 
 Same as [AdapterClass.setObject](#setobject), but for any object.
 
@@ -9930,7 +9930,7 @@ optional user context
 
 > **setForeignObject**\<`T`\>(`id`, `obj`, `options?`, `callback?`): `void` \| `Promise`\<\{ `id`: `string`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:4115](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L4115)
+Defined in: [adapter/src/lib/adapter/adapter.ts:4104](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L4104)
 
 Same as [AdapterClass.setObject](#setobject), but for any object.
 
@@ -9976,7 +9976,7 @@ return result
 
 > **setForeignObjectAsync**\<`T`\>(`id`, `obj`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:444](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L444)
+Defined in: [adapter/src/lib/adapter/adapter.ts:445](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L445)
 
 Creates or overwrites an object (which might not belong to this adapter) in the object db
 
@@ -10051,7 +10051,7 @@ return result
 
 > **setForeignObjectNotExists**\<`T`\>(`id`, `obj`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6154](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6154)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6143](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6143)
 
 Same as [AdapterClass.setForeignObject](#setforeignobject), but with check if the object exists.
 
@@ -10089,7 +10089,7 @@ return result
 
 > **setForeignObjectNotExists**\<`T`\>(`id`, `obj`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6167](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6167)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6156](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6156)
 
 Same as [AdapterClass.setForeignObject](#setforeignobject), but with check if the object exists.
 
@@ -10135,7 +10135,7 @@ return result
 
 > **setForeignObjectNotExistsAsync**\<`T`\>(`id`, `obj`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:255](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L255)
+Defined in: [adapter/src/lib/adapter/adapter.ts:256](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L256)
 
 Creates an object (which might not belong to this adapter) in the object db. Existing objects are not overwritten.
 
@@ -10224,7 +10224,7 @@ optional return error and id
 
 > **setForeignState**(`id`, `state`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10315](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10315)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10304](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10304)
 
 Writes value into states DB for any instance.
 
@@ -10256,7 +10256,7 @@ return result
 
 > **setForeignState**(`id`, `state`, `ack`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10328](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10328)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10317](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10317)
 
 Writes value into states DB for any instance.
 
@@ -10294,7 +10294,7 @@ return result
 
 > **setForeignState**(`id`, `state`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10342](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10342)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10331](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10331)
 
 Writes value into states DB for any instance.
 
@@ -10332,7 +10332,7 @@ return result
 
 > **setForeignState**(`id`, `state`, `ack`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10357](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10357)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10346](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10346)
 
 Writes value into states DB for any instance.
 
@@ -10380,7 +10380,7 @@ return result
 
 > **setForeignStateAsync**(`id`, `state`, `ack?`): [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:624](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L624)
+Defined in: [adapter/src/lib/adapter/adapter.ts:625](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L625)
 
 Writes a value (which might not belong to this adapter) into the states DB.
 
@@ -10406,7 +10406,7 @@ Writes a value (which might not belong to this adapter) into the states DB.
 
 > **setForeignStateAsync**(`id`, `state`, `options?`): [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:636](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L636)
+Defined in: [adapter/src/lib/adapter/adapter.ts:637](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L637)
 
 Writes a value (which might not belong to this adapter) into the states DB.
 
@@ -10438,7 +10438,7 @@ optional user context
 
 > **setForeignStateAsync**(`id`, `state`, `ack`, `options`): [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:649](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L649)
+Defined in: [adapter/src/lib/adapter/adapter.ts:650](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L650)
 
 Writes a value (which might not belong to this adapter) into the states DB.
 
@@ -10533,7 +10533,7 @@ optional return error and id
 
 > **setForeignStateChanged**(`id`, `state`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10709](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10709)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10698](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10698)
 
 Writes value into states DB for any instance only if the value really changed.
 
@@ -10565,7 +10565,7 @@ return result
 
 > **setForeignStateChanged**(`id`, `state`, `ack`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10722](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10722)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10711](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10711)
 
 Writes value into states DB for any instance only if the value really changed.
 
@@ -10603,7 +10603,7 @@ return result
 
 > **setForeignStateChanged**(`id`, `state`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10736](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10736)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10725](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10725)
 
 Writes value into states DB for any instance only if the value really changed.
 
@@ -10641,7 +10641,7 @@ return result
 
 > **setForeignStateChanged**(`id`, `state`, `ack`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10751](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10751)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10740](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10740)
 
 Writes value into states DB for any instance only if the value really changed.
 
@@ -10689,7 +10689,7 @@ return result
 
 > **setForeignStateChangedAsync**(`id`, `state`, `ack?`): [`SetStateChangedPromise`](../-internal-/type-aliases/SetStateChangedPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:473](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L473)
+Defined in: [adapter/src/lib/adapter/adapter.ts:474](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L474)
 
 Writes a value (which might not belong to this adapter) into the states DB only if it has changed.
 
@@ -10715,7 +10715,7 @@ Writes a value (which might not belong to this adapter) into the states DB only 
 
 > **setForeignStateChangedAsync**(`id`, `state`, `options?`): [`SetStateChangedPromise`](../-internal-/type-aliases/SetStateChangedPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:485](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L485)
+Defined in: [adapter/src/lib/adapter/adapter.ts:486](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L486)
 
 Writes a value (which might not belong to this adapter) into the states DB only if it has changed.
 
@@ -10747,7 +10747,7 @@ optional user context
 
 > **setForeignStateChangedAsync**(`id`, `state`, `ack`, `options?`): [`SetStateChangedPromise`](../-internal-/type-aliases/SetStateChangedPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:498](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L498)
+Defined in: [adapter/src/lib/adapter/adapter.ts:499](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L499)
 
 Writes a value (which might not belong to this adapter) into the states DB only if it has changed.
 
@@ -10787,7 +10787,7 @@ optional user context
 
 > **setInterval**\<`TCallback`\>(`cb`, `timeout`, ...`args`): [`Interval`](../-internal-/type-aliases/Interval.md) \| `undefined`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3376](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3376)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3365](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3365)
 
 Same as setInterval, but it clears the running intervals during the unloading process
 
@@ -10879,7 +10879,7 @@ return result
 
 > **setObject**(`id`, `obj`): `Promise`\<\{ `id`: `string`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3444](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3444)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3433](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3433)
 
 Creates or overwrites an object in objectDB.
 
@@ -10905,7 +10905,7 @@ the object to write
 
 > **setObject**(`id`, `obj`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3455](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3455)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3444](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3444)
 
 Creates or overwrites an object in objectDB.
 
@@ -10937,7 +10937,7 @@ return result
 
 > **setObject**(`id`, `obj`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3464](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3464)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3453](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3453)
 
 Creates or overwrites an object in objectDB.
 
@@ -10975,7 +10975,7 @@ return result
 
 > **setObject**(`id`, `obj`, `options?`): `Promise`\<\{ `id`: `string`; \}\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3477](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3477)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3466](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3466)
 
 Creates or overwrites an object in objectDB.
 
@@ -11009,7 +11009,7 @@ optional user context
 
 > **setObjectAsync**(`id`, `obj`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:434](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L434)
+Defined in: [adapter/src/lib/adapter/adapter.ts:435](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L435)
 
 Creates or overwrites an object in the object db
 
@@ -11078,7 +11078,7 @@ return result
 
 > **setObjectNotExists**(`id`, `obj`, `callback?`): `void` \| `Promise`\<`void` \| \{ `id`: `string`; \} \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6037](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6037)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6026](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6026)
 
 Same as [AdapterClass.setObject](#setobject), but with check if the object exists.
 
@@ -11110,7 +11110,7 @@ return result
 
 > **setObjectNotExists**(`id`, `obj`, `options?`, `callback?`): `void` \| `Promise`\<`void` \| \{ `id`: `string`; \} \| `undefined`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6050](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6050)
+Defined in: [adapter/src/lib/adapter/adapter.ts:6039](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L6039)
 
 Same as [AdapterClass.setObject](#setobject), but with check if the object exists.
 
@@ -11150,7 +11150,7 @@ return result
 
 > **setObjectNotExistsAsync**(`id`, `obj`, `options?`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:249](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L249)
+Defined in: [adapter/src/lib/adapter/adapter.ts:250](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L250)
 
 Creates an object in the object db. Existing objects are not overwritten.
 
@@ -11211,7 +11211,7 @@ return result
 
 > **setPassword**(`user`, `pw`, `options`, `callback?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2285](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2285)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2295](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2295)
 
 Sets the user's password
 
@@ -11249,7 +11249,7 @@ return result
 
 > **setPassword**(`user`, `pw`, `callback?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2299](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2299)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2309](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2309)
 
 Sets the user's password
 
@@ -11283,7 +11283,7 @@ return result
 
 > **setPasswordAsync**(`user`, `password`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:416](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L416)
+Defined in: [adapter/src/lib/adapter/adapter.ts:417](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L417)
 
 Sets a new password for the given user
 
@@ -11311,7 +11311,7 @@ Sets a new password for the given user
 
 > **setSession**(`id`, `ttl`, `data`, `callback?`): [`MaybePromise`](../-internal-/type-aliases/MaybePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1812](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1812)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1815](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1815)
 
 Store a session in the states DB
 
@@ -11407,7 +11407,7 @@ optional return error and id
 
 > **setState**\<`T`\>(`id`, `state`, `callback?`): `T` *extends* `unknown` ? [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md) : `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9381](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9381)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9370](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9370)
 
 Writes value into states DB.
 
@@ -11445,7 +11445,7 @@ return result
 
 > **setState**\<`T`\>(`id`, `state`, `ack`, `callback?`): `T` *extends* `unknown` ? [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md) : `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9394](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9394)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9383](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9383)
 
 Writes value into states DB.
 
@@ -11489,7 +11489,7 @@ return result
 
 > **setState**\<`T`\>(`id`, `state`, `options?`, `callback?`): `T` *extends* `unknown` ? [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md) : `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9408](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9408)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9397](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9397)
 
 Writes value into states DB.
 
@@ -11533,7 +11533,7 @@ return result
 
 > **setState**\<`T`\>(`id`, `state`, `ack`, `options?`, `callback?`): `T` *extends* `unknown` ? [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md) : `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:9423](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L9423)
+Defined in: [adapter/src/lib/adapter/adapter.ts:9412](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L9412)
 
 Writes value into states DB.
 
@@ -11587,7 +11587,7 @@ return result
 
 > **setStateAsync**(`id`, `state`, `ack?`): [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:602](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L602)
+Defined in: [adapter/src/lib/adapter/adapter.ts:603](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L603)
 
 Writes a value into the states DB.
 
@@ -11617,7 +11617,7 @@ use `adapter.setState` without callback instead
 
 > **setStateAsync**(`id`, `state`, `options`): [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:608](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L608)
+Defined in: [adapter/src/lib/adapter/adapter.ts:609](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L609)
 
 ##### Parameters
 
@@ -11645,7 +11645,7 @@ use `adapter.setState` without callback instead
 
 > **setStateAsync**(`id`, `state`, `ack`, `options`): [`SetStatePromise`](../-internal-/type-aliases/SetStatePromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:614](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L614)
+Defined in: [adapter/src/lib/adapter/adapter.ts:615](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L615)
 
 ##### Parameters
 
@@ -11723,7 +11723,7 @@ optional return error, id and notChanged
 
 > **setStateChanged**(`id`, `state`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10142](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10142)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10131](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10131)
 
 Writes value into states DB only if the value really changed.
 
@@ -11755,7 +11755,7 @@ return result
 
 > **setStateChanged**(`id`, `state`, `ack`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10155](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10155)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10144](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10144)
 
 Writes value into states DB only if the value really changed.
 
@@ -11793,7 +11793,7 @@ return result
 
 > **setStateChanged**(`id`, `state`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10169](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10169)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10158](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10158)
 
 Writes value into states DB only if the value really changed.
 
@@ -11831,7 +11831,7 @@ return result
 
 > **setStateChanged**(`id`, `state`, `ack`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:10184](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L10184)
+Defined in: [adapter/src/lib/adapter/adapter.ts:10173](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L10173)
 
 Writes value into states DB only if the value really changed.
 
@@ -11879,7 +11879,7 @@ return result
 
 > **setStateChangedAsync**(`id`, `state`, `ack?`): [`SetStateChangedPromise`](../-internal-/type-aliases/SetStateChangedPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:508](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L508)
+Defined in: [adapter/src/lib/adapter/adapter.ts:509](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L509)
 
 Writes a value into the states DB only if it has changed.
 
@@ -11905,7 +11905,7 @@ Writes a value into the states DB only if it has changed.
 
 > **setStateChangedAsync**(`id`, `state`, `options?`): [`SetStateChangedPromise`](../-internal-/type-aliases/SetStateChangedPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:520](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L520)
+Defined in: [adapter/src/lib/adapter/adapter.ts:521](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L521)
 
 Writes a value into the states DB only if it has changed.
 
@@ -11937,7 +11937,7 @@ optional user context
 
 > **setStateChangedAsync**(`id`, `state`, `ack`, `options?`): [`SetStateChangedPromise`](../-internal-/type-aliases/SetStateChangedPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:533](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L533)
+Defined in: [adapter/src/lib/adapter/adapter.ts:534](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L534)
 
 Writes a value into the states DB only if it has changed.
 
@@ -11977,7 +11977,7 @@ optional user context
 
 > **setTimeout**\<`TCallback`\>(`cb`, `timeout`, ...`args`): [`Timeout`](../-internal-/type-aliases/Timeout.md) \| `undefined`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3265](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3265)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3254](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3254)
 
 Same as setTimeout, but it clears the running timers during the unloading process
 
@@ -12019,7 +12019,7 @@ timer id
 
 > **subscribeForeignFiles**(`id`, `pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5971](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5971)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5960](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5960)
 
 Subscribe for the changes of files in specific instance.
 
@@ -12080,7 +12080,7 @@ optional returns result
 
 > **subscribeForeignObjects**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5859](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5859)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5848](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5848)
 
 Subscribe for the changes of objects in any instance.
 
@@ -12106,7 +12106,7 @@ optional returns result
 
 > **subscribeForeignObjects**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5867](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5867)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5856](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5856)
 
 Subscribe for the changes of objects in any instance.
 
@@ -12140,7 +12140,7 @@ optional returns result
 
 > **subscribeForeignObjectsAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:239](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L239)
+Defined in: [adapter/src/lib/adapter/adapter.ts:240](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L240)
 
 Subscribe to changes of objects (which might not belong to this adapter)
 
@@ -12191,7 +12191,7 @@ return result ```function (err) {}```
 
 > **subscribeForeignStates**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11771](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11771)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11760](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11760)
 
 Subscribe for changes on all states of all adapters (and system states), that pass the pattern
 
@@ -12217,7 +12217,7 @@ optional callback
 
 > **subscribeForeignStates**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11779](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11779)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11768](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11768)
 
 Subscribe for changes on all states of all adapters (and system states), that pass the pattern
 
@@ -12251,7 +12251,7 @@ optional callback
 
 > **subscribeForeignStatesAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:390](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L390)
+Defined in: [adapter/src/lib/adapter/adapter.ts:391](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L391)
 
 Subscribe to changes of states (which might not belong to this adapter)
 
@@ -12302,7 +12302,7 @@ optional returns result
 
 > **subscribeObjects**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5752](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5752)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5741](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5741)
 
 Subscribe for the changes of objects in this instance.
 
@@ -12328,7 +12328,7 @@ optional returns result
 
 > **subscribeObjects**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5760](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5760)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5749](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5749)
 
 Subscribe for the changes of objects in this instance.
 
@@ -12362,7 +12362,7 @@ optional returns result
 
 > **subscribeObjectsAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:233](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L233)
+Defined in: [adapter/src/lib/adapter/adapter.ts:234](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L234)
 
 Subscribe to changes of objects in this instance
 
@@ -12413,7 +12413,7 @@ optional callback
 
 > **subscribeStates**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11903](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11903)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11892](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11892)
 
 Subscribe for changes on all states of this instance, that pass the pattern
 
@@ -12439,7 +12439,7 @@ optional callback
 
 > **subscribeStates**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11911](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11911)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11900](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11900)
 
 Subscribe for changes on all states of this instance, that pass the pattern
 
@@ -12473,7 +12473,7 @@ optional callback
 
 > **subscribeStatesAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:400](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L400)
+Defined in: [adapter/src/lib/adapter/adapter.ts:401](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L401)
 
 Subscribe to changes of states in this instance
 
@@ -12497,7 +12497,7 @@ Subscribe to changes of states in this instance
 
 > **supportsFeature**(`featureName`): `boolean`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:2086](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L2086)
+Defined in: [adapter/src/lib/adapter/adapter.ts:2089](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L2089)
 
 Method to check for available Features for adapter development
 
@@ -12539,7 +12539,7 @@ optional exit code
 
 > **terminate**(`exitCode?`): `never`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1897](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1897)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1900](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1900)
 
 Stops the execution of adapter, but does not disable it.
 
@@ -12559,7 +12559,7 @@ optional exit code
 
 > **terminate**(`reason?`, `exitCode?`): `never`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1904](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1904)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1907](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1907)
 
 Stops the execution of adapter, but does not disable it.
 
@@ -12587,7 +12587,7 @@ optional exit code
 
 > **uninstallNodeModule**(`moduleName`): `Promise`\<`CommandResult`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:1663](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L1663)
+Defined in: [adapter/src/lib/adapter/adapter.ts:1666](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L1666)
 
 Uninstall specified npm module
 
@@ -12637,7 +12637,7 @@ return result
 
 > **unlink**(`adapterName`, `path`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8243](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8243)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8232](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8232)
 
 Deletes a file in the DB.
 
@@ -12669,7 +12669,7 @@ return result
 
 > **unlink**(`adapterName`, `path`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8252](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8252)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8241](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8241)
 
 Deletes a file in the DB.
 
@@ -12709,7 +12709,7 @@ return result
 
 > **unlinkAsync**(`adapterName`, `path`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:315](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L315)
+Defined in: [adapter/src/lib/adapter/adapter.ts:316](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L316)
 
 Deletes a given file
 
@@ -12737,7 +12737,7 @@ Deletes a given file
 
 > **unsubscribeForeignFiles**(`id`, `pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:6002](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L6002)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5991](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5991)
 
 Unsubscribe for the changes of files on specific instance.
 
@@ -12798,7 +12798,7 @@ optional returns result
 
 > **unsubscribeForeignObjects**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5913](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5913)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5902](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5902)
 
 Unsubscribe for the patterns on all objects.
 
@@ -12824,7 +12824,7 @@ optional returns result
 
 > **unsubscribeForeignObjects**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5921](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5921)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5910](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5910)
 
 Unsubscribe for the patterns on all objects.
 
@@ -12858,7 +12858,7 @@ optional returns result
 
 > **unsubscribeForeignObjectsAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:244](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L244)
+Defined in: [adapter/src/lib/adapter/adapter.ts:245](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L245)
 
 Unsubscribe from changes of objects (which might not belong to this adapter)
 
@@ -12914,7 +12914,7 @@ function (err) {}
 
 > **unsubscribeForeignStates**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11834](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11834)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11823](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11823)
 
 Unsubscribe for changes for given pattern
 
@@ -12940,7 +12940,7 @@ optional callback
 
 > **unsubscribeForeignStates**(`pattern`, `options`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11842](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11842)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11831](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11831)
 
 Unsubscribe for changes for given pattern
 
@@ -12974,7 +12974,7 @@ optional callback
 
 > **unsubscribeForeignStatesAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:395](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L395)
+Defined in: [adapter/src/lib/adapter/adapter.ts:396](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L396)
 
 Subscribe from changes of states (which might not belong to this adapter)
 
@@ -13025,7 +13025,7 @@ optional returns result
 
 > **unsubscribeObjects**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5805](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5805)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5794](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5794)
 
 Unsubscribe on the changes of objects in this instance.
 
@@ -13051,7 +13051,7 @@ optional returns result
 
 > **unsubscribeObjects**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:5813](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L5813)
+Defined in: [adapter/src/lib/adapter/adapter.ts:5802](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L5802)
 
 Unsubscribe on the changes of objects in this instance.
 
@@ -13085,7 +13085,7 @@ optional returns result
 
 > **unsubscribeObjectsAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:235](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L235)
+Defined in: [adapter/src/lib/adapter/adapter.ts:236](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L236)
 
 Unsubscribe from changes of objects in this instance
 
@@ -13138,7 +13138,7 @@ optional callback
 
 > **unsubscribeStates**(`pattern`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11959](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11959)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11948](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11948)
 
 Unsubscribe for changes for given pattern for own states.
 
@@ -13164,7 +13164,7 @@ optional callback
 
 > **unsubscribeStates**(`pattern`, `options?`, `callback?`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:11967](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L11967)
+Defined in: [adapter/src/lib/adapter/adapter.ts:11956](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L11956)
 
 Unsubscribe for changes for given pattern for own states.
 
@@ -13198,7 +13198,7 @@ optional callback
 
 > **unsubscribeStatesAsync**(`pattern`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:402](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L402)
+Defined in: [adapter/src/lib/adapter/adapter.ts:403](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L403)
 
 Subscribe from changes of states in this instance
 
@@ -13222,7 +13222,7 @@ Subscribe from changes of states in this instance
 
 > **updateConfig**(`newConfig`): [`SetObjectPromise`](../-internal-/type-aliases/SetObjectPromise.md)
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:3107](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L3107)
+Defined in: [adapter/src/lib/adapter/adapter.ts:3096](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L3096)
 
 Updates the adapter config with new values, merged with the existing config.
 
@@ -13290,7 +13290,7 @@ return result
 
 > **writeFile**(`adapterName`, `path`, `data`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8489](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8489)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8478](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8478)
 
 Write file to DB.
 
@@ -13328,7 +13328,7 @@ return result
 
 > **writeFile**(`adapterName`, `path`, `data`, `options`, `callback`): `void`
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:8499](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L8499)
+Defined in: [adapter/src/lib/adapter/adapter.ts:8488](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L8488)
 
 Write file to DB.
 
@@ -13374,7 +13374,7 @@ return result
 
 > **writeFileAsync**(`adapterName`, `path`, `data`, `options?`): `Promise`\<`void`\>
 
-Defined in: [adapter/src/lib/adapter/adapter.ts:350](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/adapter/src/lib/adapter/adapter.ts#L350)
+Defined in: [adapter/src/lib/adapter/adapter.ts:351](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/adapter/src/lib/adapter/adapter.ts#L351)
 
 Writes a file into the DB
 
