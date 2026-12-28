@@ -662,6 +662,57 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
             }
         }).timeout(10_000);
 
+        it('setPassword reports that the password could not be saved', async () => {
+            const { adapter, objects } = context;
+            const id = 'system.user.reader';
+            const groupId = 'system.group.readers';
+            const opts = { user: id } as const;
+            const rights = { list: true, read: true, write: false, create: false, delete: false };
+            const viaCallback = (user: string, pw: string, options?: typeof opts): Promise<Error | null | undefined> =>
+                new Promise(resolve => void adapter.setPassword(user, pw, options, err => resolve(err)));
+            const isValid = async (pw: string): Promise<boolean> => (await adapter.checkPasswordAsync(id, pw))[0];
+
+            await objects.setObject(id, {
+                type: 'user',
+                common: { name: 'reader', enabled: true, password: '' },
+                native: {},
+                acl: { object: 0x666, ...admins },
+            } as any);
+            await objects.setObject(groupId, {
+                type: 'group',
+                common: {
+                    name: 'readers',
+                    members: [id],
+                    acl: { object: rights, state: rights, users: rights, file: rights, other: {} },
+                },
+                native: {},
+                acl: { object: 0x666, ...admins },
+            } as any);
+            try {
+                // the promise waits until the password is saved
+                await adapter.setPassword(id, 'first');
+                assert.equal(await isValid('first'), true);
+
+                // this user may read users, but not write them
+                for (const pw of ['second', '']) {
+                    assert.match((await viaCallback(id, pw, opts))!.message, /permissionError/);
+                    await assert.rejects(adapter.setPassword(id, pw, opts), /permissionError/);
+                    await assert.rejects(adapter.setPasswordAsync(id, pw, opts), /permissionError/);
+                    assert.equal(await isValid('first'), true);
+                }
+                assert.equal(await isValid('second'), false);
+
+                assert.match((await viaCallback('system.user.nobody', 'pw'))!.message, /User does not exist/);
+                await assert.rejects(adapter.setPassword('system.user.nobody', 'pw'), /User does not exist/);
+
+                assert.ok(!(await viaCallback(id, 'third')));
+                assert.equal(await isValid('third'), true);
+            } finally {
+                await objects.delObject(groupId);
+                await objects.delObject(id);
+            }
+        }).timeout(10_000);
+
         it('getForeignStates with a pattern leaves out what the user may not read', async () => {
             const { adapter } = context;
             const read = async (pattern: string, opts?: typeof options): Promise<Record<string, unknown>> => {
