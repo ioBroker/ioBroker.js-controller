@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "js-controller",
-    "version": "8.0.3",
+    "version": "8.0.4",
     "platform": "Javascript/Node.js",
     "controller": true,
     "mode": "daemon",
@@ -20,7 +20,7 @@
       "zh-cn": "JS控制器"
     },
     "news": {
-      "8.0.3": {
+      "8.0.4": {
         "en": "see CHANGELOG.md",
         "de": "siehe CHANGELOG.md",
         "ru": "см. CHANGELOG.md",
