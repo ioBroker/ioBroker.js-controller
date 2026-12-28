@@ -29,6 +29,10 @@ export interface AdapterContext {
     readonly logger: Winston.Logger;
     /** Controller for UI messaging */
     readonly uiMessagingController: UserInterfaceMessagingController;
+    /** The host does not hear this instance until then, see `RedundancyRoleManager.hostReady` */
+    readonly hostReady?: Promise<void> | null;
+    /** Whether this instance runs on the slave of a redundant pair */
+    readonly isSlave?: boolean;
     /** Increment the adapter's outbound-write counter. */
     readonly countOutput: () => void;
 }

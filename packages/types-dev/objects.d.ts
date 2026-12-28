@@ -355,13 +355,17 @@ declare global {
         /** What an adapter needs to work in a redundant pair of hosts, see `doc/redundancy.md` */
         interface AdapterRedundancy {
             /**
-             * What the adapter is prepared for. `cold` and `none` always work. An adapter with `warm` or `hot` has to
-             * check `adapter.redundancy.active` before it sends anything. Absent: `['cold', 'none']`
+             * What the adapter is prepared for. `cold` and `none` always work. An adapter with `warm` waits for
+             * `adapter.redundancy.whenActive()` before it opens a port or a connection, one with `hot` checks
+             * `adapter.redundancy.active` before it sends anything. Absent: `['cold', 'none']`
              */
             supportedModes?: RedundancyMode[];
             /** Mode of new instances. Absent: `cold` */
             mode?: RedundancyMode;
-            /** Attributes of `native` that can be different on both hosts, e.g. the path of a serial port */
+            /**
+             * Attributes of `native` that can be different on both hosts, e.g. the path of a serial port. A dot leads
+             * into an object: `params.comName`
+             */
             hostSpecific?: string[];
             /**
              * Files and directories below `iobroker-data` that both hosts need. The directory of the instance and

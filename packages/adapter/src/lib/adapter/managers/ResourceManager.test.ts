@@ -47,6 +47,23 @@ function makeContext(over: Partial<AdapterContext> = {}): AdapterContext {
 }
 
 describe('ResourceManager.registerUsedResource', () => {
+    it('does not wait for a host that has not taken this instance over yet', async () => {
+        let setReady = (): void => {};
+        const hostReady = new Promise<void>(resolve => (setReady = resolve));
+        const { mgr, sendToHost } = makeManager({ hostReady });
+        assert.deepEqual(await mgr.checkUsedResource('tcpPort', { port: 1883 }), []);
+        await mgr.registerUsedResource('tcpPort', { port: 1883 });
+        await mgr.freeUsedResource('tcpPort', { port: 1883 });
+        assert.equal(sendToHost.callCount, 0);
+
+        setReady();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(
+            sendToHost.args.map(([{ command }]) => command),
+            ['registerUsedResource', 'freeUsedResource'],
+        );
+    });
+
     it('rejects with ERROR_DB_CLOSED when states is not connected', async () => {
         const mgr = makeRealManager({ states: null });
         await assert.rejects(

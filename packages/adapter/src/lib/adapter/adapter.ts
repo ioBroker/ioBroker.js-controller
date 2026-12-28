@@ -1284,6 +1284,12 @@ export class AdapterClass extends EventEmitter {
             get config() {
                 return self.config;
             },
+            get hostReady() {
+                return self.#redundancy.hostReady;
+            },
+            get isSlave() {
+                return self.#redundancy.isSlave;
+            },
         };
 
         this.#async = new AsyncAdapter(this.#context);

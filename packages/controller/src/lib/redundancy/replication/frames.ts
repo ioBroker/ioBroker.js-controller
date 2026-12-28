@@ -149,7 +149,7 @@ export class KeepAlive {
     readonly #socket: Socket;
     readonly #timer: NodeJS.Timeout;
     #bytesRead = 0;
-    #aliveAt = Date.now();
+    #aliveAt = performance.now();
     #isBusy = false;
 
     /**
@@ -172,7 +172,7 @@ export class KeepAlive {
             return await handle();
         } finally {
             this.#isBusy = false;
-            this.#aliveAt = Date.now();
+            this.#aliveAt = performance.now();
         }
     }
 
@@ -180,8 +180,8 @@ export class KeepAlive {
         const { bytesRead } = this.#socket;
         if (this.#isBusy || bytesRead !== this.#bytesRead) {
             this.#bytesRead = bytesRead;
-            this.#aliveAt = Date.now();
-        } else if (Date.now() - this.#aliveAt >= SILENCE_TIMEOUT) {
+            this.#aliveAt = performance.now();
+        } else if (performance.now() - this.#aliveAt >= SILENCE_TIMEOUT) {
             this.#socket.destroy(new Error('The other host does not answer'));
             return;
         }

@@ -263,7 +263,7 @@ export class RedisNode {
         this.#setMode('locked');
         await this.#options.link.close();
         try {
-            for (const end = Date.now() + LINK_END_TIMEOUT; Date.now() < end; await wait(5)) {
+            for (const end = performance.now() + LINK_END_TIMEOUT; performance.now() < end; await wait(5)) {
                 const { master_link_status: status } = await this.#getReplication();
                 if (status !== 'up') {
                     break;

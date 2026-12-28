@@ -6,7 +6,7 @@ import decache from 'decache';
 import semver from 'semver';
 import { createRequire } from 'node:module';
 import { isInstalledFromNpm, tools } from '@iobroker/js-controller-common';
-import { SYSTEM_HOST_PREFIX } from '@iobroker/js-controller-common-db/constants';
+import { REDUNDANCY_HOST_READY_MESSAGE, SYSTEM_HOST_PREFIX } from '@iobroker/js-controller-common-db/constants';
 import { isAdapterEsmModule } from '@iobroker/js-controller-common-db/tools';
 import { cleanErrors, determineRebuildArgsFromLog } from '@/lib/controller/helpers.js';
 import { checkVersions } from '@/lib/controller/dependencyChecker.js';
@@ -597,6 +597,9 @@ export class InstanceStarter {
             proc.process = standbyProcess;
             proc.startedInCompactMode = false;
             proc.startedAsCompactGroup = false;
+            standbyProcess.send({ type: REDUNDANCY_HOST_READY_MESSAGE }, () => {
+                // it has just ended and will be started again
+            });
         } else if (
             // If system has compact mode enabled and adapter supports it and instance has it enabled
             config.system.compact &&

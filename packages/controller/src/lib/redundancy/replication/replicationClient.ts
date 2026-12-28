@@ -243,7 +243,7 @@ export class ReplicationClient {
         let lastError = '';
         while (!this.#abort.signal.aborted) {
             for (const address of this.#getAddresses()) {
-                const start = Date.now();
+                const start = performance.now();
                 try {
                     await this.#connect(address, createSession);
                 } catch (e) {
@@ -256,7 +256,7 @@ export class ReplicationClient {
                     lastError = message;
                 }
                 // it worked for some time, so this is still the best address
-                if (Date.now() - start > SILENCE_TIMEOUT + CONNECT_TIMEOUT) {
+                if (performance.now() - start > SILENCE_TIMEOUT + CONNECT_TIMEOUT) {
                     lastError = '';
                     break;
                 }

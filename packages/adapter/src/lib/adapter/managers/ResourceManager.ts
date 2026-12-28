@@ -63,6 +63,24 @@ export class ResourceManager extends AdapterContextBase {
     }
 
     /**
+     * Send a command that changes the registry. In a redundant pair the instance is running before the host has taken it
+     * over. It must not wait for the host then, as the devices are waiting for it, so it is sent later. The instance
+     * on the other host has used the same resources until now, so nobody else has them
+     *
+     * @param command the host command, e.g. "registerUsedResource"
+     * @param message the command payload
+     * @throws {Error} when the host is unknown, does not answer in time, or refuses the command
+     */
+    async #change(command: string, message: Record<string, unknown>): Promise<void> {
+        const send = this.#sendToHost.bind(this, command, { ...message, instance: this.namespace });
+        if (this.hostReady) {
+            void this.hostReady.then(send).catch(e => this.logger.warn(`${this.namespaceLog} ${e.message}`));
+        } else {
+            await send();
+        }
+    }
+
+    /**
      * Registers an exclusive resource as used by this instance by forwarding it to the host.
      *
      * Registering is additive - one call per occupied resource, in any order. The host drops what this
@@ -76,7 +94,7 @@ export class ResourceManager extends AdapterContextBase {
         type: T,
         data: ioBroker.UsedResourceData<T>,
     ): Promise<void> {
-        await this.#sendToHost('registerUsedResource', { type, data, instance: this.namespace });
+        await this.#change('registerUsedResource', { type, data });
     }
 
     /**
@@ -97,6 +115,10 @@ export class ResourceManager extends AdapterContextBase {
         type: T,
         data?: Partial<ioBroker.UsedResourceData<T>>,
     ): Promise<ioBroker.RegisteredResource[]> {
+        if (this.hostReady) {
+            // see `#change`
+            return [];
+        }
         const answer = await this.#sendToHost('checkUsedResource', { type, data, instance: this.namespace });
         return Array.isArray(answer?.conflicts) ? answer.conflicts : [];
     }
@@ -107,7 +129,7 @@ export class ResourceManager extends AdapterContextBase {
      * @throws {Error} when the host refuses the command or does not answer
      */
     async clearUsedResources(): Promise<void> {
-        await this.#sendToHost('clearUsedResources', { instance: this.namespace });
+        await this.#change('clearUsedResources', {});
     }
 
     /**
@@ -121,7 +143,7 @@ export class ResourceManager extends AdapterContextBase {
         type: T,
         data?: Partial<ioBroker.UsedResourceData<T>>,
     ): Promise<void> {
-        await this.#sendToHost('freeUsedResource', { type, data, instance: this.namespace });
+        await this.#change('freeUsedResource', { type, data });
     }
 
     /**

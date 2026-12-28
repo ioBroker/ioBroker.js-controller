@@ -14,6 +14,12 @@ export interface AdapterRedundancyInfo {
     readonly active: boolean;
     /** Address the devices know, it is always on the master. `null` on a host that does not belong to a redundant pair */
     readonly sharedAddress: string | null;
+    /**
+     * Wait until the host of this instance is the master. On the master and on a host that does not belong to a
+     * redundant pair it does not wait at all. With it an adapter supports the mode `warm`: everything before is done on
+     * the slave too, and everything that opens a port or a connection comes after it
+     */
+    whenActive(): Promise<void>;
 }
 
 /** Options passed to the adapter constructor */

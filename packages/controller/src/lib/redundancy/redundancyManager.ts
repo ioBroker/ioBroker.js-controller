@@ -337,11 +337,11 @@ export class RedundancyManager {
             await Promise.all([...this.#redisNodes.values()].map(node => node.flush()));
             this.#report();
             sendMessage(this.#agent, { type: 'move' });
-            for (const end = Date.now() + MOVE_TIMEOUT; this.isMaster && Date.now() < end;) {
+            for (const end = performance.now() + MOVE_TIMEOUT; this.isMaster && performance.now() < end;) {
                 await wait(20);
             }
         }
-        for (const end = Date.now() + HANDOVER_TIMEOUT; this.#role?.yields && Date.now() < end;) {
+        for (const end = performance.now() + HANDOVER_TIMEOUT; this.#role?.yields && performance.now() < end;) {
             await wait(20);
         }
     }

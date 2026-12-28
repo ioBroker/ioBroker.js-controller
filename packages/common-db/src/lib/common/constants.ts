@@ -16,6 +16,8 @@ export const DEFAULT_OBJECTS_WARN_LIMIT = 5_000;
 export const REDUNDANCY_ROLE_ENV = 'IOB_REDUNDANCY_ROLE';
 /** Type of the IPC message that tells such an instance its new role: `{ type, role }` */
 export const REDUNDANCY_ROLE_MESSAGE = 'redundancyRole';
+/** Type of the IPC message that tells such an instance that the host has taken it over and answers its messages */
+export const REDUNDANCY_HOST_READY_MESSAGE = 'redundancyHostReady';
 /**
  * The redundancy agent and js-controller of a host talk over this socket, one JSON message per line. Only root and the
  * user of ioBroker may use it

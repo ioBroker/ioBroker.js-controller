@@ -129,8 +129,8 @@ describe('Adapters on the slave of a redundant pair', function () {
         assert.deepEqual(log, ['admin@7.0.0', 'admin@7.0.0', 'admin done']);
         assert.deepEqual(installed, { admin: '7.0.0' });
         assert.match(packages.problems['system.adapter.admin'], /maybe other code/);
-        const later = Date.now() + 60 * 60_000;
-        const clock = sinon.stub(Date, 'now').returns(later);
+        const later = performance.now() + 60 * 60_000;
+        const clock = sinon.stub(performance, 'now').returns(later);
         try {
             await wait(2_200);
         } finally {
@@ -148,8 +148,8 @@ describe('Adapters on the slave of a redundant pair', function () {
         assert.deepEqual(log, ['admin@7.0.0'], 'npm does not have to install it again');
         assert.match(packages.problems['system.adapter.admin'], /cannot install version 7\.0\.0: no connection$/);
         isOffline = false;
-        const later = Date.now() + 60 * 60_000;
-        const clock = sinon.stub(Date, 'now').returns(later);
+        const later = performance.now() + 60 * 60_000;
+        const clock = sinon.stub(performance, 'now').returns(later);
         try {
             await wait(2_200);
         } finally {

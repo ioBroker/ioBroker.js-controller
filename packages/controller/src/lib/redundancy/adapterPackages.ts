@@ -123,7 +123,7 @@ export class AdapterPackages {
                 }
                 const problem = this.#problems.get(name);
                 const isKnown = problem?.version === version && problem.installedFrom === installedFrom;
-                if (!this.#timer || (isKnown && Date.now() < problem.retryAt)) {
+                if (!this.#timer || (isKnown && performance.now() < problem.retryAt)) {
                     continue;
                 }
                 const urls = getPackageUrls(adapter, installed?.version === version);
@@ -193,11 +193,11 @@ export class AdapterPackages {
             onInstalled(name);
             if (!isSame(installed, adapter)) {
                 // if there is a newer version now, it would install that and the right one again and again
-                this.#setDifferent(adapter, hasOther ? Infinity : Date.now() + RETRY_DELAY);
+                this.#setDifferent(adapter, hasOther ? Infinity : performance.now() + RETRY_DELAY);
             }
         } catch (e) {
             const message = `cannot install version ${version}: ${e.message}`;
-            setProblem(message, Date.now() + RETRY_DELAY);
+            setProblem(message, performance.now() + RETRY_DELAY);
             logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
         }
     }

@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { REDUNDANCY_ROLE_ENV, REDUNDANCY_ROLE_MESSAGE } from '@iobroker/js-controller-common-db/constants';
+import {
+    REDUNDANCY_HOST_READY_MESSAGE,
+    REDUNDANCY_ROLE_ENV,
+    REDUNDANCY_ROLE_MESSAGE,
+} from '@iobroker/js-controller-common-db/constants';
 import { RedundancyRoleManager } from './RedundancyRoleManager.js';
 
 const redundancy = {
@@ -83,6 +87,36 @@ describe('RedundancyRoleManager', () => {
         assert.deepEqual(events, ['master'], 'the agent ends the instances of a master');
     });
 
+    it('lets the slave of the pair wait until its host is the master', async () => {
+        await create({}).whenActive();
+        await create({ redundancy }).whenActive();
+
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        const waiting = [1, 2].map(i => manager.whenActive().then(() => events.push(`start ${i}`)));
+        await wait(20);
+        assert.deepEqual(events, []);
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        await Promise.all(waiting);
+        assert.deepEqual(events, ['master', 'start 1', 'start 2']);
+        await manager.whenActive();
+    });
+
+    it('knows when the host has taken the instance over', async () => {
+        assert.equal(create({ redundancy }).hostReady, null);
+
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        void manager.hostReady!.then(() => events.push('host is ready'));
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        await wait(20);
+        assert.deepEqual(events, ['master']);
+        process.emit('message', { type: REDUNDANCY_HOST_READY_MESSAGE }, undefined);
+        await wait(0);
+        assert.deepEqual(events, ['master', 'host is ready']);
+        assert.equal(manager.hostReady, null);
+    });
+
     it('tells if the controller of the slave has ended', () => {
         process.env[REDUNDANCY_ROLE_ENV] = 'slave';
         create({ redundancy });
@@ -150,5 +184,17 @@ describe('RedundancyRoleManager', () => {
         } as unknown as ioBroker.InstanceObject;
         assert.deepEqual(create({ redundancy }).getNative(instance), { port: '/dev/a', interval: 5 });
         assert.equal(create({}).getNative(instance), instance.native);
+
+        const nested = {
+            common: {
+                redundancy: { hosts: { '192.168.1.11': { 'params.port': '/dev/a', 'missing.port': 1, 'a.b': 2 } } },
+            },
+            native: { params: { port: '/dev/ttyUSB0', timeout: 5 }, 'a.b': 1 },
+        } as unknown as ioBroker.InstanceObject;
+        assert.deepEqual(create({ redundancy }).getNative(nested), {
+            params: { port: '/dev/a', timeout: 5 },
+            'a.b': 2,
+        });
+        assert.equal(nested.native.params.port, '/dev/ttyUSB0');
     });
 });

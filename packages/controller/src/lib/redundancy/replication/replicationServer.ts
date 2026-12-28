@@ -152,7 +152,7 @@ class Sender {
     async #sendSnapshot(): Promise<void> {
         const { name } = this.channel;
         const { position, history } = this.channel.log;
-        const start = Date.now();
+        const start = performance.now();
         this.#options.logger.info(
             `${this.#options.logPrefix} The slave has other data, sending it a whole copy of the ${name}`,
         );
@@ -179,7 +179,7 @@ class Sender {
         if (isCopied()) {
             this.#sent = position;
             this.#options.logger.info(
-                `${this.#options.logPrefix} The slave has a copy of the ${this.channel.name} after ${Date.now() - start} ms`,
+                `${this.#options.logPrefix} The slave has a copy of the ${this.channel.name} after ${Math.round(performance.now() - start)} ms`,
             );
         }
     }

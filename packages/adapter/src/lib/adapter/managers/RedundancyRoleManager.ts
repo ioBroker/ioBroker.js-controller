@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { tools } from '@iobroker/js-controller-common';
 import {
+    REDUNDANCY_HOST_READY_MESSAGE,
     REDUNDANCY_LEASE_FILE,
     REDUNDANCY_ROLE_ENV,
     REDUNDANCY_ROLE_MESSAGE,
@@ -9,6 +10,8 @@ import type { AdapterRedundancyInfo, RedundancyRole } from '@/lib/_Types.js';
 
 /** How long the content of the lease file is used before it is read again, in ms */
 const LEASE_CACHE_TIME = 100;
+/** How long to wait after the change of the role until the host has taken this instance over, in ms */
+const HOST_READY_TIMEOUT = 30_000;
 
 /** States of an instance that tell whether it is connected with its devices */
 const CONNECTION_ID = /^[^.]+\.\d+\.info\.connection$/;
@@ -57,6 +60,10 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     #lease = { isValid: false, checkedAt: -Infinity };
     /** The connections to devices this instance has reported on the slave, by the ID of the state */
     readonly #connections = new Map<string, unknown>();
+    /** They wait until this host is the master */
+    #waiting: (() => void)[] = [];
+    #hostReady: Promise<void> | null = null;
+    #setHostReady = (): void => {};
 
     /**
      * @param options the options
@@ -70,6 +77,12 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
         this.#role = 'master';
         if (!isCompact && process.env[REDUNDANCY_ROLE_ENV] === 'slave') {
             this.#role = 'slave';
+            this.#hostReady = new Promise(resolve => {
+                this.#setHostReady = () => {
+                    this.#hostReady = null;
+                    resolve();
+                };
+            });
             // this process stays the same after the change of the role, but its children must not think that they wait
             delete process.env[REDUNDANCY_ROLE_ENV];
             process.on('message', message => this.#receive(message));
@@ -91,6 +104,19 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     get sharedAddress(): string | null {
         const { redundancy } = this.#options.config;
         return redundancy?.enabled ? redundancy.sharedAddress.split('/')[0] : null;
+    }
+
+    /** Wait until the host of this instance is the master */
+    whenActive(): Promise<void> {
+        return this.isSlave ? new Promise(resolve => this.#waiting.push(resolve)) : Promise.resolve();
+    }
+
+    /**
+     * Until when the host does not hear the messages of this instance: on the slave, and until the host has taken it
+     * over after the change of the role. `null` if there is nothing to wait for
+     */
+    get hostReady(): Promise<void> | null {
+        return this.#hostReady;
     }
 
     /** Whether this instance runs on the slave, so it cannot change anything */
@@ -164,7 +190,20 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
         const { redundancy } = this.#options.config;
         const { common, native } = instance;
         const values = redundancy?.enabled && common?.redundancy?.hosts?.[redundancy.main.address];
-        return values ? { ...native, ...values } : native;
+        if (!values) {
+            return native;
+        }
+        const result = structuredClone(native);
+        for (const [name, value] of Object.entries(values)) {
+            // a dot leads into an object: `params.comName`
+            const names = name in result ? [name] : name.split('.');
+            const last = names.pop()!;
+            const parent = names.reduce<Record<string, any> | undefined>((object, key) => object?.[key], result);
+            if (parent && typeof parent === 'object') {
+                parent[last] = value;
+            }
+        }
+        return result;
     }
 
     /**
@@ -174,10 +213,16 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
      */
     #receive(message: unknown): void {
         const { type, role } = (message ?? {}) as { type?: string; role?: RedundancyRole };
-        if (type === REDUNDANCY_ROLE_MESSAGE && role && role !== this.#role) {
+        if (type === REDUNDANCY_HOST_READY_MESSAGE) {
+            this.#setHostReady();
+        } else if (type === REDUNDANCY_ROLE_MESSAGE && role && role !== this.#role) {
             this.#role = role;
             this.#lease.checkedAt = -Infinity;
             this.#options.onChange(role);
+            if (!this.isSlave) {
+                this.#waiting.splice(0).forEach(resolve => resolve());
+                setTimeout(this.#setHostReady, HOST_READY_TIMEOUT).unref();
+            }
         }
     }
 

@@ -127,26 +127,55 @@ The user chooses the mode in admin (tab "Hosts", symbol with two arrows) or in t
 }
 ```
 
-With the mode `none`, `host` is the address of the host the instance runs on.
+With the mode `none`, `host` is the address of the host the instance runs on. If the settings of an adapter are nested, a dot leads into them, here and in `hostSpecific`: `"params.comName": "/dev/ttyUSB1"`.
+
+These adapters are prepared. The times are from two hosts in containers on one computer with two processor cores, from the moment the master is switched off until the port or the connection is there again, or the scripts run. All instances of the list start at the same time, 2 s of it are the time until the slave takes over:
+
+| Adapter      | Mode   | With `cold` | With `warm`     |
+| ------------ | ------ | ----------- | --------------- |
+| `admin`      | `warm` | 7.6 s       | 3.0 s           |
+| `web`        | `warm` | 13.3 s      | 2.6 s           |
+| `rest-api`   | `warm` | 13.3 s      | 2.7 s           |
+| `mqtt`       | `warm` | 11.0 s      | 2.7 s           |
+| `modbus`     | `warm` | 12.5 s      | 3.2 s           |
+| `shelly`     | `warm` | 12.7 s      | 2.8 s           |
+| `javascript` | `warm` | 8.6 s       | 3.8 s           |
+| `discovery`  | `cold` |             | nothing to gain |
+| `backitup`   | `cold` |             | nothing to gain |
+
+`hot` would only save the time a connection needs, some milliseconds. In return a broker disconnects a second client with the same ID, many devices only allow one or two connections, and the bus has twice the load.
 
 ### API for warm and hot
 
+Most adapters only need one line for the mode `warm`. On the slave the process is running, its modules are loaded and it has read what it needs. As soon as the host is the master it goes on:
+
 ```js
 async onReady() {
-    this.on('redundancyChange', role => role === 'master' && this.connect());
-    if (this.redundancy.active) {
-        this.connect();
-    }
+    this.settings = await this.readSettings();
+    // on the master and on a host without a pair it does not wait, and an older js-controller does not have it
+    await this.redundancy?.whenActive?.();
+    this.connect();
+}
+```
+
+Everything that opens a port, connects or writes something comes after this line. `onUnload` can be called before it.
+
+With the mode `hot` the instance has its connections on the slave too, so it has to check its role directly before everything it sends:
+
+```js
+async onReady() {
+    this.connect();
 }
 
 send(command) {
-    // directly before everything that is sent
     if (this.redundancy.active) {
         this.device.write(command);
     }
 }
 ```
 
+- `adapter.redundancy.whenActive()` waits until the instance may control its devices. The event `redundancyChange` tells it too, with the role.
+- Messages to the own host (`sendToHost`) wait after a takeover until js-controller has taken the instance over. `registerUsedResource` and the other functions for used resources do not wait: they are sent later.
 - `adapter.redundancy.active` is `true` on the master and on every host without a pair. It also is `false` if the host was hanging and the other one has taken over meanwhile, before anybody could have told it to the adapter.
 - `adapter.redundancy.role` is `single`, `master` or `slave`.
 - `adapter.redundancy.sharedAddress` is the address devices have to use, or `null`.
@@ -197,5 +226,4 @@ Ordinary hosts of a multihost system can use the databases of the pair. They nee
 ## Not done yet
 
 - Admin can show the pair, move the role and change the settings of the instances (branch `feature/redundancy` of ioBroker.admin), but the setup is only possible with the CLI. The address of the slave shows nothing in the browser
-- npm packages that the adapter `javascript` installs for scripts
 - Python adapters always work as `cold`

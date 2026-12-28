@@ -224,7 +224,7 @@ export class StandbyInstances {
                 }
             }
             for (const [id, entry] of this.#instances) {
-                if (!entry.process && Date.now() >= entry.startAt && this.#timer) {
+                if (!entry.process && performance.now() >= entry.startAt && this.#timer) {
                     await this.#launch(id, entry);
                 }
             }
@@ -244,7 +244,7 @@ export class StandbyInstances {
         const { instance } = entry;
         const fail = (message: string): void => {
             entry.process = null;
-            entry.startAt = Date.now() + RESTART_DELAY;
+            entry.startAt = performance.now() + RESTART_DELAY;
             if (message !== entry.error) {
                 entry.error = message;
                 logger.warn(`${logPrefix} ${id} does not run on the slave: ${message}`);
