@@ -1,6 +1,6 @@
 import os from 'node:os';
 import fs from 'fs-extra';
-import { ProcessCpuMeter, tools, type NotificationHandler } from '@iobroker/js-controller-common';
+import { ProcessCpuMeter, reenterWorkingDir, tools, type NotificationHandler } from '@iobroker/js-controller-common';
 import type { GetDiskInfoResponse } from '@iobroker/js-controller-common-db/tools';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import { DEFAULT_DISK_WARNING_LEVEL } from '@/lib/utils.js';
@@ -155,6 +155,7 @@ export class HostStatusReporter {
         const instances = this.#instances;
         const id = this.#hostObjectPrefix;
 
+        reenterWorkingDir();
         this.#statistics.countOutput(10);
 
         await this.#renewAlive();
