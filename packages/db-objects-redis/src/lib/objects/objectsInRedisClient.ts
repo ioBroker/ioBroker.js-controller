@@ -3825,7 +3825,7 @@ export class ObjectsInRedisClient {
         if (obj) {
             // Check permissions
             if (utils.mayReadObject(obj, userContext)) {
-                return tools.maybeCallbackWithError(callback, null, utils.hideSystemSecret(obj, userContext));
+                return tools.maybeCallbackWithError(callback, null, utils.hideSecrets(obj, userContext));
             }
             return tools.maybeCallbackWithError(callback, ERRORS.ERROR_PERMISSION);
         }
@@ -4137,7 +4137,7 @@ export class ObjectsInRedisClient {
                         continue;
                     }
                     if (utils.mayReadObject(obj, userContext)) {
-                        result.push(utils.hideSystemSecret(obj, userContext));
+                        result.push(utils.hideSecrets(obj, userContext));
                     } else {
                         result.push({ error: ERRORS.ERROR_PERMISSION });
                     }
@@ -4383,7 +4383,7 @@ export class ObjectsInRedisClient {
             throw new Error(ERRORS.ERROR_PERMISSION);
         }
 
-        utils.keepSystemSecret(id, oldObj, obj, userContext);
+        utils.keepSecrets(id, oldObj, obj, userContext);
 
         if (!tools.checkNonEditable(oldObj, obj)) {
             throw new Error('Invalid password for update of vendor information');
@@ -4923,7 +4923,7 @@ export class ObjectsInRedisClient {
                     if (!utils.mayReadObject(obj, userContext)) {
                         return { id: 'noPermission', value: null };
                     }
-                    utils.hideSystemSecret(obj, userContext);
+                    utils.hideSecrets(obj, userContext);
 
                     if (matches[2] && matches[2].trim() === 'doc._id') {
                         return { id: obj._id, value: obj };
@@ -5188,7 +5188,7 @@ export class ObjectsInRedisClient {
                     }
 
                     if (obj?.common?.custom && utils.mayReadObject(obj, userContext)) {
-                        utils.hideSystemSecret(obj, userContext);
+                        utils.hideSecrets(obj, userContext);
                         if (useFullObject) {
                             rows.push({ id: obj._id, value: obj });
                         } else {
@@ -5271,7 +5271,7 @@ export class ObjectsInRedisClient {
             if (!utils.mayReadObject(obj, userContext)) {
                 continue;
             }
-            utils.hideSystemSecret(obj, userContext);
+            utils.hideSecrets(obj, userContext);
 
             if (obj) {
                 try {
@@ -5517,7 +5517,7 @@ export class ObjectsInRedisClient {
                 if (!obj || !utils.mayReadObject(obj, userContext)) {
                     continue;
                 }
-                utils.hideSystemSecret(obj, userContext);
+                utils.hideSecrets(obj, userContext);
                 // @ts-expect-error TODO we are returning type Object for ease of use to devs, but formally these are AnyObjects, e.g. not guaranteed to have common
                 result.rows.push({ id: obj._id, value: obj, doc: obj });
             }
@@ -5741,7 +5741,7 @@ export class ObjectsInRedisClient {
 
         if (storedObj && isSameContent(storedObj, oldObjNotNull)) {
             // nothing to write: the stored object keeps its ts and the subscribers get no objectChange
-            return { id, value: utils.hideSystemSecret(storedObj, userContext) };
+            return { id, value: utils.hideSecrets(storedObj, userContext) };
         }
 
         const message = JSON.stringify(oldObjNotNull);
@@ -5781,7 +5781,7 @@ export class ObjectsInRedisClient {
         }
 
         await client.publish(this.objNamespace + id, message);
-        return { id, value: utils.hideSystemSecret(oldObjNotNull, userContext) };
+        return { id, value: utils.hideSecrets(oldObjNotNull, userContext) };
     }
 
     /**

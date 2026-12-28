@@ -724,15 +724,27 @@ export function mayWriteObject(
 }
 
 /**
- * Remove the secret of the system from `system.config`, if the user is no administrator. Everybody may read this object
- * because of the language and the formats, but the secret decrypts the passwords of all instances.
+ * Remove what only administrators may see, if the user is no administrator:
+ * - the secret of the system from `system.config`. Everybody may read this object because of the language and the
+ *   formats, but the secret decrypts the passwords of all instances.
+ * - the password hash from `system.user.*`. The names and icons of the users are needed, but not the hash.
  *
  * @param obj The object read for the user, it is changed in place
  * @param userContext The user and the rights of the user
  */
-export function hideSystemSecret<T extends ioBroker.AnyObject | null>(obj: T, userContext: UserContext): T {
-    if (obj?._id === SYSTEM_CONFIG_ID && obj.native?.secret !== undefined && !isAdministrator(userContext)) {
-        delete obj.native.secret;
+export function hideSecrets<T extends ioBroker.AnyObject | null>(obj: T, userContext: UserContext): T {
+    if (!obj || isAdministrator(userContext)) {
+        return obj;
+    }
+    if (obj._id === SYSTEM_CONFIG_ID) {
+        if (obj.native?.secret !== undefined) {
+            delete obj.native.secret;
+        }
+    } else if (typeof obj._id === 'string' && obj._id.startsWith(USER_STARTS_WITH)) {
+        const common: { password?: string } | undefined = (obj as ioBroker.UserObject).common;
+        if (common?.password !== undefined) {
+            delete common.password;
+        }
     }
     return obj;
 }
@@ -757,6 +769,33 @@ export function keepSystemSecret(
     const secret = oldNative?.secret;
     if (secret !== undefined && !isAdministrator(userContext)) {
         obj.native = { ...obj.native, secret };
+    }
+}
+
+/**
+ * Take over what `hideSecrets` removed into the object that replaces the stored one, if the user is no administrator:
+ * such a user got the object without it and would delete it with the next write. A new password of a user may be set.
+ *
+ * @param id The id of the object
+ * @param oldObj The stored object, null if there is none yet
+ * @param obj The object to write, it is changed in place
+ * @param obj.common The common part with the password hash
+ * @param obj.native The native part with the secret
+ * @param userContext The user and the rights of the user
+ */
+export function keepSecrets(
+    id: string,
+    oldObj: ioBroker.AnyObject | null,
+    obj: { common?: Record<string, any>; native?: Record<string, any> },
+    userContext: UserContext,
+): void {
+    keepSystemSecret(id, oldObj, obj, userContext);
+
+    if (id.startsWith(USER_STARTS_WITH) && !isAdministrator(userContext)) {
+        const password = (oldObj as ioBroker.UserObject | null)?.common?.password;
+        if (password !== undefined && obj.common?.password === undefined) {
+            obj.common = { ...obj.common, password };
+        }
     }
 }
 
