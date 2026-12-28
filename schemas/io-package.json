@@ -917,6 +917,50 @@
           "description": "Url of the ReadMe file",
           "type": "string"
         },
+        "redundancy": {
+          "description": "What the adapter needs to work in a redundant pair of hosts, see doc/redundancy.md of js-controller",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "supportedModes": {
+              "description": "What the adapter is prepared for on the slave: `cold` (not started), `warm` (runs without connections), `hot` (runs with connections, but sends nothing) and `none` (only runs on one of the hosts). `cold` and `none` always work. With `warm` the adapter waits for `adapter.redundancy.whenActive()` before it opens a port or a connection, with `hot` it checks `adapter.redundancy.active` before it sends anything",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "cold",
+                  "warm",
+                  "hot",
+                  "none"
+                ]
+              }
+            },
+            "mode": {
+              "description": "Mode of new instances, the user can change it",
+              "enum": [
+                "cold",
+                "warm",
+                "hot",
+                "none"
+              ],
+              "default": "cold"
+            },
+            "hostSpecific": {
+              "description": "Attributes of `native` that can be different on both hosts, e.g. the path of a serial port. A dot leads into an object: `params.comName`",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "files": {
+              "description": "Files and directories below `iobroker-data` that both hosts need. The directory of the instance (e.g. `mqtt.0`) and `dataFolder` are copied anyway. Supports the placeholder `%INSTANCE%`",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "adminUI": {
           "description": "Type of the admin UI",
           "type": "object",
