@@ -62,6 +62,9 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     readonly #connections = new Map<string, unknown>();
     /** They wait until this host is the master */
     #waiting: (() => void)[] = [];
+    #beforeActive: (() => Promise<void>) | null = null;
+    /** Resolved as soon as the instance may go on after the change of the role */
+    #active = Promise.resolve();
     #hostReady: Promise<void> | null = null;
     #setHostReady = (): void => {};
 
@@ -108,7 +111,16 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
 
     /** Wait until the host of this instance is the master */
     whenActive(): Promise<void> {
-        return this.isSlave ? new Promise(resolve => this.#waiting.push(resolve)) : Promise.resolve();
+        return this.isSlave ? new Promise(resolve => this.#waiting.push(resolve)) : this.#active;
+    }
+
+    /**
+     * Do something as soon as this host is the master, before the instance goes on. Must be called on the slave
+     *
+     * @param task what to do, it must not throw
+     */
+    runBeforeActive(task: () => Promise<void>): void {
+        this.#beforeActive = task;
     }
 
     /**
@@ -220,7 +232,8 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
             this.#lease.checkedAt = -Infinity;
             this.#options.onChange(role);
             if (!this.isSlave) {
-                this.#waiting.splice(0).forEach(resolve => resolve());
+                this.#active = this.#beforeActive?.() ?? Promise.resolve();
+                void this.#active.then(() => this.#waiting.splice(0).forEach(resolve => resolve()));
                 setTimeout(this.#setHostReady, HOST_READY_TIMEOUT).unref();
             }
         }

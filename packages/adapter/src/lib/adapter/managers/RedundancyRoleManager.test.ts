@@ -102,6 +102,28 @@ describe('RedundancyRoleManager', () => {
         await manager.whenActive();
     });
 
+    it('waits for the plugins before the instance goes on', async () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        let finish = (): void => {};
+        manager.runBeforeActive(() => {
+            events.push('plugin');
+            return new Promise(resolve => (finish = resolve));
+        });
+        void manager.whenActive().then(() => events.push('before'));
+        await wait(0);
+        assert.deepEqual(events, []);
+
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        // it was still loading its modules
+        void manager.whenActive().then(() => events.push('after'));
+        await wait(0);
+        assert.deepEqual(events, ['master', 'plugin']);
+        finish();
+        await wait(0);
+        assert.deepEqual(events.slice(2).sort(), ['after', 'before']);
+    });
+
     it('knows when the host has taken the instance over', async () => {
         assert.equal(create({ redundancy }).hostReady, null);
 

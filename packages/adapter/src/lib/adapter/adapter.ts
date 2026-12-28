@@ -151,6 +151,9 @@ import {
 const controllerVersion = packJson.version;
 
 const { FORBIDDEN_CHARS } = tools;
+
+/** The plugin that starts containers, see `@iobroker/plugin-docker` */
+const DOCKER_PLUGIN = 'docker';
 // eslint-disable-next-line unicorn/prefer-module
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url || `file://${__filename}`));
 tools.ensureDNSOrder();
@@ -13289,6 +13292,27 @@ export class AdapterClass extends EventEmitter {
     }
 
     /**
+     * Initialize the plugins of the adapter
+     *
+     * The plugin `docker` starts containers. On the slave of a redundant pair it has to wait like the adapter, as the
+     * container of the master uses the same devices, ports and accounts
+     *
+     * @param pluginHandler the plugin handler
+     * @param parentConfig the AdapterOptions or the InstanceObject
+     */
+    async #initPlugins(pluginHandler: PluginHandler, parentConfig: IoPackageFile): Promise<void> {
+        if (!this.#redundancy.isSlave || !pluginHandler.isPluginInstantiated(DOCKER_PLUGIN)) {
+            return pluginHandler.initPlugins(parentConfig);
+        }
+        this.#redundancy.runBeforeActive(() => pluginHandler.initPlugin(DOCKER_PLUGIN, parentConfig));
+        for (const name of Object.keys(this.ioPack.common.plugins || {})) {
+            if (name !== DOCKER_PLUGIN && pluginHandler.isPluginInstantiated(name)) {
+                await pluginHandler.initPlugin(name, parentConfig);
+            }
+        }
+    }
+
+    /**
      * Initialize the adapter
      *
      * @param adapterConfig the AdapterOptions or the InstanceObject, is null/undefined if it is an installation process
@@ -13301,7 +13325,7 @@ export class AdapterClass extends EventEmitter {
         }
         // @ts-expect-error objects and state object version conflicts that are none
         this.pluginHandler.setDatabaseForPlugins(this.#objects, this.#states);
-        await this.pluginHandler.initPlugins((adapterConfig || {}) as IoPackageFile);
+        await this.#initPlugins(this.pluginHandler, (adapterConfig || {}) as IoPackageFile);
         if (!this.#states || !this.#objects || this.terminated) {
             // if adapterState was destroyed, we should not continue
             return;

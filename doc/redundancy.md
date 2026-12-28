@@ -140,7 +140,15 @@ These adapters are prepared. The times are from two virtual machines with one pr
 | `javascript`                        | `warm` | 27.5 s      | 4.9 s       |
 | `modbus` (in containers, two cores) | `warm` | 12.5 s      | 3.2 s       |
 | `shelly` (in containers, two cores) | `warm` | 12.7 s      | 2.8 s       |
+| `hm-rpc` (in containers)            | `warm` | 11.0 s      | 3.0 s       |
+| `zigbee` (in containers)            | `warm` | 10.5 s      | 2.8 s       |
+| `history` (in containers)           | `warm` | 7.8 s       | 2.7 s       |
+| `sql` (in containers)               | `warm` | 10.5 s      | 2.9 s       |
+| `influxdb` (in containers)          | `warm` | 10.8 s      | 3.4 s       |
+| `iot` (in containers)               | `warm` | 11.0 s      | 2.6 s       |
 | `discovery`, `backitup`             | `cold` |             |             |
+
+The time of `zigbee` ends when it connects to the coordinator, and the one of `iot` before it connects to the cloud, as there were no real ones in the test.
 
 `discovery` and `backitup` have nothing to gain, nobody waits for them. `hot` would only save the time a connection needs, some milliseconds. In return a broker disconnects a second client with the same ID, many devices only allow one or two connections, and the bus has twice the load.
 
@@ -226,3 +234,5 @@ Ordinary hosts of a multihost system can use the databases of the pair. They nee
 
 - Admin can show the pair, move the role and change the settings of the instances (branch `feature/redundancy` of ioBroker.admin), but the setup is only possible with the CLI. The address of the slave shows nothing in the browser
 - Python adapters always work as `cold`
+- The slave installs an adapter with npm in the version of the master. The packages the adapter needs can have other versions then, it needs a connection to the internet, and it does not install the packages of the operating system (`common.osDependencies`)
+- Docker: the containers an adapter starts have their data on one host only, e.g. a database. They start when the host is the master, also with the mode `warm`
