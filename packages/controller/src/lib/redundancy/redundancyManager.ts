@@ -30,6 +30,7 @@ import type { PartnerAddress } from './replication/partner.js';
 import { RedisLink } from './replication/redisLink.js';
 import { ReplicationClient } from './replication/replicationClient.js';
 import { ReplicationServer, type RedisSource } from './replication/replicationServer.js';
+import { ProgramCache } from './programCache.js';
 import { StandbyInstances } from './standbyInstances.js';
 
 /** Pause before the next attempt to connect to the agent, in ms */
@@ -116,6 +117,7 @@ export class RedundancyManager {
     #lostTimer: NodeJS.Timeout | null = null;
     #standby!: StandbyInstances;
     #packages!: AdapterPackages;
+    #programs!: ProgramCache;
     readonly #dataDir = path.dirname(tools.getConfigFileName());
     readonly #folders = new FolderReceiver(this.#dataDir);
     #takeoverReason: string | null = null;
@@ -271,8 +273,12 @@ export class RedundancyManager {
         this.#standby = new StandbyInstances(followerOptions);
         this.#packages = new AdapterPackages({
             ...followerOptions,
-            onInstalled: name => this.#standby.adapterInstalled(name),
+            onInstalled: name => {
+                this.#standby.adapterInstalled(name);
+                this.#programs.refresh();
+            },
         });
+        this.#programs = new ProgramCache(followerOptions);
         await this.#listen(config.main.address);
         if (config.direct) {
             await this.#listen(config.direct.address);
@@ -346,6 +352,7 @@ export class RedundancyManager {
         this.#lostTimer && clearTimeout(this.#lostTimer);
         this.#reportTimer && clearTimeout(this.#reportTimer);
         this.#packages?.stop();
+        this.#programs?.stop();
         await this.#standby?.stop();
         this.#agent?.destroy();
         await this.#queue;
@@ -586,6 +593,7 @@ export class RedundancyManager {
             }
             this.#standby.activate();
             this.#packages.stop();
+            this.#programs.stop();
             this.#report();
             this.#wasMaster = true;
             this.#resolveMaster();
@@ -619,6 +627,7 @@ export class RedundancyManager {
             this.#client.start();
             this.#standby.start();
             this.#packages.start();
+            this.#programs.start();
         }
     }
 
