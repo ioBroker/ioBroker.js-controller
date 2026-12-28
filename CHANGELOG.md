@@ -5,7 +5,7 @@
 -->
 ## __WORK IN PROGRESS__
 * (@GermanBluefox) Fixed `powershell.exe` processes piling up on Windows without WMIC: the controller and every instance started a PowerShell every 15 seconds only to read their own CPU usage. Node.js provides these values itself, so no process is started for them anymore, and the dependency `pidusage` is gone (#3790)
-* (@GermanBluefox) `system.config` is given to users without administrator rights without the internal settings
+* (@GermanBluefox) `system.config` and the user objects are given to users without administrator rights without the internal settings
 
 ## 8.0.3 (2026-12-27)
 * (@GermanBluefox) Docker: the container can be updated to the newest image of its tag from admin, through the new [iob-docker-agent](https://github.com/ioBroker/iob-docker-agent) on the Docker host. The controller creates the mailbox `iobroker-data/docker-agent` for it and reports the agent in `system.host.<host>.dockerAgent`; host command `updateDockerImage` (with `backup: true` after `iobroker backup`) asks for the update, `checkDockerImage` for a check, the progress is in `dockerUpdateStatus`, the result in the notifications `dockerImageUpdated` and `dockerImageUpdateFailed`. Feature `CONTROLLER_DOCKER_UPDATE`

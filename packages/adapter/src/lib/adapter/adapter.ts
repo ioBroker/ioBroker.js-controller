@@ -2198,9 +2198,16 @@ export class AdapterClass extends EventEmitter {
             if (err || !obj?.common || (!obj.common.enabled && user !== SYSTEM_ADMIN_USER)) {
                 return tools.maybeCallback(callback, false, user);
             }
-            password(pw).check(obj.common.password, (err, res) => {
-                return tools.maybeCallback(callback, !!res, user);
-            });
+            const check = (hash: string): void =>
+                password(pw).check(hash, (err, res) => tools.maybeCallback(callback, !!res, user));
+
+            if (!options.options?.user) {
+                return check(obj.common.password);
+            }
+            // the user may read the object, but only administrators get the hash with it
+            this.getForeignObject(user, (err, obj) =>
+                err || !obj?.common ? tools.maybeCallback(callback, false, user) : check(obj.common.password),
+            );
         });
     }
 
