@@ -62,6 +62,7 @@ describe('Instances on the slave of a redundant pair', function () {
     let instances: ioBroker.InstanceObject[];
     let revision: number;
     let isSynchronized: boolean;
+    let isInstalling: boolean;
     let started: { id: string; child: ChildProcess; messages: unknown[] }[];
     let warnings: string[];
     let standby: StandbyInstances;
@@ -70,12 +71,14 @@ describe('Instances on the slave of a redundant pair', function () {
         instances = [createInstance(0)];
         revision = 1;
         isSynchronized = true;
+        isInstalling = false;
         started = [];
         warnings = [];
         standby = new StandbyInstances({
             source: { getInstances: () => instances, getRevision: () => ({ seq: revision }) },
             hostname: 'pair',
             isSynchronized: () => isSynchronized,
+            isInstalling: () => isInstalling,
             logger: { silly() {}, debug() {}, info() {}, warn: message => warnings.push(message), error() {} },
             logPrefix: 'host.pair',
             startProcess: ({ _id }) => {
@@ -114,6 +117,21 @@ describe('Instances on the slave of a redundant pair', function () {
         isSynchronized = true;
         await wait(1_200);
         assert.equal(getStarted(), '0 4');
+    });
+
+    it('starts nothing as long as adapters are being installed', async () => {
+        isInstalling = true;
+        standby.start();
+        await wait(1_200);
+        assert.equal(getStarted(), '');
+        isInstalling = false;
+        await wait(1_200);
+        assert.equal(getStarted(), '0');
+
+        // what is running goes on
+        isInstalling = true;
+        await wait(1_200);
+        assert.deepEqual(started.map(isRunning), [true]);
     });
 
     it('starts the instances again after they were ended, even if nothing has changed', async () => {

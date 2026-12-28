@@ -57,9 +57,11 @@ describe('Adapters on the slave of a redundant pair', function () {
         packages.start();
         await wait(2_200);
         assert.deepEqual(log, []);
+        assert.equal(packages.isInstalling, true, 'it is not known yet');
         isSynchronized = true;
         await wait(2_200);
         assert.deepEqual(log, ['mqtt@6.0.0', 'mqtt done']);
+        assert.equal(packages.isInstalling, false);
 
         instances[0] = create('admin', '7.1.0');
         revision++;

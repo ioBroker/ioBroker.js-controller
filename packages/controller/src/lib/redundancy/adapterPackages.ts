@@ -68,6 +68,7 @@ export class AdapterPackages {
     #revision: unknown = null;
     #needed: NeededAdapter[] = [];
     #isBusy = false;
+    #hasChecked = false;
 
     /**
      * @param options the options
@@ -83,8 +84,14 @@ export class AdapterPackages {
         );
     }
 
+    /** Whether npm is running, or it is not known yet whether it has to */
+    get isInstalling(): boolean {
+        return this.#isBusy || !this.#hasChecked;
+    }
+
     /** Start to follow the master */
     start(): void {
+        this.#hasChecked = false;
         this.#timer ??= setInterval(() => void this.#check(), CHECK_INTERVAL);
     }
 
@@ -133,6 +140,7 @@ export class AdapterPackages {
                     this.#setDifferent(adapter, Infinity);
                 }
             }
+            this.#hasChecked = true;
         } finally {
             this.#isBusy = false;
         }

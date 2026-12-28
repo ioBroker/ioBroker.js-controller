@@ -281,7 +281,10 @@ export class RedundancyManager {
             logger,
             logPrefix,
         };
-        this.#standby = new StandbyInstances(followerOptions);
+        this.#standby = new StandbyInstances({
+            ...followerOptions,
+            isInstalling: () => this.#packages.isInstalling,
+        });
         this.#packages = new AdapterPackages({
             ...followerOptions,
             onInstalled: name => {

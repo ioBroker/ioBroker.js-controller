@@ -34,6 +34,11 @@ export interface StandbyInstancesOptions {
     hostname: string;
     /** Whether this host has all data of the master */
     isSynchronized: () => boolean;
+    /**
+     * Whether adapters are being installed. No instance starts meanwhile: it may install packages too, like
+     * `javascript` for the scripts, and if npm runs twice at the same time, one of them loses what it has installed
+     */
+    isInstalling?: () => boolean;
     /** Logger */
     logger: InternalLogger;
     /** Prefix of all log messages */
@@ -224,6 +229,9 @@ export class StandbyInstances {
                 }
             }
             for (const [id, entry] of this.#instances) {
+                if (this.#options.isInstalling?.()) {
+                    break;
+                }
                 if (!entry.process && performance.now() >= entry.startAt && this.#timer) {
                     await this.#launch(id, entry);
                 }
