@@ -3,9 +3,7 @@ import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
-import { setTimeout as wait } from 'node:timers/promises';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
-import pidUsage from 'pidusage';
 import deepClone from 'deep-clone';
 import semver from 'semver';
 // @ts-expect-error no ts file
@@ -19,6 +17,7 @@ import * as url from 'node:url';
 
 import {
     EXIT_CODES,
+    ProcessCpuMeter,
     describePortInUse,
     getObjectsConstructor,
     getPortInUse,
@@ -43,6 +42,7 @@ import { objectsUtils, type Client as ObjectsInRedisClient } from '@iobroker/db-
 import packJson from '@iobroker/js-controller-adapter/package.json' with { type: 'json' };
 import { Log } from '@/lib/adapter/log.js';
 import { Validator } from './validator.js';
+import { retryUntil } from './retry.js';
 import {
     ACCESS_EVERY_READ,
     ACCESS_EVERY_WRITE,
@@ -153,9 +153,6 @@ const { FORBIDDEN_CHARS } = tools;
 // eslint-disable-next-line unicorn/prefer-module
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url || `file://${__filename}`));
 tools.ensureDNSOrder();
-
-/** Pause before the host of the instance is read again after a lost connection, in ms */
-const FENCE_RETRY_INTERVAL = 200;
 
 /**
  * Here we define dynamically created methods
@@ -923,6 +920,8 @@ export class AdapterClass extends EventEmitter {
     private readonly logList = new Set<string>();
     private enums: Record<string, ioBroker.EnumObject> = {};
     private eventLoopLags: number[] = [];
+    /** Measures the CPU usage of this process for the status report */
+    readonly #cpuMeter = new ProcessCpuMeter();
     private overwriteLogLevel: boolean = false;
     /**
      * The log level of this instance is `off`: the logger is silent, while `_config.log.level` stays a real level
@@ -10038,14 +10037,18 @@ export class AdapterClass extends EventEmitter {
             }
 
             const objs: ioBroker.StateObject[] = [];
+            const allowedIds: string[] = [];
 
-            for (const obj of options._objects) {
+            // the objects belong to the ids by their position, so both have to be filtered together
+            ids.forEach((id, i) => {
+                const obj = options._objects![i];
                 if (obj && this._checkState(obj, options, command)) {
                     objs.push(obj);
+                    allowedIds.push(id);
                 }
-            }
+            });
 
-            return { ids, objs };
+            return { ids: allowedIds, objs };
         }
         const objs: ioBroker.StateObject[] = [];
 
@@ -12306,40 +12309,28 @@ export class AdapterClass extends EventEmitter {
             this.outputCount++;
         }
         if (!this.startedInCompactMode) {
-            // pidUsage([pid,pid,...], function (err, stats) {
-            // => {
-            //   cpu: 10.0,            // percentage (from 0 to 100*vcore)
-            //   memory: 357306368,    // bytes
-            //   ppid: 312,            // PPID
-            //   pid: 727,             // PID
-            //   ctime: 867000,        // ms user + system time
-            //   elapsed: 6650000,     // ms since the start of the process
-            //   timestamp: 864000000  // ms since epoch
-            // }
-            pidUsage(process.pid, (err, stats) => {
-                // sometimes adapter is stopped, but this callback is still running: once
-                // terminating, the states DB connection may already be closing — skip the write to
-                // avoid a "Connection is closed" warning (setState does a read-before-write).
-                if (!err && this && this.#states && this.#states.setState && stats && !this.terminated) {
-                    this.#states
-                        .setState(`${id}.cpu`, {
-                            ack: true,
-                            from: id,
-                            val: Math.round(100 * stats.cpu) / 100,
-                            expire: reportStatusExpirySec,
-                        })
-                        .catch(e => this._statusWriteFailed('cpu', e));
-                    this.#states
-                        .setState(`${id}.cputime`, {
-                            ack: true,
-                            from: id,
-                            val: stats.ctime / 1_000,
-                            expire: reportStatusExpirySec,
-                        })
-                        .catch(e => this._statusWriteFailed('cputime', e));
-                    this.outputCount += 2;
-                }
-            });
+            try {
+                const { cpu, cpuTime } = this.#cpuMeter.measure();
+                this.#states
+                    .setState(`${id}.cpu`, {
+                        ack: true,
+                        from: id,
+                        val: Math.round(100 * cpu) / 100,
+                        expire: reportStatusExpirySec,
+                    })
+                    .catch(e => this._statusWriteFailed('cpu', e));
+                this.#states
+                    .setState(`${id}.cputime`, {
+                        ack: true,
+                        from: id,
+                        val: Math.round(1_000 * cpuTime) / 1_000,
+                        expire: reportStatusExpirySec,
+                    })
+                    .catch(e => this._statusWriteFailed('cputime', e));
+                this.outputCount += 2;
+            } catch (e) {
+                this._logger.warn(`${this.namespaceLog} Could not query CPU usage of the process: ${e.message}`);
+            }
             try {
                 //RSS is the resident set size, the portion of the process's memory held in RAM (as opposed to the swap space or the part held in the filesystem).
                 const mem = process.memoryUsage();
@@ -13748,34 +13739,22 @@ export class AdapterClass extends EventEmitter {
         this._aliveTs = undefined;
 
         const limitMs = (this._config.objects.connectTimeout || 2_000) * 2;
-        const end = Date.now() + limitMs;
-        let obj: ioBroker.AnyObject | null | undefined;
-        while (obj === undefined) {
-            let timer: NodeJS.Timeout | undefined;
-            try {
-                obj = await Promise.race([
-                    this.#objects.getObjectForFence(`system.adapter.${this.namespace}`),
-                    new Promise<never>((_, reject) => {
-                        const left = Math.max(0, end - Date.now());
-                        timer = setTimeout(() => reject(new Error(`no answer within ${limitMs} ms`)), left);
-                    }),
-                ]);
-            } catch (e) {
-                // Both databases do not always lose their connections at the same time, so this one may be back in a moment
-                if (Date.now() + FENCE_RETRY_INTERVAL < end && !this.terminated && this.#objects) {
-                    await wait(FENCE_RETRY_INTERVAL);
-                    continue;
-                }
-                this._fenced = true;
-                // a normal error code, so the controller restarts the instance with its usual delay
-                this.terminate(
-                    `Cannot confirm the host of this instance after ${reason}: ${e.message}`,
-                    EXIT_CODES.NO_CONNECTION_TO_OBJ_DB,
-                );
-                return false;
-            } finally {
-                clearTimeout(timer);
-            }
+        let obj: ioBroker.AnyObject | null;
+        try {
+            // Both databases do not always lose their connections at the same time, so this one may be back in a moment
+            obj = await retryUntil(
+                () => this.#objects!.getObjectForFence(`system.adapter.${this.namespace}`),
+                limitMs,
+                () => this.terminated || !this.#objects,
+            );
+        } catch (e) {
+            this._fenced = true;
+            // a normal error code, so the controller restarts the instance with its usual delay
+            this.terminate(
+                `Cannot confirm the host of this instance after ${reason}: ${e.message}`,
+                EXIT_CODES.NO_CONNECTION_TO_OBJ_DB,
+            );
+            return false;
         }
 
         const host = (obj as ioBroker.InstanceObject | null)?.common?.host;

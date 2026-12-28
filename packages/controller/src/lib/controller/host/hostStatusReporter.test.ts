@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import pidUsage from 'pidusage';
 import { HostStatusReporter } from '@/lib/controller/host/hostStatusReporter.js';
 import { testConfig, testIdentity, testState, testStatistics } from '@/lib/controller/testing.test-utils.js';
 
@@ -49,14 +48,17 @@ function createReporter(client: any, aliveExpired: () => void): HostStatusReport
 /** Let the alive write settle */
 const settle = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 
-describe('lib/controller/host/hostStatusReporter', function () {
-    // reportStatus() reads pidusage, whose first call on Windows starts wmic/PowerShell and takes a few seconds
-    this.timeout(10_000);
+describe('lib/controller/host/hostStatusReporter', () => {
+    it('reports the CPU usage of the own process', async () => {
+        const { store, client } = fakeStates();
+        const reporter = createReporter(client, () => {});
 
-    before(async function () {
-        // the first call can take more than 10 s on Windows CI, the later ones take less than a second
-        this.timeout(60_000);
-        await pidUsage(process.pid);
+        await reporter.reportStatus();
+
+        const cpu = store.get('system.host.testhost.cpu')?.val as number;
+        const cpuTime = store.get('system.host.testhost.cputime')?.val as number;
+        assert.ok(cpu >= 0, `cpu is ${cpu}`);
+        assert.ok(cpuTime > 0 && cpuTime <= process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6 + 0.001);
     });
 
     it('does not check the alive on the first renewal', async () => {

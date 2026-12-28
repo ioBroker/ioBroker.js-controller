@@ -8,4 +8,4 @@
 
 > **Adapter** = `` `system.adapter.${string}` `` \| `` `system.host.${string}.adapter.${string}` ``
 
-Defined in: [types-dev/objects.d.ts:83](https://github.com/ioBroker/ioBroker.js-controller/blob/8ff21b4930f2a50c8075ff5b4ce9ea986b37aab8/packages/types-dev/objects.d.ts#L83)
+Defined in: [types-dev/objects.d.ts:83](https://github.com/ioBroker/ioBroker.js-controller/blob/64a091344f0bcdfebdc813208beef320988bf4f1/packages/types-dev/objects.d.ts#L83)
