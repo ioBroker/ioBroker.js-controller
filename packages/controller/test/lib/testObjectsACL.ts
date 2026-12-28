@@ -240,25 +240,37 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
             ownerGroup: 'system.group.notSenatorGroup',
         };
 
-        // we change the acl during runtime - it has to be applied on next setObject
+        // we change the acl during runtime - the client applies it as soon as it is notified about the change
         await objects.setObject('system.config', config!);
 
-        await objects.setObject(
-            'test.aclAdminChange',
-            {
-                type: 'state',
-                common: {
-                    type: 'string',
-                    role: 'state',
-                    name: 'test',
-                    read: true,
-                    write: true,
+        // The notification comes over another connection than the answer to setObject, so it may arrive after it
+        const id = 'test.aclAdminChange';
+        const deadline = Date.now() + 1_500;
+        let obj: ioBroker.Object | null | undefined;
+        while (true) {
+            await objects.setObject(
+                id,
+                {
+                    type: 'state',
+                    common: {
+                        type: 'string',
+                        role: 'state',
+                        name: 'test',
+                        read: true,
+                        write: true,
+                    },
+                    native: {},
                 },
-                native: {},
-            },
-            { user: 'system.user.admin' },
-        );
-        const obj = await objects.getObjectAsync('test.aclAdminChange');
+                { user: 'system.user.admin' },
+            );
+            obj = await objects.getObjectAsync(id);
+            if (obj!.acl!.owner === 'system.user.notGovernor' || Date.now() > deadline) {
+                break;
+            }
+            // an existing object keeps its acl, so it has to be created anew
+            await objects.delObjectAsync(id);
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
         assert.strictEqual(obj!.acl!.owner, 'system.user.notGovernor');
         assert.strictEqual(obj!.acl!.ownerGroup, 'system.group.notSenatorGroup');
     }).timeout(2_000);
