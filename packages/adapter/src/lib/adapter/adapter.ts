@@ -2,6 +2,7 @@ import net from 'node:net';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { Readable } from 'node:stream';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import deepClone from 'deep-clone';
@@ -2229,9 +2230,16 @@ export class AdapterClass extends EventEmitter {
             if (err || !obj?.common || (!obj.common.enabled && user !== SYSTEM_ADMIN_USER)) {
                 return tools.maybeCallback(callback, false, user);
             }
-            password(pw).check(obj.common.password, (err, res) => {
-                return tools.maybeCallback(callback, !!res, user);
-            });
+            const check = (hash: string): void =>
+                password(pw).check(hash, (err, res) => tools.maybeCallback(callback, !!res, user));
+
+            if (!options.options?.user) {
+                return check(obj.common.password);
+            }
+            // the user may read the object, but only administrators get the hash with it
+            this.getForeignObject(user, (err, obj) =>
+                err || !obj?.common ? tools.maybeCallback(callback, false, user) : check(obj.common.password),
+            );
         });
     }
 
@@ -2386,45 +2394,24 @@ export class AdapterClass extends EventEmitter {
             }
         }
 
-        this.getForeignObject(options.user, options.options, (err, obj) => {
-            if (err || !obj) {
-                return tools.maybeCallbackWithError(options.callback, 'User does not exist');
-            }
+        let obj: ioBroker.Object | null | undefined;
+        try {
+            obj = await this.getForeignObjectAsync(options.user, options.options);
+        } catch {
+            // the same answer as for a missing user
+        }
+        if (!obj) {
+            return tools.maybeCallbackWithError(options.callback, 'User does not exist');
+        }
 
+        try {
             // BF: (2020.05.22) are the empty passwords allowed??
-            if (!options.pw) {
-                this.extendForeignObject(
-                    options.user,
-                    {
-                        common: {
-                            password: '',
-                        },
-                    },
-                    options.options || {},
-                    () => {
-                        return tools.maybeCallback(options.callback);
-                    },
-                );
-            } else {
-                password(options.pw).hash(null, null, (err, res) => {
-                    if (err) {
-                        return tools.maybeCallbackWithError(options.callback, err);
-                    }
-                    this.extendForeignObject(
-                        options.user,
-                        {
-                            common: {
-                                password: res,
-                            },
-                        },
-                        options.options || {},
-                        () => {
-                            return tools.maybeCallbackWithError(options.callback, null);
-                        },
-                    );
-                });
-            }
-        });
+            const hash = options.pw ? await promisify(password(options.pw).hash)(null, null) : '';
+            await this.extendForeignObjectAsync(options.user, { common: { password: hash } }, options.options || {});
+        } catch (e) {
+            return tools.maybeCallbackWithError(options.callback, e);
+        }
+        return tools.maybeCallbackWithError(options.callback, null);
     }
 
     // external signature

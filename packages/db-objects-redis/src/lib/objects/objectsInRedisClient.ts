@@ -1101,6 +1101,7 @@ export class ObjectsInRedisClient {
      * @param id The ID of the object owning the file
      * @param name The file name
      * @param isMeta Whether to return the key of the meta-entry (true) or the data entry (false)
+     * @throws {Error} if the ID is not allowed. There is no key to return then: an empty one matches the whole database in a scan
      */
     getFileId(id: string, name: string, isMeta?: boolean): string {
         name = this.normalizeFilename(name);
@@ -1113,13 +1114,7 @@ export class ObjectsInRedisClient {
                 name = name.replace(/^iobroker.[-\d\w]\/admin\//i, '');
             }
         }
-        let normalized;
-        try {
-            normalized = utils.sanitizePath(id, name);
-        } catch {
-            this.log.debug(`${this.namespace} Invalid file path ${id}/${name}`);
-            return '';
-        }
+        const normalized = utils.sanitizePath(id, name);
         if (id !== '*') {
             id = normalized.id;
         }
@@ -1142,9 +1137,21 @@ export class ObjectsInRedisClient {
         userContext: UserContext,
         flag: CONSTS.GenericAccessFlags,
     ): Promise<FileObject | null> {
+        const isRead = flag === CONSTS.ACCESS_READ || flag === CONSTS.ACCESS_LIST;
         // read file settings from redis
-        const fileId = this.getFileId(id, name ?? '', true);
-        if (!fileId) {
+        let fileId: string;
+        try {
+            if (id === '*' && !isRead) {
+                // the files of all adapters: they may be listed, but not changed or deleted with one call
+                throw new Error(`Invalid ID: "${id}"`);
+            }
+            fileId = this.getFileId(id, name ?? '', true);
+        } catch (e) {
+            this.log.debug(`${this.namespace} Invalid file path ${id}/${name}: ${e.message}`);
+            if (!isRead) {
+                throw e;
+            }
+            // for reading, it is the same as a missing file
             if (!utils.checkFile({ notExists: true }, userContext, flag as number, this.defaultNewAcl)) {
                 return null;
             }
@@ -1675,8 +1682,14 @@ export class ObjectsInRedisClient {
                 throw new Error(ERRORS.ERROR_DB_CLOSED);
             }
 
-            id = this.getFileId(id, name, false);
-            const exists = await client.exists(id);
+            let fileId: string;
+            try {
+                fileId = this.getFileId(id, name, false);
+            } catch {
+                // there cannot be a file with an invalid ID
+                return false;
+            }
+            const exists = await client.exists(fileId);
             return !!exists;
         } catch (e) {
             this.log.error(`${this.namespace} Cannot check file existence of "${id}": ${e.message}`);
@@ -1832,13 +1845,13 @@ export class ObjectsInRedisClient {
             return tools.maybeCallbackWithError(callback, null, result);
         }
 
+        let dirID: string;
         try {
             await this.validateMetaObject(id);
+            dirID = this.getFileId(id, `${name}${name.length ? '/' : ''}*`);
         } catch (e) {
             return tools.maybeCallbackWithRedisError(callback, e);
         }
-
-        const dirID = this.getFileId(id, `${name}${name.length ? '/' : ''}*`);
 
         let keys;
         try {
@@ -3045,24 +3058,31 @@ export class ObjectsInRedisClient {
         );
     }
 
+    /**
+     * Build the redis channels for the changes of files. An invalid ID has no files and so no channel.
+     *
+     * @param id The ID of the object owning the files
+     * @param pattern One or more file name patterns
+     */
+    #getFileChannels(id: string, pattern: string | string[]): string[] {
+        try {
+            return (Array.isArray(pattern) ? pattern : [pattern]).map(name => this.getFileId(id, name, false));
+        } catch (e) {
+            this.log.warn(`${this.namespace} Cannot subscribe to files of "${id}": ${e.message}`);
+            return [];
+        }
+    }
+
     private async _subscribeFile(id: string, pattern: string | string[]): Promise<void> {
         if (!this.sub) {
             throw new Error(ERRORS.ERROR_DB_CLOSED);
         }
-        if (Array.isArray(pattern)) {
-            for (const _pattern of pattern) {
-                const fileId = this.getFileId(id, _pattern, false);
-                this.log.silly(`${this.namespace} redis psubscribe ${fileId}`);
-                if (this.sub) {
-                    await this.sub.psubscribe(fileId);
-                    this.userSubscriptions[fileId] = true;
-                }
-            }
-        } else {
-            const fileId = this.getFileId(id, pattern, false);
+        for (const fileId of this.#getFileChannels(id, pattern)) {
             this.log.silly(`${this.namespace} redis psubscribe ${fileId}`);
-            await this.sub.psubscribe(fileId);
-            this.userSubscriptions[fileId] = true;
+            if (this.sub) {
+                await this.sub.psubscribe(fileId);
+                this.userSubscriptions[fileId] = true;
+            }
         }
     }
 
@@ -3070,22 +3090,10 @@ export class ObjectsInRedisClient {
         if (!this.sub) {
             throw new Error(ERRORS.ERROR_DB_CLOSED);
         }
-        if (Array.isArray(pattern)) {
-            for (const _pattern of pattern) {
-                const fileId = this.getFileId(id, _pattern, false);
-                this.log.silly(`${this.namespace} redis punsubscribe ${fileId}`);
-                if (this.sub) {
-                    await this.sub.punsubscribe(fileId);
-                    if (this.userSubscriptions[fileId] !== undefined) {
-                        delete this.userSubscriptions[fileId];
-                    }
-                }
-            }
-        } else {
-            this.log.silly(`${this.namespace} redis punsubscribe ${this.objNamespace}${pattern}`);
-            const fileId = this.getFileId(id, pattern, false);
-            await this.sub.punsubscribe(fileId);
-            if (this.userSubscriptions[fileId] !== undefined) {
+        for (const fileId of this.#getFileChannels(id, pattern)) {
+            this.log.silly(`${this.namespace} redis punsubscribe ${fileId}`);
+            if (this.sub) {
+                await this.sub.punsubscribe(fileId);
                 delete this.userSubscriptions[fileId];
             }
         }
@@ -3825,7 +3833,7 @@ export class ObjectsInRedisClient {
         if (obj) {
             // Check permissions
             if (utils.mayReadObject(obj, userContext)) {
-                return tools.maybeCallbackWithError(callback, null, utils.hideSystemSecret(obj, userContext));
+                return tools.maybeCallbackWithError(callback, null, utils.hideSecrets(obj, userContext));
             }
             return tools.maybeCallbackWithError(callback, ERRORS.ERROR_PERMISSION);
         }
@@ -4137,7 +4145,7 @@ export class ObjectsInRedisClient {
                         continue;
                     }
                     if (utils.mayReadObject(obj, userContext)) {
-                        result.push(utils.hideSystemSecret(obj, userContext));
+                        result.push(utils.hideSecrets(obj, userContext));
                     } else {
                         result.push({ error: ERRORS.ERROR_PERMISSION });
                     }
@@ -4383,7 +4391,7 @@ export class ObjectsInRedisClient {
             throw new Error(ERRORS.ERROR_PERMISSION);
         }
 
-        utils.keepSystemSecret(id, oldObj, obj, userContext);
+        utils.keepSecrets(id, oldObj, obj, userContext);
 
         if (!tools.checkNonEditable(oldObj, obj)) {
             throw new Error('Invalid password for update of vendor information');
@@ -4923,7 +4931,7 @@ export class ObjectsInRedisClient {
                     if (!utils.mayReadObject(obj, userContext)) {
                         return { id: 'noPermission', value: null };
                     }
-                    utils.hideSystemSecret(obj, userContext);
+                    utils.hideSecrets(obj, userContext);
 
                     if (matches[2] && matches[2].trim() === 'doc._id') {
                         return { id: obj._id, value: obj };
@@ -5188,7 +5196,7 @@ export class ObjectsInRedisClient {
                     }
 
                     if (obj?.common?.custom && utils.mayReadObject(obj, userContext)) {
-                        utils.hideSystemSecret(obj, userContext);
+                        utils.hideSecrets(obj, userContext);
                         if (useFullObject) {
                             rows.push({ id: obj._id, value: obj });
                         } else {
@@ -5271,7 +5279,7 @@ export class ObjectsInRedisClient {
             if (!utils.mayReadObject(obj, userContext)) {
                 continue;
             }
-            utils.hideSystemSecret(obj, userContext);
+            utils.hideSecrets(obj, userContext);
 
             if (obj) {
                 try {
@@ -5517,7 +5525,7 @@ export class ObjectsInRedisClient {
                 if (!obj || !utils.mayReadObject(obj, userContext)) {
                     continue;
                 }
-                utils.hideSystemSecret(obj, userContext);
+                utils.hideSecrets(obj, userContext);
                 // @ts-expect-error TODO we are returning type Object for ease of use to devs, but formally these are AnyObjects, e.g. not guaranteed to have common
                 result.rows.push({ id: obj._id, value: obj, doc: obj });
             }
@@ -5741,7 +5749,7 @@ export class ObjectsInRedisClient {
 
         if (storedObj && isSameContent(storedObj, oldObjNotNull)) {
             // nothing to write: the stored object keeps its ts and the subscribers get no objectChange
-            return { id, value: utils.hideSystemSecret(storedObj, userContext) };
+            return { id, value: utils.hideSecrets(storedObj, userContext) };
         }
 
         const message = JSON.stringify(oldObjNotNull);
@@ -5781,7 +5789,7 @@ export class ObjectsInRedisClient {
         }
 
         await client.publish(this.objNamespace + id, message);
-        return { id, value: utils.hideSystemSecret(oldObjNotNull, userContext) };
+        return { id, value: utils.hideSecrets(oldObjNotNull, userContext) };
     }
 
     /**
@@ -6223,6 +6231,10 @@ export class ObjectsInRedisClient {
      * @param count - count argument used by redis SCAN, default is 250
      */
     private async _getKeysViaScan(pattern: string, count = 250): Promise<string[]> {
+        if (!pattern) {
+            // ioredis leaves out an empty MATCH, so SCAN would return the whole database
+            throw new Error('Cannot get keys with an empty pattern');
+        }
         const client = await this.#connection();
         return new Promise((resolve, reject) => {
             if (!this.client) {

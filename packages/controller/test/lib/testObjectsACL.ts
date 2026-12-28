@@ -240,25 +240,37 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
             ownerGroup: 'system.group.notSenatorGroup',
         };
 
-        // we change the acl during runtime - it has to be applied on next setObject
+        // we change the acl during runtime - the client applies it as soon as it is notified about the change
         await objects.setObject('system.config', config!);
 
-        await objects.setObject(
-            'test.aclAdminChange',
-            {
-                type: 'state',
-                common: {
-                    type: 'string',
-                    role: 'state',
-                    name: 'test',
-                    read: true,
-                    write: true,
+        // The notification comes over another connection than the answer to setObject, so it may arrive after it
+        const id = 'test.aclAdminChange';
+        const deadline = Date.now() + 1_500;
+        let obj: ioBroker.Object | null | undefined;
+        while (true) {
+            await objects.setObject(
+                id,
+                {
+                    type: 'state',
+                    common: {
+                        type: 'string',
+                        role: 'state',
+                        name: 'test',
+                        read: true,
+                        write: true,
+                    },
+                    native: {},
                 },
-                native: {},
-            },
-            { user: 'system.user.admin' },
-        );
-        const obj = await objects.getObjectAsync('test.aclAdminChange');
+                { user: 'system.user.admin' },
+            );
+            obj = await objects.getObjectAsync(id);
+            if (obj!.acl!.owner === 'system.user.notGovernor' || Date.now() > deadline) {
+                break;
+            }
+            // an existing object keeps its acl, so it has to be created anew
+            await objects.delObjectAsync(id);
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
         assert.strictEqual(obj!.acl!.owner, 'system.user.notGovernor');
         assert.strictEqual(obj!.acl!.ownerGroup, 'system.group.notSenatorGroup');
     }).timeout(2_000);
@@ -551,6 +563,155 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
                 }
             }
         }).timeout(5_000);
+
+        it('gives the password hash of users to administrators only and keeps it on a write', async () => {
+            const { adapter, objects } = context;
+            const id = 'system.user.colleague';
+            const groupId = 'system.group.helpers';
+            // a user that may see and edit users, but is no administrator
+            const helper = 'system.user.helper';
+            const opts = { user: helper } as const;
+            const admin = { user: 'system.user.admin' } as const;
+            const hash = async (): Promise<string | undefined> =>
+                ((await objects.getObject(id)) as any).common.password;
+            const rights = { list: true, read: true, write: true, create: true, delete: false };
+            // the promise does not wait for the end, only the callback does
+            const setPassword = (
+                pw: string,
+                options: { user?: ioBroker.ObjectIDs.User } | null = null,
+            ): Promise<void> =>
+                new Promise((resolve, reject) => {
+                    void adapter.setPassword(id, pw, options, err => (err ? reject(err) : resolve()));
+                });
+
+            for (const user of [id, helper] as const) {
+                await objects.setObject(user, {
+                    type: 'user',
+                    common: { name: user.split('.').pop()!, enabled: true, password: '' },
+                    native: {},
+                    acl: { object: 0x666, ...admins },
+                } as any);
+            }
+            await objects.setObject(groupId, {
+                type: 'group',
+                common: {
+                    name: 'helpers',
+                    members: [helper],
+                    acl: { object: rights, state: rights, users: rights, file: rights, other: {} },
+                },
+                native: {},
+                acl: { object: 0x666, ...admins },
+            } as any);
+            await objects.setObject('_design/people', {
+                language: 'javascript',
+                views: { user: { map: "function(doc) { if (doc.type === 'user') { emit(doc._id, doc) } }" } },
+            } as any);
+            try {
+                await setPassword('first');
+                const first = await hash();
+                assert.ok(first);
+
+                // a new one for every call, as the views change it
+                const range = (): ioBroker.GetObjectViewParams => ({ startkey: id, endkey: id });
+                const fromView = async (design: string, options?: any): Promise<any> =>
+                    (await objects.getObjectView(design, 'user', range(), options)).rows.find(
+                        ({ value }: any) => value._id === id,
+                    )!.value;
+                const readers: Record<string, (options?: any) => Promise<any>> = {
+                    getObject: options => objects.getObject(id, options),
+                    getObjects: async options => (await objects.getObjects([id], options))[0],
+                    getObjectsByPattern: async options => (await objects.getObjectsByPattern(id, options))![0],
+                    getObjectList: async options => (await objects.getObjectList(range(), options)).rows[0].value,
+                    'view user': options => fromView('system', options),
+                    'own view': options => fromView('people', options),
+                    getForeignObjects: async options =>
+                        (await adapter.getForeignObjectsAsync('system.user.*', 'user', options))[id],
+                    extendObject: async options =>
+                        (await objects.extendObject(id, { common: { color: '#fff' } }, options)).value,
+                };
+                for (const [name, reader] of Object.entries(readers)) {
+                    const limited = await reader(opts);
+                    assert.equal(limited.common.name, 'colleague', name);
+                    assert.ok(!('password' in limited.common), name);
+                    assert.equal((await reader(admin)).common.password, first, name);
+                    assert.equal((await reader()).common.password, first, name);
+                }
+                // not even the own one
+                assert.ok(!('password' in ((await objects.getObject(helper, opts)) as any).common));
+
+                // what was read without the hash is written back
+                const limited: any = await objects.getObject(id, opts);
+                limited.common.name = 'renamed';
+                await objects.setObject(id, limited, opts);
+                assert.equal(((await objects.getObject(id)) as any).common.name, 'renamed');
+                assert.equal(await hash(), first);
+
+                // the password can still be checked and changed
+                const check = (pw: string): Promise<boolean> =>
+                    new Promise(resolve => void adapter.checkPassword(id, pw, opts, res => resolve(res)));
+                assert.equal(await check('first'), true);
+                assert.equal(await check('wrong'), false);
+                await setPassword('second', opts);
+                assert.notEqual(await hash(), first);
+                assert.equal(await check('second'), true);
+                assert.equal(await check('first'), false);
+            } finally {
+                for (const _id of ['_design/people', groupId, helper, id]) {
+                    await objects.delObject(_id);
+                }
+            }
+        }).timeout(10_000);
+
+        it('setPassword reports that the password could not be saved', async () => {
+            const { adapter, objects } = context;
+            const id = 'system.user.reader';
+            const groupId = 'system.group.readers';
+            const opts = { user: id } as const;
+            const rights = { list: true, read: true, write: false, create: false, delete: false };
+            const viaCallback = (user: string, pw: string, options?: typeof opts): Promise<Error | null | undefined> =>
+                new Promise(resolve => void adapter.setPassword(user, pw, options, err => resolve(err)));
+            const isValid = async (pw: string): Promise<boolean> => (await adapter.checkPasswordAsync(id, pw))[0];
+
+            await objects.setObject(id, {
+                type: 'user',
+                common: { name: 'reader', enabled: true, password: '' },
+                native: {},
+                acl: { object: 0x666, ...admins },
+            } as any);
+            await objects.setObject(groupId, {
+                type: 'group',
+                common: {
+                    name: 'readers',
+                    members: [id],
+                    acl: { object: rights, state: rights, users: rights, file: rights, other: {} },
+                },
+                native: {},
+                acl: { object: 0x666, ...admins },
+            } as any);
+            try {
+                // the promise waits until the password is saved
+                await adapter.setPassword(id, 'first');
+                assert.equal(await isValid('first'), true);
+
+                // this user may read users, but not write them
+                for (const pw of ['second', '']) {
+                    assert.match((await viaCallback(id, pw, opts))!.message, /permissionError/);
+                    await assert.rejects(adapter.setPassword(id, pw, opts), /permissionError/);
+                    await assert.rejects(adapter.setPasswordAsync(id, pw, opts), /permissionError/);
+                    assert.equal(await isValid('first'), true);
+                }
+                assert.equal(await isValid('second'), false);
+
+                assert.match((await viaCallback('system.user.nobody', 'pw'))!.message, /User does not exist/);
+                await assert.rejects(adapter.setPassword('system.user.nobody', 'pw'), /User does not exist/);
+
+                assert.ok(!(await viaCallback(id, 'third')));
+                assert.equal(await isValid('third'), true);
+            } finally {
+                await objects.delObject(groupId);
+                await objects.delObject(id);
+            }
+        }).timeout(10_000);
 
         it('getForeignStates with a pattern leaves out what the user may not read', async () => {
             const { adapter } = context;
