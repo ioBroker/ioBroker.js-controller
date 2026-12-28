@@ -923,7 +923,7 @@
           "additionalProperties": false,
           "properties": {
             "supportedModes": {
-              "description": "What the adapter is prepared for on the slave: `cold` (not started), `warm` (runs without connections), `hot` (runs with connections, but sends nothing) and `none` (only runs on one of the hosts). `cold` and `none` always work. With `warm` or `hot` the adapter has to check `adapter.redundancy.active` before it sends anything",
+              "description": "What the adapter is prepared for on the slave: `cold` (not started), `warm` (runs without connections), `hot` (runs with connections, but sends nothing) and `none` (only runs on one of the hosts). `cold` and `none` always work. With `warm` the adapter waits for `adapter.redundancy.whenActive()` before it opens a port or a connection, with `hot` it checks `adapter.redundancy.active` before it sends anything",
               "type": "array",
               "uniqueItems": true,
               "items": {
@@ -946,7 +946,7 @@
               "default": "cold"
             },
             "hostSpecific": {
-              "description": "Attributes of `native` that can be different on both hosts, e.g. the path of a serial port",
+              "description": "Attributes of `native` that can be different on both hosts, e.g. the path of a serial port. A dot leads into an object: `params.comName`",
               "type": "array",
               "items": {
                 "type": "string"
