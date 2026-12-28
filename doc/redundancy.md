@@ -59,7 +59,7 @@ If something does not work for five minutes, e.g. the direct line, the adapters 
 ### Updates
 
 - **Adapters** are updated as always. The slave installs the same version by itself.
-- **js-controller, Node.js or the operating system:** first update the slave, and wait until `iobroker redundancy status` says that it can take over again. Then move the role with `iobroker redundancy move` and update the other host. The devices are without a master only for the seconds of the move. If the new js-controller is a later version, it runs its setup as soon as its host is the master. The agent starts again by itself when the new js-controller connects to it. After an update from a version before this one run `sudo systemctl restart iobroker-redundancy` once.
+- **js-controller, Node.js or the operating system:** first update the slave, and wait until `iobroker redundancy status` says that it can take over again. Then move the role with `iobroker redundancy move` and update the other host. The devices are without a master only for the seconds of the move. If the new js-controller is a later version, it runs its setup on the first start, so this host gets a whole copy of the data once more, and again as soon as its host is the master. The agent starts again by itself when the new js-controller connects to it. After an update from a version before this one run `sudo systemctl restart iobroker-redundancy` once.
 
 ### End a pair
 

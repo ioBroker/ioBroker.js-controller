@@ -292,7 +292,11 @@ export class CLIRedundancy extends CLICommand {
                     `  on the direct line:        ${settings.direct ? yesNo(await get('directLine')) : 'not configured'}`,
                 );
                 console.log(`The master sees the router:  ${yesNo(await get('router'))}`);
-                console.log(`The slave sees the router:   ${yesNo(await get('partnerRouter'))}`);
+                const partnerRouter = await get('partnerRouter');
+                if (partnerRouter !== undefined) {
+                    // a master with an older version does not say it
+                    console.log(`The slave sees the router:   ${yesNo(partnerRouter)}`);
+                }
                 console.log(`Changes still to copy:       ${(await get('behind')) ?? 'everything'}`);
                 const problems = Object.entries(JSON.parse(((await get('problems')) as string) || '{}'));
                 for (const [id, reason] of problems) {
