@@ -129,21 +129,20 @@ The user chooses the mode in admin (tab "Hosts", symbol with two arrows) or in t
 
 With the mode `none`, `host` is the address of the host the instance runs on. If the settings of an adapter are nested, a dot leads into them, here and in `hostSpecific`: `"params.comName": "/dev/ttyUSB1"`.
 
-These adapters are prepared. The times are from two hosts in containers on one computer with two processor cores, from the moment the master is switched off until the port or the connection is there again, or the scripts run. All instances of the list start at the same time, 2 s of it are the time until the slave takes over:
+These adapters are prepared. The times are from two virtual machines with one processor core each, from the moment the master is switched off hard until the port is open again on the shared address, or the scripts run. All instances start at the same time. More than 2 s of it are the time until the slave takes over:
 
-| Adapter      | Mode   | With `cold` | With `warm`     |
-| ------------ | ------ | ----------- | --------------- |
-| `admin`      | `warm` | 7.6 s       | 3.0 s           |
-| `web`        | `warm` | 13.3 s      | 2.6 s           |
-| `rest-api`   | `warm` | 13.3 s      | 2.7 s           |
-| `mqtt`       | `warm` | 11.0 s      | 2.7 s           |
-| `modbus`     | `warm` | 12.5 s      | 3.2 s           |
-| `shelly`     | `warm` | 12.7 s      | 2.8 s           |
-| `javascript` | `warm` | 8.6 s       | 3.8 s           |
-| `discovery`  | `cold` |             | nothing to gain |
-| `backitup`   | `cold` |             | nothing to gain |
+| Adapter                             | Mode   | With `cold` | With `warm` |
+| ----------------------------------- | ------ | ----------- | ----------- |
+| `admin`                             | `warm` | 21.9 s      | 3.5 s       |
+| `web`                               | `warm` | 23.2 s      | 2.8 s       |
+| `rest-api`                          | `warm` | 24.0 s      | 3.0 s       |
+| `mqtt`                              | `warm` | 20.8 s      | 2.9 s       |
+| `javascript`                        | `warm` | 27.5 s      | 4.9 s       |
+| `modbus` (in containers, two cores) | `warm` | 12.5 s      | 3.2 s       |
+| `shelly` (in containers, two cores) | `warm` | 12.7 s      | 2.8 s       |
+| `discovery`, `backitup`             | `cold` |             |             |
 
-`hot` would only save the time a connection needs, some milliseconds. In return a broker disconnects a second client with the same ID, many devices only allow one or two connections, and the bus has twice the load.
+`discovery` and `backitup` have nothing to gain, nobody waits for them. `hot` would only save the time a connection needs, some milliseconds. In return a broker disconnects a second client with the same ID, many devices only allow one or two connections, and the bus has twice the load.
 
 ### API for warm and hot
 
