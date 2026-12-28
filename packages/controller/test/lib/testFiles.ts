@@ -417,6 +417,66 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
         assert.strictEqual(file?.toString(), '{"a":1}');
     });
 
+    it(`${testName}should not change or delete the files of others with an invalid ID`, async () => {
+        const { objects } = context;
+        const owners = ['testInvalidIdA.0', 'testInvalidIdB.0'];
+        const admin = { user: 'system.user.admin' } as const;
+        for (const id of owners) {
+            await objects.setObject(id, { type: 'meta', common: { name: id, type: 'meta.user' }, native: {} } as any);
+            await objects.writeFileAsync(id, 'main/file.txt', id, { mode: 0x644 });
+            await objects.writeFileAsync(id, 'root.txt', id, { mode: 0x644 });
+        }
+        const readAll = async (): Promise<unknown[]> => {
+            const result: unknown[] = [];
+            for (const id of owners) {
+                for (const dir of ['', 'main']) {
+                    // without the stats: reading changes the access time
+                    const entries = await objects.readDirAsync(id, dir, admin);
+                    result.push(entries.map(({ file, isDir, acl, modifiedAt }) => ({ file, isDir, acl, modifiedAt })));
+                }
+                result.push((await objects.readFile(id, 'main/file.txt', admin)).file?.toString());
+                result.push((await objects.readFile(id, 'root.txt', admin)).file?.toString());
+            }
+            return result;
+        };
+        const owner = { ...admin, owner: 'system.user.other', ownerGroup: 'system.group.other' } as const;
+        const calls: Record<string, (id: string, name: string) => Promise<unknown>> = {
+            unlink: (id, name) => objects.unlinkAsync(id, name, admin),
+            rm: (id, name) => objects.rmAsync(id, name, admin),
+            chmodFile: (id, name) => objects.chmodFileAsync(id, name, { ...admin, mode: 0x600 }),
+            chownFile: (id, name) => objects.chownFileAsync(id, name, owner),
+            rename: (id, name) => objects.renameAsync(id, name, 'renamed', admin),
+            touch: (id, name) => objects.touchAsync(id, name, admin),
+        };
+
+        try {
+            const before = await readAll();
+            assert.equal(before.length, 8);
+            for (const [call, fn] of Object.entries(calls)) {
+                for (const id of ['__proto__', 'prototype', 'constructor', '__proto__/', '', '*']) {
+                    // a missing file, an existing directory, everything
+                    for (const name of ['none', 'main', '*', '']) {
+                        const text = `${call}("${id}", "${name}")`;
+                        await assert.rejects(fn(id, name), text);
+                        assert.deepEqual(await readAll(), before, text);
+                    }
+                }
+            }
+            // to read is allowed, there is just nothing
+            for (const id of ['__proto__', '', '*']) {
+                assert.equal(await objects.fileExists(id, 'root.txt', admin), false);
+                await assert.rejects(objects.readFile(id, 'root.txt', admin), /Not exists/);
+            }
+            const root = (await objects.readDirAsync('', '', admin)).map(({ file }) => file);
+            assert.ok(owners.every(id => root.includes(id)));
+        } finally {
+            for (const id of owners) {
+                await objects.rmAsync(id, '*', admin).catch(() => {});
+                await objects.delObject(id);
+            }
+        }
+    }).timeout(20_000);
+
     it(`${testName}should touch file`, done => {
         const objects = context.objects;
         objects.readDir(testId, 'myFileA', null, (err, files) => {

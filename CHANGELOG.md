@@ -5,6 +5,7 @@
 -->
 ## __WORK IN PROGRESS__
 * (@GermanBluefox) Fixed `powershell.exe` processes piling up on Windows without WMIC: the controller and every instance started a PowerShell every 15 seconds only to read their own CPU usage. Node.js provides these values itself, so no process is started for them anymore, and the dependency `pidusage` is gone (#3790)
+* (@GermanBluefox) Fixed the loss of all files with the objects database in Redis: deleting or renaming a file, or changing its rights, with an invalid ID (empty, `*` or a reserved name) affected the files of all adapters. Such IDs are refused now
 * (@GermanBluefox) `setPassword` of the adapter reports an error, if the new password could not be saved, e.g. because the user has no right to change it. Until now it reported success and the old password stayed valid. The returned promise now waits for the result
 * (@GermanBluefox) `system.config` and the user objects are given to users without administrator rights without the internal settings
 * (@GermanBluefox) `iobroker del <adapter> --custom` and `iobroker del <adapter>.<instance> --custom` remove the custom settings of the deleted instances from all objects again: the objects database restored every removed entry
