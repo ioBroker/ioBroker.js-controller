@@ -146,7 +146,7 @@ Other hosts of a multihost system can use the databases of the pair. They need t
 
 ### Admin
 
-The tab **Hosts** shows a symbol with two arrows at a host that belongs to a pair. It is green if the slave can take over at any time, blue if it can but does not have everything yet, yellow if something does not work there, and red if nobody could take over. A ring around it shows that something is being copied, and how much of it is done.
+The tab **Hosts** shows a symbol with two arrows at a host that belongs to a pair. It is green if the slave can take over at any time, blue if it can but does not have everything yet, yellow if something does not work there, and red if nobody could take over. A ring around it shows that something is being copied, and how much of it is done. If you open the data of the host with the arrow at the end of its row, the section **Redundant pair** says the same in words. A click on the symbol or on **Show synchronization** in this section opens the view with all details.
 
 A click opens everything about the pair:
 
@@ -189,7 +189,7 @@ All instances exist on both hosts, nothing is moved. The mode says what an insta
 | `hot`  | runs with its connections, but sends nothing | at once, after the takeover time  |
 | `none` | the instance only runs on one of the hosts   | only when that host is the master |
 
-`cold` works with every adapter and is the default. `warm` and `hot` need an adapter that is prepared for it. You can choose the mode in admin (**Hosts**, symbol with two arrows, **Instances**). An update of the adapter keeps it.
+`cold` works with every adapter and is the default. `warm` and `hot` need an adapter that is prepared for it. You can choose the mode in admin (**Hosts**, symbol with two arrows, tab **Instances**). An update of the adapter keeps it.
 
 These adapters are prepared for `warm`. The times are from the moment the master is switched off hard until the port is open again on the shared address, or the scripts run. The first five are from virtual machines with one processor core, the others from containers. All instances start at the same time, and more than 2 seconds are the time until the slave takes over:
 
