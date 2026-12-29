@@ -31,6 +31,20 @@ export interface MultihostManagerOptions {
 }
 
 /**
+ * Switch the multihost discovery off in iobroker.json
+ *
+ * The file is read again, because the configuration in memory is not the one of the user: it was changed for this run
+ * (e.g. `log.noStdout`), and it does not know what was written to the file since the start.
+ *
+ * @param configFile path to iobroker.json
+ */
+export async function switchOffMultihostDiscovery(configFile = tools.getConfigFileName()): Promise<void> {
+    const config: ioBroker.IoBrokerJson = await fs.readJSON(configFile);
+    config.multihostService = { ...config.multihostService, enabled: false, persist: false };
+    await fs.writeFile(configFile, JSON.stringify(config, null, 2));
+}
+
+/**
  * Starts and stops the multihost discovery server of this host
  */
 export class MultihostManager {
@@ -251,8 +265,7 @@ export class MultihostManager {
                         );
                         _config.multihostService.persist = false;
                         _config.multihostService.enabled = false;
-                        const configFile = tools.getConfigFileName();
-                        await fs.writeFile(configFile, JSON.stringify(_config, null, 2));
+                        await switchOffMultihostDiscovery();
                     } catch (e) {
                         logger.warn(`${hostLogPrefix} Cannot stop multihost discovery: ${e.message}`);
                     }

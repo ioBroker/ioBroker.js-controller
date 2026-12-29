@@ -835,6 +835,10 @@ export class ObjectsInRedisClient {
                     (await this.client.get(`${this.metaNamespace}objects.features.useSets`)) || '0',
                 );
             } catch (e) {
+                if (this.stop) {
+                    // `destroy` closed the connection while waiting for the answer
+                    return;
+                }
                 // if unsupported, we have a legacy host
                 if (!e.message.includes('UNSUPPORTED')) {
                     this.log.error(`${this.namespace} Cannot determine Set feature status: ${e.message}`);
@@ -846,6 +850,10 @@ export class ObjectsInRedisClient {
             try {
                 await this._determineProtocolVersion();
             } catch (e) {
+                if (this.stop) {
+                    // `destroy` closed the connection while waiting for the answer, this is no problem of the protocol
+                    return;
+                }
                 this.log.error(`${this.namespace} ${e.message}`);
                 throw new Error('Objects DB is not allowed to start in the current Multihost environment');
             }
