@@ -54,6 +54,8 @@ const AGENT_TIMEOUT = 1_500;
 const DECISION_TIME = 1_500;
 /** The agent answers within this time, in ms */
 const MOVE_TIMEOUT = 1_000;
+/** The agent answers within this time whether the other host knows the end of the pair, in ms */
+const END_TIMEOUT = 5_000;
 /** Redis does not tell how many changes are missing. It works if the other host is not more positions behind */
 const MAX_REDIS_DELAY = 10;
 /** The other host gets the last files of the instances within this time, in ms */
@@ -143,6 +145,10 @@ export class RedundancyManager {
     /** The directories of the instances, if this host is the master */
     readonly #ownFolders = new FolderReader(this.#dataDir, () => this.#instanceFolders.folders);
     #takeoverReason: string | null = null;
+    /** The user has ended the pair, so nobody takes over when this host stops */
+    #hasEnded = false;
+    /** Called with the answer of the agent to the end of the pair, null if it is not possible */
+    #onEnded: ((isPartnerInformed: boolean | null) => void) | null = null;
     /** The data of the other host that had changes this one does not know */
     readonly #replaced = new Set<Channel>();
     #formerRole: string | null = null;
@@ -520,12 +526,36 @@ export class RedundancyManager {
     }
 
     /**
+     * End the pair, this host goes on alone after its next start. The settings have to say it already
+     *
+     * @returns whether the other host knows it. Otherwise it is told as soon as it is on again
+     * @throws {Error} if this host is not the master
+     */
+    async end(): Promise<boolean> {
+        const agent = this.#agent;
+        if (!this.isMaster || !agent) {
+            throw new Error('Only the master can end the pair');
+        }
+        const answer = await new Promise<boolean | null>(resolve => {
+            this.#onEnded = resolve;
+            sendMessage(agent, { type: 'end' });
+            setTimeout(() => resolve(false), END_TIMEOUT);
+        });
+        this.#onEnded = null;
+        if (answer === null) {
+            throw new Error('This host is not the master anymore');
+        }
+        this.#hasEnded = true;
+        return answer;
+    }
+
+    /**
      * Give the role to the other host and wait until it has all changes. Does nothing if this is not possible, e.g. if
      * the other host is off. All instances of this host must have stopped before
      */
     async handOver(): Promise<void> {
         this.onLost = null;
-        if (this.isMaster && this.#agent && this.status?.partner) {
+        if (this.isMaster && this.#agent && this.status?.partner && !this.#hasEnded) {
             const isCopied = this.#server.syncFolders().then(() => true);
             if (!(await Promise.race([isCopied, wait(FOLDERS_TIMEOUT)]))) {
                 this.#forwardingLogger.warn(
@@ -749,6 +779,13 @@ export class RedundancyManager {
                 this.#allDatabases.forEach(database => database.checkAddresses());
             } else if (message.type === 'error') {
                 logger.error(`${logPrefix} ${message.message}`);
+                this.#onEnded?.(null);
+            } else if (message.type === 'ended') {
+                this.#onEnded?.(message.isPartnerInformed);
+            } else if (message.type === 'refused') {
+                logger.error(`${logPrefix} ${message.message}`);
+                // so a new pair of the other host does not find this one
+                void this.#server.close();
             } else if (message.type === 'role') {
                 // changes are refused at once, everything else has its order
                 const isLocked = message.role === 'master' ? null : this.#setReadOnly(true);

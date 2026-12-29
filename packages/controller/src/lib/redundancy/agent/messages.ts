@@ -17,6 +17,8 @@ export type ControllerMessage =
     | { type: 'move' }
     /** The user wants this host to be the master although it does not have all data. Sent by the CLI */
     | { type: 'force' }
+    /** The user has ended the pair, this host goes on alone. The settings say it already. Also sent by the CLI */
+    | { type: 'end' }
     /** The CLI wants to know what this host does. The databases do not know it if there is no master */
     | { type: 'getState' };
 
@@ -62,6 +64,10 @@ export type AgentMessage =
     | { type: 'error'; message: string }
     /** This host tries to become the master, as the user has asked for it */
     | { type: 'forced' }
+    /** Answer to `end`: whether the other host knows it already */
+    | { type: 'ended'; isPartnerInformed: boolean }
+    /** The user has ended the pair on the other host, so this one does not start. The message explains it */
+    | { type: 'refused'; message: string }
     /** Answer to `getState`. The role is null if js-controller does not run, `waiting` says what this host waits for */
     | { type: 'state'; role: RedundancyRole | null; waiting: string | null };
 

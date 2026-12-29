@@ -234,6 +234,11 @@ export interface IoBJson {
 export interface RedundancySettings {
     /** This host belongs to a redundant pair */
     enabled: boolean;
+    /**
+     * The user has ended the pair, and this host goes on alone: the service of the pair keeps the shared address here, and
+     * tells the other host that it must not start anymore. Only without `enabled`. Absent: false
+     */
+    ended?: boolean;
     /** Secret key both hosts know, 64 hexadecimal digits */
     key: string;
     /** Address the devices use with the length of its network prefix, e.g. `192.168.1.10/24`. The master has it */

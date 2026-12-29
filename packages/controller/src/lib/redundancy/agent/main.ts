@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tools } from '@iobroker/js-controller-common';
 import { getConfig } from '@/lib/controller/config.js';
-import { getRedundancyConfig } from '@/lib/redundancy/config.js';
+import { getEndedPairConfig, getRedundancyConfig } from '@/lib/redundancy/config.js';
+import { EndedPair } from './endedPair.js';
 import { LinuxNetwork } from './network.js';
-import { RedundancyAgent, type AgentLogger } from './redundancyAgent.js';
+import { RedundancyAgent, getHostId, type AgentLogger } from './redundancyAgent.js';
 
 /** Write to the output, the service manager adds the time and stores it */
 const logger: AgentLogger = {
@@ -30,6 +31,17 @@ function canChangeNetwork(): boolean {
     return (BigInt(`0x${ambient}`) & NETWORK_RIGHTS) === NETWORK_RIGHTS;
 }
 
+/**
+ * Clean up before the service manager ends this process
+ *
+ * @param service what runs here
+ */
+function stopWithProcess(service: Pick<RedundancyAgent, 'stop'>): void {
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        process.once(signal, () => void service.stop().finally(() => process.exit()));
+    }
+}
+
 async function main(): Promise<void> {
     if (process.platform !== 'linux') {
         throw new Error('The redundancy only works on Linux yet');
@@ -39,9 +51,19 @@ async function main(): Promise<void> {
             'It has no rights to move the shared address. Install the service again that `iobroker redundancy service` prints',
         );
     }
-    const config = getRedundancyConfig(getConfig());
+    const settings = getConfig();
+    const pair = getRedundancyConfig(settings);
+    const config = pair ?? getEndedPairConfig(settings);
     if (!config) {
         logger.info('This host does not belong to a redundant pair');
+        return;
+    }
+    const { sharedAddress, prefixLength, router, main: addresses } = config;
+    const network = new LinuxNetwork({ sharedAddress, prefixLength, router, ownAddress: addresses.address });
+    if (!pair) {
+        const endedPair = new EndedPair({ config, network, logger }, getHostId(config));
+        endedPair.start();
+        stopWithProcess(endedPair);
         return;
     }
 
@@ -49,7 +71,6 @@ async function main(): Promise<void> {
     const readVersion = (): string => JSON.parse(fs.readFileSync(packageFile, 'utf8')).version;
     const version = readVersion();
     const { uid, gid } = fs.statSync(tools.getConfigFileName());
-    const { sharedAddress, prefixLength, router, main: addresses } = config;
     const agent: RedundancyAgent = new RedundancyAgent({
         config,
         logger,
@@ -63,15 +84,13 @@ async function main(): Promise<void> {
             void agent.stop().finally(() => process.exit());
             return true;
         },
+        restart: () => void agent.stop().finally(() => process.exit()),
         // only root can give files away, and everybody else already has the right owner
         ...(process.getuid?.() === 0 && { owner: { uid, gid } }),
-        network: new LinuxNetwork({ sharedAddress, prefixLength, router, ownAddress: addresses.address }),
+        network,
     });
     await agent.start();
-
-    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-        process.once(signal, () => void agent.stop().finally(() => process.exit()));
-    }
+    stopWithProcess(agent);
 }
 
 process.title = `${tools.appNameLowerCase}.redundancy-agent`;

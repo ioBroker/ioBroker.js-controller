@@ -69,6 +69,11 @@ export interface Heartbeat {
     yields: boolean;
     /** Whether the sender had everything until a moment ago. It can take over if the last changes cannot be copied */
     hasRecentCopy?: boolean;
+    /**
+     * Set after the user has ended the pair: `active` if the sender goes on alone, `passive` if it knows that the other
+     * host does, and does nothing anymore
+     */
+    ended?: 'active' | 'passive';
 }
 
 /** Options of the {@link Election} */

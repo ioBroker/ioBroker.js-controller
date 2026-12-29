@@ -202,20 +202,7 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
         const { redundancy } = this.#options.config;
         const { common, native } = instance;
         const values = redundancy?.enabled && common?.redundancy?.hosts?.[redundancy.main.address];
-        if (!values) {
-            return native;
-        }
-        const result = structuredClone(native);
-        for (const [name, value] of Object.entries(values)) {
-            // a dot leads into an object: `params.comName`
-            const names = name in result ? [name] : name.split('.');
-            const last = names.pop()!;
-            const parent = names.reduce<Record<string, any> | undefined>((object, key) => object?.[key], result);
-            if (parent && typeof parent === 'object') {
-                parent[last] = value;
-            }
-        }
-        return result;
+        return values ? tools.applyHostSettings(native, values) : native;
     }
 
     /**

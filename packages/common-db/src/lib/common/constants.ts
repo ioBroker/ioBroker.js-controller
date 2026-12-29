@@ -44,6 +44,8 @@ export interface PairState {
     hasCopy?: boolean;
     /** A backup was restored on this host, so its data replaces the one of the other host */
     isRestored?: boolean;
+    /** The user has ended the pair, and the other host goes on alone. This one must not start by itself anymore */
+    hasEnded?: boolean;
 }
 
 /** Key with the position of the data in Redis, if the host belongs to a redundant pair */

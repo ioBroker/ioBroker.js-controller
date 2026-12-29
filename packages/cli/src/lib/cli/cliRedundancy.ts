@@ -5,6 +5,7 @@ import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/const
 import { isAddressAnswering } from '@/lib/setup/pairNetwork.js';
 import {
     checkPairSetup,
+    endPair,
     getJoinCommand,
     getLocalNetwork,
     getOwnAgentService,
@@ -30,6 +31,8 @@ interface AgentAnswer {
     role?: 'starting' | 'slave' | 'master' | null;
     /** What this host waits for */
     waiting?: string | null;
+    /** After the end of the pair: whether the other host knows it already */
+    isPartnerInformed?: boolean;
 }
 
 /**
@@ -39,7 +42,7 @@ interface AgentAnswer {
  * @param message.type what it has to do
  * @returns its answer
  */
-async function askAgent(message: { type: 'force' | 'getState' }): Promise<AgentAnswer> {
+async function askAgent(message: { type: 'force' | 'getState' | 'end' }): Promise<AgentAnswer> {
     const socket = net.connect(REDUNDANCY_AGENT_SOCKET);
     socket.setEncoding('utf8');
     socket.setTimeout(ANSWER_TIMEOUT_MS, () => socket.destroy(new Error('it does not answer')));
@@ -105,7 +108,7 @@ export class CLIRedundancy extends CLICommand {
         const commands: Record<string, () => void> = {
             setup: () => void this.#setup(),
             service: () => this.#printService(),
-            disable: () => this.#disable(),
+            disable: () => void this.#disable(),
             status: () => void this.#showStatus(),
             move: () => this.#move(),
             takeover: () => void this.#takeOver(),
@@ -199,19 +202,64 @@ export class CLIRedundancy extends CLICommand {
         callback();
     }
 
-    /** This host works alone again */
-    #disable(): void {
+    /** This host works alone again. If it is the master, the other host does not start anymore */
+    async #disable(): Promise<void> {
         const { callback } = this.options;
-        const file = tools.getConfigFileName();
-        const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
-        if (config.redundancy) {
-            config.redundancy.enabled = false;
-            fs.writeFileSync(file, JSON.stringify(config, null, 2));
+        const { redundancy } = readConfig();
+        const role = redundancy?.enabled
+            ? await askAgent({ type: 'getState' }).then(
+                  answer => answer.role,
+                  () => null,
+              )
+            : null;
+        if (role === 'slave') {
+            console.error(
+                `This host is the slave. Run this command on the master, which goes on alone then: ${redundancy!.main.partner}`,
+            );
+            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
         }
-        console.log('This host does not belong to a redundant pair anymore. Now stop the agent and restart ioBroker:');
-        console.log('    sudo systemctl disable --now iobroker-redundancy');
+        // without js-controller nobody knows whether the other host works
+        if (!role) {
+            endPair(false);
+            if (redundancy?.ended) {
+                console.log(
+                    `This host gives up the address ${redundancy.sharedAddress} as soon as you stop the service:`,
+                );
+                console.log('    sudo systemctl disable --now iobroker-redundancy');
+                console.log(
+                    'Give it to this host in the settings of its network afterwards, if other devices need it.',
+                );
+                return void callback();
+            }
+            console.log(
+                'This host does not belong to a redundant pair anymore. Now stop the agent and restart ioBroker:',
+            );
+            console.log('    sudo systemctl disable --now iobroker-redundancy');
+            console.log('    iobroker restart');
+            console.log('Do not run ioBroker on both hosts at the same time, they would both control the devices.');
+            return void callback();
+        }
+
+        // First the settings: if this host fails now, it must know it, as the other one does not start anymore
+        const undo = endPair(true);
+        const answer = await askAgent({ type: 'end' }).catch(() => null);
+        if (answer?.type === 'error') {
+            undo();
+            console.error(`The pair cannot be ended: ${answer.message}`);
+            return void callback(EXIT_CODES.UNKNOWN_ERROR);
+        }
+        const { main, sharedAddress } = redundancy!;
+        console.log(`The pair has ended. This host ${main.address} goes on alone as soon as you restart ioBroker:`);
         console.log('    iobroker restart');
-        console.log('Do not run ioBroker on both hosts at the same time, they would both control the devices.');
+        console.log('');
+        console.log(
+            answer?.isPartnerInformed
+                ? `ioBroker does not start on the other host ${main.partner} anymore, so only one of them controls the devices.`
+                : `The other host ${main.partner} does not answer. If it is switched on again, this host tells it not to start.`,
+        );
+        console.log(
+            `This host keeps the address ${sharedAddress}, so you do not have to change any device. The service iobroker-redundancy is still needed for it.`,
+        );
         callback();
     }
 
@@ -223,7 +271,11 @@ export class CLIRedundancy extends CLICommand {
     #getSettings(): NonNullable<ioBroker.IoBrokerJson['redundancy']> | null {
         const { redundancy } = fs.readJSONSync(tools.getConfigFileName()) as ioBroker.IoBrokerJson;
         if (!redundancy?.enabled) {
-            console.error('This host does not belong to a redundant pair.');
+            console.error(
+                redundancy?.ended
+                    ? `The pair with ${redundancy.main.partner} has ended, this host works alone. It keeps the address ${redundancy.sharedAddress} as long as the service iobroker-redundancy runs.`
+                    : 'This host does not belong to a redundant pair.',
+            );
             this.options.callback(EXIT_CODES.INVALID_ARGUMENTS);
             return null;
         }
@@ -239,6 +291,10 @@ export class CLIRedundancy extends CLICommand {
         }
         try {
             const { role, waiting } = await askAgent({ type: 'getState' });
+            if (!role && waiting) {
+                console.error(waiting);
+                return void callback(EXIT_CODES.UNKNOWN_ERROR);
+            }
             if (!role) {
                 console.error('js-controller does not run on this host, or it has not connected to the agent yet.');
                 return void callback(EXIT_CODES.UNKNOWN_ERROR);

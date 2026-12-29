@@ -9,12 +9,14 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { ChangePosition } from '@iobroker/db-base';
 import type { Heartbeat } from '@/lib/redundancy/election.js';
-import { decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
+import type { RedundancyConfig } from '@/lib/redundancy/config.js';
+import { EndedPair, createEndHeartbeat } from './endedPair.js';
+import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
 import { PAIR_STATE_FILE, type PairState } from '@iobroker/js-controller-common-db/constants';
 import { receiveMessages, sendMessage, type AgentMessage } from './messages.js';
 import type { Network } from './network.js';
 import { ProcessWatcher } from './processes.js';
-import { RedundancyAgent, describeWaiting } from './redundancyAgent.js';
+import { RedundancyAgent, describeWaiting, getHostId } from './redundancyAgent.js';
 
 const KEY = randomBytes(32);
 
@@ -39,6 +41,8 @@ describe('Heartbeat', () => {
     let owner: string | null;
     /** Hosts that forget what killed instances wanted to send */
     const forgetful = new Set<string>();
+    /** Hosts that have the shared address in their own settings */
+    const permanent = new Set<string>();
     /** Both controllers have the same data, if not something else is said */
     let position: ChangePosition;
     let dir: string;
@@ -59,6 +63,53 @@ describe('Heartbeat', () => {
     });
 
     /**
+     * The network of a host
+     *
+     * @param address address of the host
+     */
+    function getNetwork(address: string): Network {
+        return {
+            holdAddress: () => Promise.resolve(void (owner = address)),
+            dropAddress: () => Promise.resolve(void (owner = owner === address ? null : owner)),
+            announceAddress: () => Promise.resolve(),
+            forgetUnsentData: isForgotten =>
+                Promise.resolve(void (isForgotten ? forgetful.add(address) : forgetful.delete(address))),
+            findMissingPrograms: () => Promise.resolve([]),
+            isAddressInUse: () => Promise.resolve(owner !== null && owner !== address),
+            isAddressPermanent: () => Promise.resolve(permanent.has(address)),
+            watchRouter: onAnswer => {
+                const timer = setInterval(onAnswer, 100);
+                return () => clearInterval(timer);
+            },
+        };
+    }
+
+    /**
+     * The settings of a host
+     *
+     * @param address address of the host
+     * @param partner address of the other host
+     * @param options what else is different
+     */
+    function getConfig(address: string, partner: string, options: Partial<RedundancyConfig> = {}): RedundancyConfig {
+        return {
+            key: KEY,
+            sharedAddress: '127.0.0.10',
+            prefixLength: 8,
+            router: '127.0.0.1',
+            main: { address, partner },
+            direct: null,
+            serial: null,
+            isCopy: false,
+            port,
+            priority: 0,
+            startWaitTime: 1_000,
+            outdatedWaitTime: 600_000,
+            ...options,
+        };
+    }
+
+    /**
      * Start an agent and a controller that uses it
      *
      * @param address address of the host
@@ -69,6 +120,7 @@ describe('Heartbeat', () => {
      * @param options.state what it knows about its data
      * @param options.epoch epoch of its data
      * @param options.restartIfUpdated see {@link RedundancyAgentOptions}
+     * @param options.restart see {@link RedundancyAgentOptions}
      */
     async function startHost(
         address: string,
@@ -79,21 +131,16 @@ describe('Heartbeat', () => {
             state,
             epoch,
             restartIfUpdated,
-        }: { isCopy?: boolean; state?: PairState; epoch?: number; restartIfUpdated?: () => boolean } = {},
-    ): Promise<{ roles: string[]; controller: net.Socket; agent: RedundancyAgent }> {
-        const network: Network = {
-            holdAddress: () => Promise.resolve(void (owner = address)),
-            dropAddress: () => Promise.resolve(void (owner = owner === address ? null : owner)),
-            announceAddress: () => Promise.resolve(),
-            forgetUnsentData: isForgotten =>
-                Promise.resolve(void (isForgotten ? forgetful.add(address) : forgetful.delete(address))),
-            findMissingPrograms: () => Promise.resolve([]),
-            isAddressInUse: () => Promise.resolve(owner !== null && owner !== address),
-            watchRouter: onAnswer => {
-                const timer = setInterval(onAnswer, 100);
-                return () => clearInterval(timer);
-            },
-        };
+            restart,
+        }: {
+            isCopy?: boolean;
+            state?: PairState;
+            epoch?: number;
+            restartIfUpdated?: () => boolean;
+            restart?: () => void;
+        } = {},
+    ): Promise<{ roles: string[]; controller: net.Socket; agent: RedundancyAgent; messages: AgentMessage[] }> {
+        const network = getNetwork(address);
         const socketPath = path.join(dir, `${address}.sock`);
         fs.mkdirSync(path.join(dir, address), { recursive: true });
         if (state) {
@@ -101,26 +148,14 @@ describe('Heartbeat', () => {
         }
         const ignore = (): void => {};
         const agent = new RedundancyAgent({
-            config: {
-                key: KEY,
-                sharedAddress: '127.0.0.10',
-                prefixLength: 8,
-                router: '127.0.0.1',
-                main: { address, partner },
-                direct: null,
-                serial: null,
-                isCopy,
-                port,
-                priority: 0,
-                startWaitTime,
-                outdatedWaitTime: 600_000,
-            },
+            config: getConfig(address, partner, { isCopy, startWaitTime }),
             dataDir: path.join(dir, address),
             network,
             logger: { info: ignore, warn: ignore, error: ignore },
             socketPath,
             leasePath: path.join(dir, `${address}.lease`),
             restartIfUpdated,
+            restart,
         });
         await agent.start();
         stops.push(() => agent.stop());
@@ -130,6 +165,7 @@ describe('Heartbeat', () => {
         // the agent can end while something is written
         controller.on('error', ignore);
         const roles: string[] = [];
+        const messages: AgentMessage[] = [];
         // until one of them is the master and the other one has its data
         let own = epoch === undefined ? null : { epoch, epochId: `data ${epoch}`, seq: 1 };
         const report = (): void =>
@@ -140,6 +176,9 @@ describe('Heartbeat', () => {
                 position: { objects: own ?? position, states: own ?? position, files: own ?? position },
             });
         receiveMessages<AgentMessage>(controller, message => {
+            if (message.type !== 'status') {
+                messages.push(message);
+            }
             if (message.type === 'role') {
                 roles.push(message.role);
                 own = null;
@@ -151,7 +190,7 @@ describe('Heartbeat', () => {
         const timer = setInterval(report, 50);
         controller.on('close', () => clearInterval(timer));
         report();
-        return { roles, controller, agent };
+        return { roles, controller, agent, messages };
     }
 
     const until = async (condition: () => boolean): Promise<void> => {
@@ -272,6 +311,120 @@ describe('Heartbeat', () => {
         await wait(500);
         assert.ok(!controller.destroyed);
         assert.deepEqual(roles, ['master']);
+    });
+
+    describe('after the end of a pair', () => {
+        const readState = (address: string): PairState =>
+            JSON.parse(fs.readFileSync(path.join(dir, address, PAIR_STATE_FILE), 'utf8'));
+        const startEndedPair = (address: string, partner: string): EndedPair => {
+            const config = getConfig(address, partner);
+            const logger = { info: () => {}, warn: () => {}, error: () => {} };
+            const pair = new EndedPair({ config, network: getNetwork(address), logger }, getHostId(config));
+            pair.start();
+            stops.push(() => pair.stop());
+            return pair;
+        };
+
+        it('the slave does not take over anymore', async () => {
+            let restarts = 0;
+            const a = await startHost('127.0.0.11', '127.0.0.12', 30_000, { restart: () => restarts++ });
+            const b = await startHost('127.0.0.12', '127.0.0.11', 30_000, { restart: () => restarts++ });
+            await until(() => b.roles[0] === 'master' && a.roles[0] === 'slave');
+            await wait(1_000);
+
+            sendMessage(a.controller, { type: 'end' });
+            await until(() => a.messages.at(-1)!.type === 'error');
+            assert.equal(owner, '127.0.0.12');
+
+            sendMessage(b.controller, { type: 'end' });
+            await until(() => b.messages.at(-1)!.type === 'ended');
+            assert.deepEqual(b.messages.at(-1), { type: 'ended', isPartnerInformed: true });
+            assert.equal(readState('127.0.0.11').hasEnded, true);
+            await until(() => a.controller.destroyed);
+            assert.equal(restarts, 0, 'the master works until it is restarted');
+            assert.deepEqual([b.roles, owner], [['master'], '127.0.0.12']);
+
+            b.controller.destroy();
+            await until(() => restarts === 1);
+            await b.agent.stop();
+            await wait(3_000);
+            assert.deepEqual([a.roles, owner], [['slave'], null]);
+        });
+
+        it('a host that was off is told later, and says why it does not start', async () => {
+            startEndedPair('127.0.0.11', '127.0.0.12');
+            await until(() => owner === '127.0.0.11');
+            const { roles, controller, agent } = await startHost('127.0.0.12', '127.0.0.11', 30_000);
+            await until(() => controller.destroyed);
+            assert.deepEqual(roles, []);
+            await agent.stop();
+
+            const { messages } = await startHost('127.0.0.12', '127.0.0.11', 100);
+            await wait(1_500);
+            assert.deepEqual(
+                messages.map(({ type }) => type),
+                ['refused'],
+            );
+            assert.match((messages[0] as { message: string }).message, /127\.0\.0\.11 goes on alone/);
+            const socket = net.connect(path.join(dir, '127.0.0.12.sock'));
+            const answers: AgentMessage[] = [];
+            receiveMessages<AgentMessage>(socket, answer => answers.push(answer));
+            sendMessage(socket, { type: 'getState' });
+            sendMessage(socket, { type: 'force' });
+            await until(() => answers.length === 2);
+            assert.match(JSON.stringify(answers[0]), /"role":null,"waiting":"The pair has ended/);
+            assert.match(JSON.stringify(answers[1]), /"error","message":"The pair has ended/);
+            socket.destroy();
+            assert.equal(owner, '127.0.0.11');
+        });
+
+        it('a host that has become the master meanwhile gives the address back', async () => {
+            const { roles, controller } = await startHost('127.0.0.12', '127.0.0.11', 500);
+            await until(() => roles[0] === 'master' && owner === '127.0.0.12');
+            startEndedPair('127.0.0.11', '127.0.0.12');
+            await until(() => controller.destroyed);
+            await until(() => owner === '127.0.0.11');
+        });
+
+        it('a host that waits for a broken one can go on alone', async () => {
+            const { roles, controller, messages } = await startHost('127.0.0.12', '127.0.0.11', 60_000);
+            await wait(500);
+            owner = '127.0.0.11';
+            sendMessage(controller, { type: 'end' });
+            await until(() => messages.at(-1)?.type === 'error');
+            assert.match((messages.at(-1) as { message: string }).message, /has the shared address/);
+            owner = null;
+            sendMessage(controller, { type: 'end' });
+            await until(() => messages.at(-1)!.type === 'ended');
+            assert.deepEqual(messages.at(-1), { type: 'ended', isPartnerInformed: false });
+            assert.deepEqual(roles, []);
+        });
+
+        it('nobody can end it with an old message', async () => {
+            const { roles, controller } = await startHost('127.0.0.12', '127.0.0.11', 500);
+            await until(() => roles[0] === 'master');
+            const attacker = new HeartbeatSocket({ address: '127.0.0.11', partner: '127.0.0.12' }, port, () => {});
+            stops.push(() => Promise.resolve(attacker.close()));
+            for (let i = 0; i < 5; i++) {
+                await wait(100);
+                const echo = { session: 'former', sentAt: 1 };
+                attacker.send(encodeHeartbeat(createEndHeartbeat('127.000.000.011', 'active', echo), KEY));
+            }
+            await wait(500);
+            assert.ok(!controller.destroyed);
+            assert.equal(owner, '127.0.0.12');
+        });
+
+        it('leaves the address alone if the host has it in its own settings', async () => {
+            permanent.add('127.0.0.11');
+            const pair = startEndedPair('127.0.0.11', '127.0.0.12');
+            await wait(1_000);
+            assert.equal(owner, null, 'it is not renewed with a short lifetime');
+            owner = '127.0.0.11';
+            await pair.stop();
+            assert.equal(owner, '127.0.0.11', 'and it is not removed');
+            permanent.clear();
+        });
     });
 
     it('knows the processes of a controller that has ended', async () => {

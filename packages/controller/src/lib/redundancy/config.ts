@@ -119,6 +119,23 @@ export function getRedundancyConfig(
     };
 }
 
+/**
+ * Get the settings of a pair the user has ended, if this host goes on alone
+ *
+ * @param config the content of iobroker.json
+ * @returns the settings with all defaults, or null if there was no pair, or this host has nothing to do for it anymore
+ */
+export function getEndedPairConfig(config: Pick<ioBroker.IoBrokerJson, 'redundancy'>): RedundancyConfig | null {
+    const { redundancy } = config;
+    if (!redundancy?.ended || redundancy.enabled) {
+        return null;
+    }
+    // the databases do not matter anymore
+    const own = { type: 'jsonl', host: '127.0.0.1' } as ioBroker.IoBrokerJson['objects'] &
+        ioBroker.IoBrokerJson['states'];
+    return getRedundancyConfig({ redundancy: { ...redundancy, enabled: true }, objects: own, states: own });
+}
+
 /** Lets other hosts find the new master quickly, for the options of ioredis */
 const FAST_RECONNECT = {
     // Without it nobody notices that a master is switched off. The new one does not know the connection and ends it

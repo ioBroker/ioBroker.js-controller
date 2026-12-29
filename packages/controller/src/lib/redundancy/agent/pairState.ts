@@ -69,6 +69,11 @@ export class PairStateFile {
         }
     }
 
+    /** The user has ended the pair, and the other host goes on alone */
+    setEnded(): void {
+        this.#write({ ...this.#state, hasEnded: true });
+    }
+
     /** Wait until everything is stored */
     async close(): Promise<void> {
         await this.#writing;

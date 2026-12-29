@@ -1,5 +1,7 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import {
     checkPairAddresses,
+    endPair,
     getPairSetupInfo,
     setupPair,
     type PairArguments,
@@ -21,7 +23,9 @@ export interface RedundancyCommandsDeps {
     /** The pair this host belongs to, missing if it works alone */
     pairStatus?: Pick<PairStatusReporter, 'move' | 'getDetails'>;
     /** The connection with the other host, missing if this one works alone */
-    pair?: Pick<RedundancyManager, 'syncPackages'>;
+    pair?: Pick<RedundancyManager, 'syncPackages' | 'end' | 'isMaster'>;
+    /** Restart this controller */
+    restartSelf: () => Promise<void> | void;
     /** Sends the answers back to the requester */
     messages: Pick<MessageBus, 'sendTo'>;
     /** The connected Objects DB */
@@ -75,6 +79,12 @@ async function answerWith(
         const none = { error: 'This host does not belong to a redundant pair' };
         deps.messages.sendTo(msg.from, msg.command, answer ?? none, msg.callback);
     }
+}
+
+/** Answer of `redundancyEnd` */
+export interface RedundancyEndAnswer {
+    /** Whether the other host knows it. Otherwise it is told as soon as it is on again */
+    isPartnerInformed: boolean;
 }
 
 /** Answer of `redundancySetupInfo` */
@@ -144,6 +154,36 @@ export function createRedundancyCommands(deps: RedundancyCommandsDeps): Record<s
             answerWith(deps, msg, () =>
                 deps.pair?.syncPackages().then(error => (error === null ? { result: 'ok' } : { error })),
             ),
+        // this host goes on alone, and the other one does not start anymore
+        redundancyEnd: async msg => {
+            let hasEnded = false;
+            await answerWith(deps, msg, () => {
+                const { pair } = deps;
+                return (
+                    pair &&
+                    (async (): Promise<RedundancyEndAnswer> => {
+                        if (!pair.isMaster) {
+                            throw new Error('Only the master can end the pair');
+                        }
+                        // First the settings: if this host fails now, it must know it, as the other one does not start anymore
+                        const undo = endPair(true);
+                        try {
+                            const isPartnerInformed = await pair.end();
+                            hasEnded = true;
+                            return { isPartnerInformed };
+                        } catch (e) {
+                            undo();
+                            throw e;
+                        }
+                    })()
+                );
+            });
+            if (hasEnded) {
+                // let the answer be sent
+                await wait(200);
+                await deps.restartSelf();
+            }
+        },
         // everything a host has to offer for a pair, also if it does not belong to one yet
         redundancySetupInfo: msg =>
             answerWith(deps, msg, async (): Promise<RedundancySetupInfo> => ({

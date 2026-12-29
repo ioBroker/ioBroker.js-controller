@@ -729,6 +729,10 @@
           "type": "boolean",
           "description": "This host belongs to a redundant pair"
         },
+        "ended": {
+          "type": "boolean",
+          "description": "The user has ended the pair, and this host goes on alone: the service of the pair keeps the shared address here, and tells the other host that it must not start anymore. Only without `enabled`. Absent: false"
+        },
         "key": {
           "type": "string",
           "description": "Secret key both hosts know, 64 hexadecimal digits"

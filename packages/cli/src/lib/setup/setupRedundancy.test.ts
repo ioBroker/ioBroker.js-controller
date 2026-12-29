@@ -7,12 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import {
     createPairSettings,
+    endPair,
     getAgentService,
     getJoinCommand,
     getLoader,
     isPartnerRunning,
     mergePairSettings,
     parseDefaultRoute,
+    savePairSettings,
     type LocalNetwork,
 } from './setupRedundancy.js';
 
@@ -109,6 +111,68 @@ describe('Setup of a redundant pair', () => {
         assert.equal(redundancy?.enabled, false);
         const alone = create('jsonl');
         assert.equal(mergePairSettings(alone, create('jsonl')), alone);
+
+        // after the end of a pair the host still has to keep the shared address, but only the one that went on
+        const ended = { ...pair, enabled: false, ended: true };
+        const former = create('jsonl', 'raspi', ended);
+        assert.deepEqual(mergePairSettings(create('jsonl', 'raspi', pair), former).redundancy, ended);
+        assert.deepEqual(mergePairSettings(create('jsonl'), former).redundancy, ended);
+        const unknown = mergePairSettings(former, create('jsonl')).redundancy!;
+        assert.deepEqual([unknown.enabled, 'ended' in unknown], [false, false]);
+    });
+
+    describe('that has ended', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iob-ended-'));
+        const file = path.join(dir, 'iobroker.json');
+        const read = (): ioBroker.IoBrokerJson => JSON.parse(fs.readFileSync(file, 'utf8'));
+        const pair = createPairSettings(args, network);
+        const { IOBROKER_DATA_DIR } = process.env;
+
+        before(() => {
+            process.env.IOBROKER_DATA_DIR = dir;
+        });
+        after(() => {
+            if (IOBROKER_DATA_DIR === undefined) {
+                delete process.env.IOBROKER_DATA_DIR;
+            } else {
+                process.env.IOBROKER_DATA_DIR = IOBROKER_DATA_DIR;
+            }
+            fs.rmSync(dir, { recursive: true });
+        });
+        beforeEach(() =>
+            fs.writeFileSync(file, JSON.stringify({ system: { hostname: 'pair' }, redundancy: pair }), { mode: 0o600 }),
+        );
+
+        it('is remembered by the host that goes on', () => {
+            const undo = endPair(true);
+            assert.deepEqual(read(), {
+                system: { hostname: 'pair' },
+                redundancy: { ...pair, enabled: false, ended: true },
+            });
+            assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+            undo();
+            assert.deepEqual(read().redundancy, pair);
+        });
+
+        it('leaves a host that starts a new pair with its own data', () => {
+            const state = path.join(dir, 'redundancy.json');
+            fs.writeFileSync(state, JSON.stringify({ hasEnded: true, mayBeOutdated: true, hasCopy: true }));
+            savePairSettings(pair, 'pair');
+            assert.deepEqual(JSON.parse(fs.readFileSync(state, 'utf8')), {
+                mayBeOutdated: false,
+                hasCopy: true,
+                isRestored: true,
+            });
+            endPair(true);
+            savePairSettings(pair, 'pair');
+            assert.deepEqual(read().redundancy, pair);
+        });
+
+        it('is forgotten at the second time', () => {
+            endPair(true);
+            endPair(false);
+            assert.deepEqual(read().redundancy, { ...pair, enabled: false });
+        });
     });
 
     it('knows whether the other host is running', async () => {

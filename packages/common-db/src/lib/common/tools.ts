@@ -4378,6 +4378,25 @@ export function isLocalAddress(ip: string): boolean {
 }
 
 /**
+ * Get the settings of an instance with the values of one host of a redundant pair
+ *
+ * @param native `native` of the instance
+ * @param values the values of the host in `common.redundancy.hosts`. A dot leads into an object: `params.comName`
+ */
+export function applyHostSettings(native: Record<string, any>, values: Record<string, unknown>): Record<string, any> {
+    const result = structuredClone(native);
+    for (const [name, value] of Object.entries(values)) {
+        const names = name in result ? [name] : name.split('.');
+        const last = names.pop()!;
+        const parent = names.reduce<Record<string, any> | undefined>((object, key) => object?.[key], result);
+        if (parent && typeof parent === 'object') {
+            parent[last] = value;
+        }
+    }
+    return result;
+}
+
+/**
  * Find out why a redundant pair could not work with the databases of this host
  *
  * @param config the content of iobroker.json

@@ -254,7 +254,7 @@ The button at the bottom makes the other host the master.
 | `iobroker redundancy takeover` | Makes this host the master although it may not have all data, only if the other one is broken |
 | `iobroker redundancy setup`    | Sets up a pair, or shows the command for the other host again                                 |
 | `iobroker redundancy service`  | Prints the systemd service of the redundancy agent                                            |
-| `iobroker redundancy disable`  | Lets this host work alone again                                                               |
+| `iobroker redundancy disable`  | [Ends the pair](#end-a-pair): the master goes on alone, the slave does not start anymore      |
 
 Change something (install an adapter, edit an object) only on the master. The databases of the slave refuse it.
 
@@ -350,9 +350,39 @@ The host stays in the pair, whatever the backup says about it.
 
 ## End a pair
 
-`iobroker redundancy disable` lets a host work alone again. It also shows how to stop the service. **Do not run ioBroker on both hosts afterwards**, they would both control the devices. Switch the other one off or set it up again.
+The master goes on alone, and the slave does not start anymore. In admin, click the symbol of the pair and then **End the pair**. Or run this on the master:
 
-If you set up a pair with this host later, it gets a new key, and its data counts more than the one of the former partner. That one has to join with the command that `setup` shows.
+```bash
+iobroker redundancy disable
+iobroker restart
+```
+
+What happens then:
+
+- The master tells the slave over both connections that the pair has ended. The slave remembers it, also after a restart, so **both hosts never control the devices at the same time**.
+- If the slave is off at this moment, the service `iobroker-redundancy` on the master tells it as soon as it is on again.
+- The former master starts once more, this takes as long as every start of ioBroker. All instances, states and settings stay. The values an instance only had on this host, e.g. its serial port, become its normal settings.
+- An instance that only worked on the other host starts here now. Switch it off if its device is not here.
+- The former master keeps the shared address, so nothing has to be changed on devices, apps or other hosts. The service is still needed for this. It also keeps the common name, `iobroker host` can change that.
+
+If the other host is broken and this one waits for its data, the same command lets it go on alone too.
+
+**Do not leave the shared address to the service** if the other host is gone for good, or if you want to remove the service. The order matters, the service would remove the address otherwise:
+
+```bash
+iobroker redundancy disable                              # the second time, this host forgets the pair
+sudo systemctl disable --now iobroker-redundancy
+sudo nmcli connection modify "Wired connection 1" +ipv4.addresses 192.168.1.10/24
+sudo nmcli connection up "Wired connection 1"
+```
+
+There are three ways to use the former slave:
+
+- **As a pair again**: set up the pair on the former master with admin or `iobroker redundancy setup`, and run the command it shows on the other host. That one gets a new copy of everything.
+- **As an ordinary host of the former master**: `iobroker redundancy disable` and `sudo systemctl disable --now iobroker-redundancy` there, then give it another name with `iobroker host` and [connect it with multihost](#5-use-the-shared-address-everywhere).
+- **Alone**: `iobroker redundancy disable`, `sudo systemctl disable --now iobroker-redundancy` and `iobroker restart`. **It has a copy of all instances and starts them**, so switch the former master off before, or delete the instances here at once.
+
+A new pair gets a new key, so a former partner does not understand it. If the slave was off when the pair ended, switch it on once before you set up a new pair with another host. Otherwise nobody can tell it anymore, and it could start when the others are off.
 
 ## Troubleshooting
 
@@ -368,6 +398,7 @@ journalctl -u iobroker-redundancy -n 100
 | `js-controller does not run on this host`                                | Start it: `iobroker start`                                                                                                                                     |
 | `This host has not got the data of the other one yet`                    | It has joined the pair and waits for the first copy. Is ioBroker running on the other host?                                                                    |
 | `... can have newer data, so this one waits for it`                      | The other host was the master before and may have newer data. Start it. If it is broken, `iobroker redundancy takeover` ends the waiting                       |
+| `The pair has ended, and ... goes on alone`                              | The user has [ended the pair](#end-a-pair) on the other host. Join again, or let this host work alone                                                          |
 | `The other host does not see the router`                                 | Check the cable of the main network and the address of the router. Some routers do not answer to `ping`, then the host needs `iputils-arping`                  |
 | `Please install ... there`                                               | One of the three programs is missing on that host                                                                                                              |
 | `does not know the key of this pair` in the log                          | The hosts have different keys. Run the command of `setup` on the other host again                                                                              |

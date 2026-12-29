@@ -327,24 +327,43 @@ describe('Redundant pair in containers', function () {
         );
     }
 
+    /**
+     * Restart ioBroker and the agent
+     *
+     * @param host the host
+     */
+    async function restart(host: HostName): Promise<void> {
+        await pair.kill(host, 'TERM', 'redundancy-agent').catch(() => {});
+        await pair.kill(host, 'TERM', '^iobroker.js-controller').catch(() => {});
+    }
+
+    /**
+     * Set up the pair
+     *
+     * @param host the host
+     * @param args additional arguments
+     */
+    function setup(host: HostName, ...args: string[]): Promise<string> {
+        const [own, other] = host === 'a' ? [11, 12] : [12, 11];
+        const line = IS_SERIAL
+            ? '--serial /dev/ttyPair'
+            : `--direct 172.31.0.${own} --direct-partner 172.31.0.${other}`;
+        const options = `--shared 172.30.0.10 --router 172.30.0.254 --hostname pair --partner 172.30.0.${other} ${line}`;
+        return pair.runCli(host, 'redundancy', 'setup', ...options.split(/\s+/), ...args);
+    }
+
+    /**
+     * Get the key of the pair
+     *
+     * @param host the host
+     */
+    async function getKey(host: HostName): Promise<string> {
+        return JSON.parse(await pair.exec(host, 'cat', '/opt/iobroker/iobroker-data/iobroker.json')).redundancy.key;
+    }
+
     check(
         'pair is ended, one host works alone, and the pair is set up again',
         async () => {
-            const restart = async (host: HostName): Promise<void> => {
-                await pair.kill(host, 'TERM', 'redundancy-agent').catch(() => {});
-                await pair.kill(host, 'TERM', '^iobroker.js-controller').catch(() => {});
-            };
-            const setup = (host: HostName, ...args: string[]): Promise<string> => {
-                const [own, other] = host === 'a' ? [11, 12] : [12, 11];
-                const line = IS_SERIAL
-                    ? '--serial /dev/ttyPair'
-                    : `--direct 172.31.0.${own} --direct-partner 172.31.0.${other}`;
-                const options = `--shared 172.30.0.10 --router 172.30.0.254 --hostname pair --partner 172.30.0.${other} ${line}`;
-                return pair.runCli(host, 'redundancy', 'setup', ...options.split(/\s+/), ...args);
-            };
-            const getKey = async (host: HostName): Promise<string> =>
-                JSON.parse(await pair.exec(host, 'cat', '/opt/iobroker/iobroker-data/iobroker.json')).redundancy.key;
-
             // the other host has the newer epoch then
             await pair.powerOff(master);
             await waitForSlave();
@@ -354,7 +373,8 @@ describe('Redundant pair in containers', function () {
             await wait(5_000);
             await pair.runCli(master, 'redundancy', 'disable');
             await restart(master);
-            await wait(10_000);
+            const isAlone = async (): Promise<boolean> => String(await pair.getAddressOwners()) === master;
+            await pair.waitUntil('it has the shared address', isAlone, 30_000);
             const id = '0_userdata.0.alone';
             await pair.runCli(master, 'object', 'set', id, '{"type":"state","common":{"name":"alone"},"native":{}}');
 
@@ -372,14 +392,51 @@ describe('Redundant pair in containers', function () {
             await restart(slave);
             assert.equal(await pair.waitUntilHealthy(120_000), master);
             assert.ok((await pair.getDump(slave)).objects[`cfg.o.${id}`], 'both have the data of the host that worked');
+        },
+        'same',
+        { isLong: true, mayLoseData: true, isPairEnded: true },
+    );
 
+    check(
+        'user ends the pair, and the former slave never starts by itself',
+        async () => {
+            await assert.rejects(pair.runCli(slave, 'redundancy', 'disable'), ({ stderr }) =>
+                /This host is the slave/.test(stderr),
+            );
+            assert.match(await pair.runCli(master, 'redundancy', 'disable'), /does not start on the other host/);
             // later the slave could replace the newer data of the master
-            await pair.runCli(slave, 'redundancy', 'disable');
             await assert.rejects(setup(slave), ({ stderr }) => /is running and still belongs to a pair/.test(stderr));
-            await setup(slave, '--join', '--key', key);
+            // the user restarts ioBroker, the agent follows by itself
+            await pair.kill(master, 'TERM', '^iobroker.js-controller');
+            const isAlone = async (): Promise<boolean> => String(await pair.getAddressOwners()) === master;
+            const isWorking = async (): Promise<boolean> =>
+                (await pair.getReport(Date.now() - 1_000)).commands.at(-1)?.host === master;
+            await pair.waitUntil('the former master works alone', isWorking, 60_000);
+            assert.ok(await isAlone());
+
+            await pair.powerOff(slave);
+            await pair.powerOn(slave);
+            await wait(15_000);
+            assert.ok(await isAlone());
+            const status = pair.runCli(slave, 'redundancy', 'status');
+            await assert.rejects(status, ({ stderr }) => /The pair has ended, and .* goes on alone/.test(stderr));
+            // nobody is there anymore who could tell it
+            await pair.powerOff(master);
+            await pair.powerOff(slave);
+            await pair.powerOn(slave);
+            await wait(45_000);
+            assert.deepEqual(await pair.getAddressOwners(), []);
+            await pair.powerOn(master);
+            await pair.waitUntil('the former master works after its start', isWorking, 60_000);
+            assert.ok(await isAlone());
+
+            await setup(master);
+            await restart(master);
+            await setup(slave, '--join', '--key', await getKey(master));
             await restart(slave);
         },
         'same',
+        // a host without a partner loses what was not on its disk yet when it is switched off
         { isLong: true, mayLoseData: true, isPairEnded: true },
     );
 

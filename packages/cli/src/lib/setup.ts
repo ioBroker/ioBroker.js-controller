@@ -222,7 +222,7 @@ function initYargs(): ReturnType<typeof yargs> {
                     'Make this host the master although it does not have all data, e.g. if the other one is broken',
                     {},
                 )
-                .command('disable', 'Let this host work alone again', {});
+                .command('disable', 'End the pair. This host goes on alone, the other one does not start anymore', {});
         })
         .command('update [<repositoryUrl>]', 'Update repository and list adapters', {
             updatable: {

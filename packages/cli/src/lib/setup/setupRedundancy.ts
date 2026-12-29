@@ -207,6 +207,20 @@ export function writePairState(dataDir: string, state: PairState | null): void {
 }
 
 /**
+ * Get what a host knows about its data
+ *
+ * @param dataDir the data directory
+ * @returns null if it has never belonged to a pair
+ */
+export function readPairState(dataDir: string): PairState | null {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(dataDir, PAIR_STATE_FILE), 'utf8'));
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Whether js-controller runs on the other host of a pair
  *
  * @param settings settings of the pair
@@ -251,9 +265,15 @@ export function mergePairSettings(
         const hostname = restored.system?.hostname || current.system?.hostname;
         return { ...restored, redundancy, objects, states, system: { ...restored.system, hostname } };
     }
-    return restored.redundancy?.enabled
-        ? { ...restored, redundancy: { ...restored.redundancy, enabled: false } }
-        : restored;
+    if (current.redundancy?.ended) {
+        // this host keeps the shared address, and the other one must not start
+        return { ...restored, redundancy: current.redundancy };
+    }
+    if (!restored.redundancy) {
+        return restored;
+    }
+    const { ended: _ended, ...redundancy } = restored.redundancy;
+    return { ...restored, redundancy: { ...redundancy, enabled: false } };
 }
 
 /** Read the settings of this host */
@@ -276,7 +296,8 @@ export async function checkPairSetup(args: PairArguments): Promise<Settings> {
     const former = config.redundancy;
     // The other host may have the key already. After the end of a pair it must not have it: the data of its former
     // partner would look like the newer one
-    const key = args.key ?? (!args.join && former?.enabled ? former.key : undefined);
+    const isInPair = former?.enabled && !readPairState(path.dirname(tools.getConfigFileName()))?.hasEnded;
+    const key = args.key ?? (!args.join && isInPair ? former.key : undefined);
     const missing = tools.findMissingPrograms();
     if (missing.length) {
         throw new Error(`please install the missing programs first: sudo apt install ${missing.join(' ')}`);
@@ -323,7 +344,7 @@ export function savePairSettings(settings: Settings, name: string): void {
     if (settings.copy) {
         // the data of a former pair must not count
         writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: false });
-    } else if (!former?.enabled) {
+    } else if (!former?.enabled || readPairState(path.dirname(file))?.hasEnded) {
         // Its data counts more than everything the other host has, even if that is from a former pair with this one
         writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: true, isRestored: true });
     }
@@ -383,6 +404,8 @@ export interface PairSetupInfo {
     service: 'missing' | 'outdated' | 'installed';
     /** Settings of the pair this host belongs to, without the key */
     pair: Omit<Settings, 'key'> | null;
+    /** The same if the user has ended the pair, and this host goes on alone with the shared address */
+    endedPair: Omit<Settings, 'key'> | null;
 }
 
 /** Get everything the user has to know to set up a pair */
@@ -408,7 +431,7 @@ export async function getPairSetupInfo(): Promise<PairSetupInfo> {
     } catch {
         // not there
     }
-    const { key: _key, ...pair } = config.redundancy ?? ({} as Partial<Settings>);
+    const { key: _key, ended, ...pair } = config.redundancy ?? ({} as Partial<Settings>);
     return {
         hostname: tools.getHostName(),
         problems,
@@ -418,6 +441,7 @@ export async function getPairSetupInfo(): Promise<PairSetupInfo> {
         networkManager: process.platform === 'linux' ? await getNetworkManager() : null,
         service,
         pair: pair.enabled ? (pair as PairSetupInfo['pair']) : null,
+        endedPair: ended && !pair.enabled ? (pair as PairSetupInfo['pair']) : null,
     };
 }
 
@@ -434,6 +458,30 @@ export async function checkPairAddresses(addresses: string[]): Promise<Record<st
             known.map(async (address): Promise<[string, boolean]> => [address, await isAddressAnswering(address)]),
         ),
     );
+}
+
+/**
+ * Let this host work alone after its next start
+ *
+ * @param isMaster whether it goes on with the shared address, and tells the other host that the pair has ended. Without it
+ * this host just forgets the pair
+ * @returns writes the former settings again, if the pair cannot be ended
+ */
+export function endPair(isMaster: boolean): () => void {
+    const file = tools.getConfigFileName();
+    const { redundancy, ...config } = readConfig();
+    const write = (settings: Partial<Settings>): void => {
+        const temporary = `${file}.tmp`;
+        const content = JSON.stringify({ ...config, redundancy: settings }, null, 2);
+        fs.writeFileSync(temporary, content, { mode: fs.statSync(file).mode });
+        fs.renameSync(temporary, file);
+    };
+    if (!redundancy) {
+        return () => {};
+    }
+    const { ended: _ended, ...settings } = redundancy;
+    write({ ...settings, enabled: false, ...(isMaster && { ended: true }) });
+    return () => write(redundancy);
 }
 
 /** What the user has to do after the settings were written */

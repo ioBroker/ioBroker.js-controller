@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getDatabasesForOtherHosts, getRedundancyConfig } from './config.js';
+import { getDatabasesForOtherHosts, getEndedPairConfig, getRedundancyConfig } from './config.js';
 
 describe('Settings of a redundant pair', () => {
     const redundancy = {
@@ -53,6 +53,15 @@ describe('Settings of a redundant pair', () => {
         assert.throws(() => getSerial({ port: 'COM1' }), /not a serial port/);
         assert.throws(() => getSerial({}), /not a serial port/);
         assert.throws(() => getSerial({ port: '/dev/serial0', baudRate: 9_600 }), /baudRate has to be 57600 or more/);
+    });
+
+    it('are still needed after the end of the pair', () => {
+        const ended = { ...redundancy, enabled: false, ended: true };
+        assert.equal(getRedundancyConfig({ redundancy: ended } as any), null);
+        assert.deepEqual(getEndedPairConfig({ redundancy: ended } as any), get());
+        assert.equal(getEndedPairConfig({ redundancy: { ...ended, ended: false } } as any), null);
+        assert.equal(getEndedPairConfig({ redundancy } as any), null);
+        assert.equal(getEndedPairConfig({}), null);
     });
 
     it('tell other hosts to use the shared address', () => {

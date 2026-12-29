@@ -15,6 +15,7 @@ export {
 } from '@/lib/setup/adapterCompatibility.js';
 export {
     checkPairAddresses,
+    endPair,
     getPairSetupInfo,
     setupPair,
     type PairArguments,

@@ -14,6 +14,7 @@ import {
 } from '@/lib/redundancy/election.js';
 import { CHANNELS, NO_DATA_EPOCH, getEpoch, type PairPosition } from '@/lib/redundancy/position.js';
 import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
+import { createEndHeartbeat } from './endedPair.js';
 import { HeartbeatSerial } from './heartbeatSerial.js';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat, type HeartbeatLink } from './heartbeatSocket.js';
 import { STATUS_INTERVAL, receiveMessages, sendMessage, type ControllerMessage, type PairStatus } from './messages.js';
@@ -50,6 +51,9 @@ const WAITING_LOG_DELAY = 10_000;
 /** Time to send the last heartbeat, in ms */
 const STOP_DELAY = 200;
 
+/** The other host confirms the end of the pair within this time, in ms. Otherwise it is off or cannot be reached */
+const END_TIMEOUT = 3_000;
+
 /** Logger of the agent */
 export type AgentLogger = Record<'info' | 'warn' | 'error', (message: string) => void>;
 
@@ -71,10 +75,14 @@ export interface RedundancyAgentOptions {
     owner?: { uid: number; gid: number };
     /** End this process if js-controller was updated since its start, so the service starts the new code */
     restartIfUpdated?: () => boolean;
+    /** End this process, so the service starts it with the new settings */
+    restart?: () => void;
 }
 
 /** The controller that is connected, and everything that ends with it */
 interface ControllerSession {
+    /** ID of the session, the other host sends it back */
+    id: string;
     socket: net.Socket;
     /** Position of the databases, as far as the agent knows */
     position: PairPosition;
@@ -117,6 +125,12 @@ export class RedundancyAgent {
     readonly #pairState: PairStateFile;
     /** Programs this agent needs that are not installed */
     #missingPrograms: string[] = [];
+    /** The user has ended the pair on this host, which goes on alone */
+    #isEnding = false;
+    /** Called when the other host has confirmed it */
+    #onEndConfirmed: (() => void) | null = null;
+    /** Controllers that know already that this host does not start anymore */
+    readonly #refused = new WeakSet<net.Socket>();
 
     /**
      * @param options the options
@@ -255,8 +269,10 @@ export class RedundancyAgent {
             } else if (message.type === 'getState') {
                 const election = this.#session?.election;
                 const waiting = election?.getWaiting(performance.now());
-                const text = waiting ? describeWaiting(waiting) : null;
+                const text = waiting ? describeWaiting(waiting) : this.#endDescription;
                 sendMessage(socket, { type: 'state', role: election?.role ?? null, waiting: text });
+            } else if (message.type === 'end') {
+                void this.#end(socket);
             } else if (message.type === 'move' && this.#session?.socket === socket) {
                 this.#move(this.#session);
             }
@@ -274,6 +290,18 @@ export class RedundancyAgent {
         if (!this.#session && this.#options.restartIfUpdated?.()) {
             // the controller connects again
             return;
+        }
+        if (!this.#session) {
+            // the CLI can have set up another pair
+            this.#pairState.reload();
+            const message = this.#endDescription;
+            if (message) {
+                if (!this.#refused.has(socket)) {
+                    this.#refused.add(socket);
+                    sendMessage(socket, { type: 'refused', message });
+                }
+                return;
+            }
         }
         if (this.#session?.socket !== socket) {
             this.#disconnect('Another controller has connected');
@@ -321,7 +349,9 @@ export class RedundancyAgent {
         const { pid, position } = report;
         const { config } = this.#options;
         const now = performance.now();
+        const id = randomUUID();
         const session: ControllerSession = {
+            id,
             socket,
             position,
             reportedAt: now,
@@ -331,7 +361,7 @@ export class RedundancyAgent {
             waitsSince: null,
             election: new Election(now, {
                 hostId: this.#hostId,
-                session: randomUUID(),
+                session: id,
                 priority: config.priority,
                 heartbeatInterval: HEARTBEAT_INTERVAL,
                 startWaitTime: config.startWaitTime,
@@ -374,7 +404,9 @@ export class RedundancyAgent {
         session.socket.destroy();
         void this.#forgetUnsentData(true);
         const { killed, left } = session.processes.kill();
-        this.#log('warn', `${reason}, the other host can take over${killed ? `. Killed ${killed} processes` : ''}`);
+        // at the end of the pair nobody takes over
+        const next = this.#isEnding || this.#pairState.state.hasEnded ? '' : ', the other host can take over';
+        this.#log('warn', `${reason}${next}${killed ? `. Killed ${killed} processes` : ''}`);
         if (left.length) {
             this.#log(
                 'error',
@@ -383,17 +415,29 @@ export class RedundancyAgent {
         }
         // Nothing controls the devices anymore. As soon as the address is free too, the other host does not have to wait
         void this.#dropAddress().then(() => {
-            const message = encodeHeartbeat(session.election.stop(performance.now()), this.#options.config.key);
-            Object.values(this.#sockets).forEach(socket => socket.send(message));
+            this.#send(session.election.stop(performance.now()));
+            if (this.#isEnding) {
+                // it goes on with other settings
+                this.#options.restart?.();
+            }
         });
     }
 
-    /** ID that decides if nothing else does. The addresses of both hosts differ, and both know them */
+    /**
+     * Send a heartbeat on every path
+     *
+     * @param heartbeat the heartbeat
+     */
+    #send(heartbeat: Heartbeat): void {
+        const message = encodeHeartbeat(
+            this.#isEnding ? { ...heartbeat, ended: 'active' } : heartbeat,
+            this.#options.config.key,
+        );
+        Object.values(this.#sockets).forEach(socket => socket.send(message));
+    }
+
     get #hostId(): string {
-        return this.#options.config.main.address
-            .split('.')
-            .map(part => part.padStart(3, '0'))
-            .join('.');
+        return getHostId(this.#options.config);
     }
 
     #tick(session: ControllerSession): void {
@@ -411,8 +455,7 @@ export class RedundancyAgent {
             this.#pairState.setCopied();
         }
         this.#isRouterVisible = heartbeat.router;
-        const message = encodeHeartbeat(heartbeat, this.#options.config.key);
-        Object.values(this.#sockets).forEach(socket => socket.send(message));
+        this.#send(heartbeat);
 
         if (checkAddress) {
             this.#options.network
@@ -455,6 +498,14 @@ export class RedundancyAgent {
             }
             return;
         }
+        if (heartbeat.ended === 'active') {
+            this.#stopForever(heartbeat);
+            return;
+        }
+        if (heartbeat.ended === 'passive') {
+            this.#onEndConfirmed?.();
+            return;
+        }
         this.#heardAt[name] = performance.now();
         this.#partner = heartbeat;
         this.#session?.election.receive(performance.now(), heartbeat, name === 'main');
@@ -479,6 +530,63 @@ export class RedundancyAgent {
     }
 
     /**
+     * The user ends the pair. This host goes on alone, and the other one must know it before it misses the heartbeats
+     *
+     * @param socket connection of the controller or of the CLI
+     */
+    async #end(socket: net.Socket): Promise<void> {
+        const session = this.#session;
+        // a host that waits for the other one can go on alone too, e.g. if that one is broken
+        if (!session || (session.election.role !== 'starting' && !this.#isMaster(session))) {
+            sendMessage(socket, { type: 'error', message: 'Only the master can end the pair' });
+            return;
+        }
+        if (session.election.role === 'starting' && (await this.#options.network.isAddressInUse().catch(() => false))) {
+            const message = 'The other host has the shared address, so it works. End the pair there';
+            sendMessage(socket, { type: 'error', message });
+            return;
+        }
+        this.#log('info', 'The user ends the pair, this host goes on alone');
+        this.#isEnding = true;
+        const confirmed = new Promise<boolean>(resolve => (this.#onEndConfirmed = () => resolve(true)));
+        void Promise.race([confirmed, wait(END_TIMEOUT, false)]).then(isPartnerInformed => {
+            this.#onEndConfirmed = null;
+            const [level, state] = isPartnerInformed
+                ? (['info', 'knows it'] as const)
+                : (['warn', 'does not answer, it is told later'] as const);
+            this.#log(level, `The other host ${state}`);
+            sendMessage(socket, { type: 'ended', isPartnerInformed });
+        });
+    }
+
+    /**
+     * The user has ended the pair on the other host, so this one must not control anything anymore. Not even if it is
+     * the master right now, e.g. as the other host was off for some time
+     *
+     * @param heartbeat what the other host says
+     */
+    #stopForever(heartbeat: Heartbeat): void {
+        if (!this.#pairState.state.hasEnded) {
+            // Only an answer to this session is new. Anything else can be an old message that someone sends again
+            if (!this.#session || heartbeat.echo?.session !== this.#session.id) {
+                return;
+            }
+            this.#pairState.setEnded();
+            this.#disconnect('The user has ended the pair on the other host');
+        }
+        // it waits for this
+        void this.#pairState.close().then(() => this.#send(createEndHeartbeat(this.#hostId, 'passive')));
+    }
+
+    /** Why this host does not start anymore, null if the pair has not ended */
+    get #endDescription(): string | null {
+        const { config } = this.#options;
+        return this.#pairState.state.hasEnded
+            ? `The pair has ended, and ${config.main.partner} goes on alone. So ioBroker does not start here, both would control the same devices. To use this host again, let it join with the command that \`iobroker redundancy setup\` shows on ${config.main.partner}. Or let it work alone with its copy of all instances: \`iobroker redundancy disable\``
+            : null;
+    }
+
+    /**
      * Tell the user why nothing works yet after a start
      *
      * @param session the session
@@ -500,6 +608,9 @@ export class RedundancyAgent {
      */
     #force(socket: net.Socket): void {
         try {
+            if (this.#endDescription) {
+                throw new Error(this.#endDescription);
+            }
             if (!this.#session) {
                 throw new Error('js-controller does not run on this host');
             }
@@ -633,6 +744,18 @@ export class RedundancyAgent {
     #log(level: keyof AgentLogger, message: string): void {
         this.#options.logger[level](message);
     }
+}
+
+/**
+ * Get the ID that decides if nothing else does. The addresses of both hosts differ, and both know them
+ *
+ * @param config settings of the pair
+ */
+export function getHostId(config: Pick<RedundancyConfig, 'main'>): string {
+    return config.main.address
+        .split('.')
+        .map(part => part.padStart(3, '0'))
+        .join('.');
 }
 
 /**

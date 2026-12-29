@@ -6,8 +6,8 @@ import { execFileAsync, findMissingPrograms } from '@iobroker/js-controller-comm
 
 /** What the agent does in the network */
 export interface Network {
-    /** Give the shared address to this host for a short time */
-    holdAddress: () => Promise<void>;
+    /** Give the shared address to this host for a short time, which can be longer if it works alone */
+    holdAddress: (lifetime?: number) => Promise<void>;
     /** Take the shared address away from this host */
     dropAddress: () => Promise<void>;
     /** Tell all devices that the shared address is here now */
@@ -16,6 +16,8 @@ export interface Network {
     findMissingPrograms: () => Promise<string[]>;
     /** Ask whether another host has the shared address */
     isAddressInUse: () => Promise<boolean>;
+    /** Whether this host has the shared address by its own settings, and not by {@link holdAddress} */
+    isAddressPermanent: () => Promise<boolean>;
     /**
      * Forget what killed processes wanted to send, or go on trying to deliver it. Otherwise a device gets an old command
      * as soon as the cable is plugged in again, while the other host already controls it
@@ -42,6 +44,8 @@ export interface LinuxNetworkOptions {
  * or was killed does not keep it
  */
 const ADDRESS_LIFETIME = 2;
+/** The same for a host that works alone, as nobody else needs the address then */
+export const LONG_ADDRESS_LIFETIME = 30;
 /** Every device in the network answers within this time, in ms */
 const ARP_TIMEOUT = 400;
 /** Seconds between two questions to the router */
@@ -87,10 +91,13 @@ export class LinuxNetwork implements Network {
         throw new Error(`No network interface has the address ${this.#options.ownAddress}`);
     }
 
-    /** Give the shared address to this host for a short time */
-    async holdAddress(): Promise<void> {
-        const lifetime = `${ADDRESS_LIFETIME}`;
-        await this.#ip('replace', 'valid_lft', lifetime, 'preferred_lft', lifetime);
+    /**
+     * Give the shared address to this host for a short time
+     *
+     * @param lifetime how long, in seconds
+     */
+    async holdAddress(lifetime = ADDRESS_LIFETIME): Promise<void> {
+        await this.#ip('replace', 'valid_lft', `${lifetime}`, 'preferred_lft', `${lifetime}`);
     }
 
     /** Take the shared address away from this host */
@@ -102,6 +109,18 @@ export class LinuxNetwork implements Network {
         if (isHere) {
             await this.#ip('del');
         }
+    }
+
+    /** Whether this host has the shared address by its own settings, and not by {@link holdAddress} */
+    async isAddressPermanent(): Promise<boolean> {
+        const { stdout } = await execFileAsync('ip', ['-j', '-4', 'addr', 'show'], { timeout: 2_000 });
+        const cards: { addr_info?: { local?: string; valid_life_time?: number }[] }[] = JSON.parse(`${stdout}`);
+        return cards
+            .flatMap(({ addr_info: addresses }) => addresses ?? [])
+            .some(
+                ({ local, valid_life_time: lifetime = Infinity }) =>
+                    local === this.#options.sharedAddress && lifetime > LONG_ADDRESS_LIFETIME,
+            );
     }
 
     /** Tell all devices that the shared address is here now */

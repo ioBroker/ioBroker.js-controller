@@ -54,6 +54,7 @@ import { PrimaryHostState } from '@/lib/controller/host/primaryHostState.js';
 import { AuditLogManager } from '@/lib/controller/host/auditLogManager.js';
 import { StateUsagesCollector } from '@/lib/controller/host/stateUsagesCollector.js';
 import type { ControllerLogger, RepoRequester, UploadTask } from '@/lib/controller/types.js';
+import { cleanUpFormerPair } from '@/lib/redundancy/formerPair.js';
 import { PairStatusReporter } from '@/lib/redundancy/pairStatusReporter.js';
 import type { RedundancyManager } from '@/lib/redundancy/redundancyManager.js';
 
@@ -496,6 +497,7 @@ export class Controller {
             redundancy: {
                 pairStatus: this.#pairStatus ?? undefined,
                 pair: this.#redundancy ?? undefined,
+                restartSelf: () => this.#restartSelf(),
                 messages,
                 objects,
                 hostname,
@@ -850,6 +852,7 @@ export class Controller {
                 await this.#multihost!.startMultihost(this.#config);
                 await this.#hostMeta!.setMeta();
                 this.#pairStatus?.start();
+                await this.#cleanUpFormerPair();
                 // after setMeta, because the UUID which is announced is created there
                 await this.#pairing!.start();
                 // before the instances start: what happened while the controller was not running is logged first
@@ -1701,6 +1704,25 @@ export class Controller {
                 `${this.#hostLogPrefix} Error while trying to update capabilities after detecting new Node.js version: ${e.message}`,
             );
         }
+    }
+
+    /** If the user has ended the redundant pair of this host, the instances go on as before. Has to run before they start */
+    async #cleanUpFormerPair(): Promise<void> {
+        const settings = this.#config.redundancy;
+        if (!settings || settings.enabled || this.#isCompactGroupController) {
+            return;
+        }
+        await cleanUpFormerPair({
+            settings,
+            objects: this.#objects!,
+            notificationHandler: this.#notificationHandler!,
+            hostname: this.#hostname,
+            hostObjectPrefix: this.#hostObjectPrefix,
+            logger: this.#logger,
+            logPrefix: this.#hostLogPrefix,
+        }).catch(e =>
+            this.#logger.error(`${this.#hostLogPrefix} Cannot clean up after the end of the pair: ${e.message}`),
+        );
     }
 
     /**
