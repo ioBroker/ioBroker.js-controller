@@ -18,6 +18,7 @@ import {
     isNpmRunning,
     mergeRootFiles,
     parsePackages,
+    readAdapterVersion,
     readPackageList,
     type PackageDifference,
     type PackageList,
@@ -398,7 +399,7 @@ export class PackageReceiver {
         const { rootDir, controller, logger, logPrefix } = this.#options;
         const { id, list } = this.#master!;
         const own = await readPackageList(rootDir, controller);
-        this.#installed = own?.adapters ?? {};
+        await this.#setInstalled(own?.adapters ?? {});
         this.#copy = null;
         if (!list || !own) {
             this.#plan = null;
@@ -513,6 +514,7 @@ export class PackageReceiver {
         if (!this.#isActive || !plan) {
             return;
         }
+        await this.#setInstalled(this.#installed);
         if (this.#state === 'ready') {
             const isLate = performance.now() - plan.readyAt >= MAX_WAIT_TIME;
             if ((this.#isUsedByMaster(plan) || isLate) && !(await this.#isNpmRunning())) {
@@ -574,6 +576,22 @@ export class PackageReceiver {
     }
 
     /**
+     * Remember which adapters are installed. npm does not know the ones a developer has put there
+     *
+     * @param adapters versions of the adapters npm knows
+     */
+    async #setInstalled(adapters: Record<string, string>): Promise<void> {
+        const installed = { ...adapters };
+        for (const name of Object.keys(this.#options.getVersions() ?? {})) {
+            const version = installed[name] ?? (await readAdapterVersion(getAdapterPath(this.#options.rootDir, name)));
+            if (version) {
+                installed[name] = version;
+            }
+        }
+        this.#installed = installed;
+    }
+
+    /**
      * Whether the instances of the master use the versions of the new packages. Until then an update is running there,
      * and if it fails, this host has to work with the old ones
      *
@@ -614,7 +632,7 @@ export class PackageReceiver {
         );
         this.#failures = 0;
         this.#received.clear();
-        this.#installed = adapters;
+        await this.#setInstalled(adapters);
         this.#plan = { ...plan, changed: [], removed: [], isReady: false, ownList: plan.files[INSTALLED_LIST] };
         this.#setState('same');
         onChanged(users);
@@ -710,6 +728,16 @@ export class PackageReceiver {
             .catch(e => logger.error(`${logPrefix} Cannot compare the packages with the master: ${e.message}`));
         return this.#queue;
     }
+}
+
+/**
+ * Get the directory of an adapter
+ *
+ * @param rootDir root directory of ioBroker
+ * @param name name of the adapter
+ */
+function getAdapterPath(rootDir: string, name: string): string {
+    return path.join(rootDir, 'node_modules', `iobroker.${name}`);
 }
 
 /**

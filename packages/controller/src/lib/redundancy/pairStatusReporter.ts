@@ -14,6 +14,8 @@ const REPORT_INTERVAL = 1_000;
 const DEVICE_INTERVAL = 5_000;
 /** The user has to know it if something does not work for so many milliseconds. A restart is faster */
 const WARNING_TIME = 5 * 60_000;
+/** Some directories change all the time. Only the copy of more bytes than these is worth to be told */
+const MIN_FOLDER_COPY = 5 * 1024 * 1024;
 /** Number of events that are kept */
 const MAX_EVENTS = 100;
 
@@ -337,7 +339,7 @@ export class PairStatusReporter {
             ? [copy[0], copy[1].done, copy[1].total]
             : packages
               ? ['adapters', packages.done, packages.total]
-              : progress?.currentFile
+              : missing > MIN_FOLDER_COPY || (missing > 0 && this.#reported.get('copying') === 'folders')
                 ? ['folders', size - missing, size]
                 : ['', 0, null];
         this.#write('copying', name);

@@ -351,11 +351,26 @@ describe('Status of a redundant pair', () => {
             [{ copies: { objects: { done: 1, total: null, unit: 'entries' } } }, 'objects', null],
             [
                 {
-                    currentFile: 'history/a.json',
-                    folders: { history: { files: 4, size: 1000, missingFiles: 1, missingSize: 100 } },
+                    folders: { history: { files: 4, size: 100e6, missingFiles: 1, missingSize: 10e6 } },
                 },
                 'folders',
                 90,
+            ],
+            [
+                {
+                    folders: { history: { files: 4, size: 100e6, missingFiles: 1, missingSize: 100 } },
+                },
+                'folders',
+                99,
+            ],
+            [{}, '', null],
+            [
+                {
+                    // a file that has changed, this happens all the time
+                    folders: { history: { files: 4, size: 100e6, missingFiles: 1, missingSize: 100 } },
+                },
+                '',
+                null,
             ],
             [{}, '', null],
         ];
