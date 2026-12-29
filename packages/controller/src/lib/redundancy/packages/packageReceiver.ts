@@ -10,6 +10,7 @@ import {
     INSTALLED_LIST,
     ROOT_FILES,
     comparePackages,
+    flushToDisk,
     getAdapterName,
     getAdaptersUsing,
     getExistingPackages,
@@ -105,6 +106,8 @@ export class PackageReceiver {
     #reason: string | undefined;
     /** Packages that are here already, for the current list */
     readonly #received = new Set<string>();
+    /** When adapters were replaced since the start, per name */
+    readonly #replacedAt = new Map<string, number>();
     #copy: CopyProgress | null = null;
     /** The package that is being received */
     #current: { path: string; getFiles: () => number; stream: PassThrough; done: Promise<void> } | null = null;
@@ -228,7 +231,11 @@ export class PackageReceiver {
                       : 'same';
                 const reason = isChanged ? this.#reason : state === 'failed' ? 'it is not installed' : undefined;
                 const version = plan?.list.adapters[name] ?? versions[name] ?? null;
-                return [name, { version, installed, state, ...(reason && { reason }) }];
+                const replacedAt = this.#replacedAt.get(name);
+                return [
+                    name,
+                    { version, installed, state, ...(reason && { reason }), ...(replacedAt && { replacedAt }) },
+                ];
             }),
         );
         return {
@@ -483,7 +490,7 @@ export class PackageReceiver {
             }
         }
         // everything has to be on the disk before the old packages go
-        await execFileAsync('sync', ['-f', this.#workDir], { signal: this.#abort.signal }).catch(() => {});
+        await flushToDisk(this.#workDir, this.#abort.signal);
         if (!this.#isActive) {
             return;
         }
@@ -634,6 +641,12 @@ export class PackageReceiver {
         );
         this.#failures = 0;
         this.#received.clear();
+        plan.changed.forEach(name => {
+            const adapter = getAdapterName(name);
+            if (adapter) {
+                this.#replacedAt.set(adapter, Date.now());
+            }
+        });
         await this.#setInstalled(adapters);
         this.#plan = { ...plan, changed: [], removed: [], isReady: false, ownList: plan.files[INSTALLED_LIST] };
         this.#setState('same');

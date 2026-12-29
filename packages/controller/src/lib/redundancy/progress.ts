@@ -41,6 +41,8 @@ export interface AdapterProgress {
     state: 'same' | 'copying' | 'ready' | 'installing' | 'different' | 'failed';
     /** Why it does not work or is not the same */
     reason?: string;
+    /** When the slave has got it from the master, by its own clock. Another code can have the same version */
+    replacedAt?: number;
 }
 
 /** What the slave does with the adapters */

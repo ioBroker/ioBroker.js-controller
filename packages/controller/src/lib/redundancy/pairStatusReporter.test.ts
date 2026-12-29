@@ -292,7 +292,7 @@ describe('Status of a redundant pair', () => {
         });
 
         it('say what the slave has copied', async () => {
-            const createProgress = (version: string): SlaveProgress => ({
+            const createProgress = (version: string, replacedAt?: number): SlaveProgress => ({
                 copies: {},
                 folders: null,
                 running: [],
@@ -300,7 +300,7 @@ describe('Status of a redundant pair', () => {
                     state: 'same',
                     total: 1,
                     different: 0,
-                    adapters: { mqtt: { version, installed: version, state: 'same' } },
+                    adapters: { mqtt: { version, installed: version, state: 'same', replacedAt } },
                 },
             });
             pair.progress = createProgress('1.0.0');
@@ -332,6 +332,20 @@ describe('Status of a redundant pair', () => {
                 name: 'files',
                 time: 1200,
             });
+
+            // other code with the same version, e.g. from GitHub
+            pair.progress = createProgress('2.0.0', 1_000);
+            clock.tick(1_000);
+            pair.progress = createProgress('2.0.0', 2_000);
+            clock.tick(1_000);
+            // the slave does not know it anymore after a restart
+            pair.progress = createProgress('2.0.0');
+            clock.tick(5_000);
+            const adapters = getEvents().filter(({ type }) => type === 'adapter');
+            assert.deepEqual(
+                adapters.map(({ name, text }) => `${name}@${text}`),
+                ['mqtt@2.0.0', 'mqtt@2.0.0', 'mqtt@2.0.0'],
+            );
         });
 
         it('are limited', async () => {

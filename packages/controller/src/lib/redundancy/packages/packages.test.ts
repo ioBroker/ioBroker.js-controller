@@ -39,6 +39,7 @@ describe('Packages of the adapters', function () {
     let dir: string;
     let master: string;
     let slave: string;
+    let source: PackageReader;
     let server: ReplicationServer;
     let client: ReplicationClient | null;
     let receiver: PackageReceiver;
@@ -63,9 +64,10 @@ describe('Packages of the adapters', function () {
         changed = [];
         messages = [];
         client = null;
+        source = new PackageReader(master, VERSION);
         server = new ReplicationServer({
             channels: {},
-            packages: new PackageReader(master, VERSION),
+            packages: source,
             isSource: () => true,
             canSlaveTakeOver: () => true,
             key: KEY,
@@ -202,14 +204,17 @@ describe('Packages of the adapters', function () {
         assert.equal(fs.readFileSync(path.join(slave, 'node_modules/.bin/tool'), 'utf8'), '// @scope/tool@3.0.0');
         const { dependencies } = fs.readJSONSync(path.join(slave, 'package.json'));
         assert.deepEqual(Object.keys(dependencies).sort(), ['iobroker.js-controller', 'iobroker.mqtt', 'iobroker.new']);
-        assert.deepEqual(receiver.progress, {
+        const { adapters, ...progress } = receiver.progress;
+        const { replacedAt } = adapters.new;
+        assert(replacedAt && Date.now() - replacedAt < 15_000);
+        assert.deepEqual(progress, {
             state: 'same',
             total: 7,
             different: 0,
-            adapters: {
-                mqtt: { version: '2.0.0', installed: '2.0.0', state: 'same' },
-                new: { version: '0.1.0', installed: '0.1.0', state: 'same' },
-            },
+        });
+        assert.deepEqual(adapters, {
+            mqtt: { version: '2.0.0', installed: '2.0.0', state: 'same', replacedAt: adapters.mqtt.replacedAt },
+            new: { version: '0.1.0', installed: '0.1.0', state: 'same', replacedAt },
         });
         await waitFor(() => !fs.existsSync(path.join(slave, '.redundancy-packages')));
     });
@@ -239,6 +244,32 @@ describe('Packages of the adapters', function () {
         assert.deepEqual(changed, [['mqtt']]);
     });
 
+    it('are on the disk of the master before the slave knows them', async () => {
+        install(slave, { 'iobroker.mqtt': { version: '1.0.0' } });
+        install(master, { 'iobroker.mqtt': { version: '1.0.0' } });
+        versions = { mqtt: '1.0.0' };
+        const flush = sinon.stub(source, 'flush').callThrough();
+        await connect();
+        await waitFor(() => receiver.progress.state === 'same');
+        assert.equal(flush.callCount, 1);
+
+        // a slow disk
+        let end!: () => void;
+        flush.callsFake(() => new Promise(resolve => (end = resolve)));
+        install(master, { 'iobroker.mqtt': { version: '1.0.0', build: 'x' } }, 0);
+        const done = server.syncPackages();
+        await waitFor(() => flush.callCount === 2);
+        await wait(300);
+        assert.equal(receiver.progress.state, 'same');
+        assert.equal(read(slave)['iobroker.mqtt'], 'iobroker.mqtt@1.0.0');
+        end();
+        assert.equal(await done, null);
+        await waitFor(() => read(slave)['iobroker.mqtt'] === 'iobroker.mqtt@1.0.0x');
+        // it is not needed again as long as nothing changes
+        assert.equal(await server.syncPackages(), null);
+        assert.equal(flush.callCount, 2);
+    });
+
     it('fit to the database after a takeover', async () => {
         for (const [version, expected] of Object.entries({ '1.0.0': '1.0.0', '2.0.0': '2.0.0' })) {
             install(slave, { 'iobroker.mqtt': { version: '1.0.0' } });
@@ -257,16 +288,20 @@ describe('Packages of the adapters', function () {
     });
 
     it('are copied without a message of the CLI too, e.g. after npm was used by hand', async () => {
+        // single packages can be seen earlier, but then the others are still being replaced
+        const waitForSwap = (count: number): Promise<void> =>
+            waitFor(() => messages.filter(message => message.includes('This host has the packages')).length === count);
         install(slave, { 'iobroker.mqtt': { version: '1.0.0' } });
         install(master, { 'iobroker.mqtt': { version: '1.0.0' } });
         versions = { mqtt: '1.0.0' };
         await connect();
         await waitFor(() => receiver.progress.state === 'same');
         install(master, { 'iobroker.mqtt': { version: '1.0.0' }, dayjs: { version: '1.0.0' } }, 20_000);
-        await waitFor(() => 'dayjs' in read(slave));
+        await waitForSwap(1);
+        assert.deepEqual(read(slave), read(master));
         // and what npm has changed on the slave is undone
         install(slave, { 'iobroker.mqtt': { version: '1.0.0', build: 'x' }, dayjs: { version: '2.0.0' } });
-        await waitFor(() => read(slave).dayjs === 'dayjs@1.0.0');
+        await waitForSwap(2);
         assert.deepEqual(read(slave), read(master));
     });
 

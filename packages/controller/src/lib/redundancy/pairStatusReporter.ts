@@ -5,7 +5,7 @@ import type { TaskObject } from '@/lib/objects.js';
 import type { PairStatus } from './agent/messages.js';
 import { listDevices } from './deviceCheck.js';
 import type { Channel } from './position.js';
-import type { PairDetails, PairEvent, SlaveProgress } from './progress.js';
+import type { PackagesProgress, PairDetails, PairEvent, SlaveProgress } from './progress.js';
 import type { SlaveInfo } from './replication/frames.js';
 
 /** Milliseconds between two reports */
@@ -181,8 +181,8 @@ export class PairStatusReporter {
     /** What worked the last time, per name of the event */
     readonly #works = new Map<string, boolean>();
     #problems: Record<string, string> = {};
-    /** Versions of the adapters on the slave */
-    #adapters: Record<string, string | null> | null = null;
+    /** The adapters on the slave */
+    #adapters: PackagesProgress['adapters'] | null = null;
 
     /**
      * @param options the options
@@ -315,12 +315,12 @@ export class PairStatusReporter {
         }
 
         if (progress?.packages && progress.packages.state !== 'unknown') {
-            const adapters = Object.fromEntries(
-                Object.entries(progress.packages.adapters).map(([name, { installed }]) => [name, installed]),
-            );
-            for (const [name, version] of Object.entries(adapters)) {
-                if (this.#adapters && version && this.#adapters[name] !== version) {
-                    this.#addEvent({ type: 'adapter', ok: true, host: partner, name, text: version });
+            const { adapters } = progress.packages;
+            for (const [name, { installed, replacedAt }] of Object.entries(adapters)) {
+                const former = this.#adapters?.[name];
+                const isNew = former?.installed !== installed || (!!replacedAt && former.replacedAt !== replacedAt);
+                if (this.#adapters && installed && isNew) {
+                    this.#addEvent({ type: 'adapter', ok: true, host: partner, name, text: installed });
                 }
             }
             this.#adapters = adapters;

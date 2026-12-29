@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import fs from 'fs-extra';
 
 /** The list npm keeps of everything it has installed, relative to the root directory of ioBroker */
@@ -16,6 +18,8 @@ const NPM_COMMAND =
     /(^|\/|\0)npm(-cli\.js)?[ \0](.*[ \0])?(install|i|add|ci|uninstall|un|remove|rm|update|rebuild)([ \0]|$)/;
 /** Packages that are looked at together */
 const READ_AT_ONCE = 32;
+/** Longest time to wait for a slow disk, in ms */
+const FLUSH_TIMEOUT = 60_000;
 
 /** A package in the list of npm, as far as it is needed here */
 export interface PackageEntry {
@@ -358,6 +362,17 @@ export function mergeRootFiles(master: PackageList['files'], own: PackageList['f
         return `${JSON.stringify(content, null, indent)}${text.endsWith('\n') ? '\n' : ''}`;
     };
     return Object.fromEntries(ROOT_FILES.map(file => [file, merge(file)])) as PackageList['files'];
+}
+
+/**
+ * Write everything the operating system still has in its memory to the disk. A slow one may need some time, but it does
+ * not have to stop everything
+ *
+ * @param dir a directory on the disk
+ * @param signal stops waiting
+ */
+export async function flushToDisk(dir: string, signal?: AbortSignal): Promise<void> {
+    await promisify(execFile)('sync', ['-f', dir], { signal, timeout: FLUSH_TIMEOUT }).catch(() => {});
 }
 
 /**

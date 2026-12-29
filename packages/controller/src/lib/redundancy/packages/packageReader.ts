@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import fs from 'fs-extra';
 import { create } from 'tar';
-import { INSTALLED_LIST, isNpmRunning, readPackageList, type PackageList } from './packageList.js';
+import { flushToDisk, INSTALLED_LIST, isNpmRunning, readPackageList, type PackageList } from './packageList.js';
 
 /** The installed adapters with their packages on the master */
 export interface PackageSource {
@@ -10,6 +10,8 @@ export interface PackageSource {
     getRevision: () => Promise<{ revision: string; age: number }>;
     /** Whether npm is working right now, so the packages may not be complete */
     isChanging: () => Promise<boolean>;
+    /** Wait until everything npm has written is really on the disk */
+    flush: () => Promise<void>;
     /** List what is installed, with an ID of its content */
     list: () => Promise<{ id: string; list: PackageList | null }>;
     /**
@@ -52,6 +54,11 @@ export class PackageReader implements PackageSource {
     /** Whether npm is working right now, so the packages may not be complete */
     isChanging(): Promise<boolean> {
         return isNpmRunning(this.#rootDir);
+    }
+
+    /** Wait until everything npm has written is really on the disk */
+    flush(): Promise<void> {
+        return flushToDisk(this.#rootDir);
     }
 
     /** List what is installed, with an ID of its content */

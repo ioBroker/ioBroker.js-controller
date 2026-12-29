@@ -109,6 +109,11 @@ export class PackageSender {
      * @returns ID of the list
      */
     async #sendList(revision: string): Promise<string> {
+        if (revision !== this.#sent?.revision) {
+            // After a power failure the list of npm could be there, but not the content of the packages. This host would
+            // then look like it has the same as the other one
+            await this.#source.flush();
+        }
         const { id, list } = await this.#source.list();
         if (id !== this.#sent?.id) {
             this.#answers.clear();
