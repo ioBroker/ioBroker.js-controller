@@ -146,9 +146,11 @@ Other hosts of a multihost system can use the databases of the pair. They need t
 
 ### Admin
 
-The tab **Hosts** shows a symbol with two arrows at a host that belongs to a pair. It is green if the slave can take over at any time, yellow if something does not work there, and red if nobody could take over. A ring around it shows that something is being copied, and how much of it is done.
+The tab **Hosts** shows a symbol with two arrows at a host that belongs to a pair. It is green if the slave can take over at any time, blue if it can but does not have everything yet, yellow if something does not work there, and red if nobody could take over. A ring around it shows that something is being copied, and how much of it is done.
 
 A click opens everything about the pair:
+
+![Admin shows both hosts, their connections and what is being copied](img/redundancy-admin.png)
 
 - **The two hosts** with their role, versions, load, memory and disk, the connections between them, the router, and how much the master sends
 - **Synchronization**: objects, states, files, the directories of the instances and the adapters. Each one shows whether both hosts have the same, and if not, what is being copied, how much is missing and how long it takes. The directories and the adapters can be opened to see every single one
