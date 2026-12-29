@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@Voodoo2man) Added optional expected object types to the StateUsage interface for Health checks (#3816)
 * (@azkhh) Fixed `ENOENT: no such file or directory, uv_cwd` of processes started by an adapter, e.g. the backup of `backitup`, after `npm install` of another adapter had replaced the directory of the running instance: the instances and the controller enter their working directory again with every status report (#3716)
 * (@GermanBluefox) An adapter repository that was not downloaded completely is no longer stored, and one that was stored damaged is downloaded again
 * (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy`, so adapters can already say how they work in a redundant pair of hosts. js-controller does not use it yet
