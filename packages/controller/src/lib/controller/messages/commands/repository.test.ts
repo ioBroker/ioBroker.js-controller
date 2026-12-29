@@ -162,13 +162,24 @@ describe('getRepository and the files of the repositories', () => {
     let baseUrl: string;
     let served: { content: unknown; hash: string; /** Send only so many characters */ length?: number };
     let requests: string[];
+    /** How many of the next requests of the hash fail, and how */
+    let hashFailures: { count: number; status?: number };
 
     beforeEach(async () => {
         requests = [];
+        hashFailures = { count: 0 };
         server = http.createServer((req, res) => {
             requests.push(req.url!);
             res.setHeader('Content-Type', 'application/json');
-            if (req.url === '/sources-hash.json') {
+            if (req.url === '/sources-hash.json' && hashFailures.count > 0) {
+                hashFailures.count--;
+                if (hashFailures.status) {
+                    res.statusCode = hashFailures.status;
+                    res.end();
+                } else {
+                    req.socket.destroy();
+                }
+            } else if (req.url === '/sources-hash.json') {
                 res.end(JSON.stringify({ hash: served.hash }));
             } else if (req.url === '/sources.json') {
                 res.end(JSON.stringify(served.content).slice(0, served.length));
@@ -233,6 +244,83 @@ describe('getRepository and the files of the repositories', () => {
         // written for the signal of the forced update, with the time of the check
         assert.strictEqual(db.writes.get(SYSTEM_REPOSITORIES_ID), 1);
         assert.strictEqual(autoUpgradeAdapters.callCount, 0);
+    });
+
+    for (const [failure, status] of [
+        ['the connection is reset', undefined],
+        ['the server answers with 503', 503],
+    ] as const) {
+        it(`keeps the content and its hash when the hash cannot be read, because ${failure}`, async () => {
+            const old = { admin: { version: '7.0.0' } };
+            served = { hash: 'h2', content: { admin: { version: '7.1.0' } } };
+            hashFailures = { count: 3, status };
+            const { commands, db, sendTo, autoUpgradeAdapters } = await setup('stable', {
+                stable: {
+                    ...cached(old, `${baseUrl}/sources.json`),
+                    hash: 'h1',
+                    time: new Date(Date.now() - 60_000).toISOString(),
+                },
+            });
+
+            await commands.getRepository(request({ update: true }));
+
+            assert.deepStrictEqual(requests, Array(3).fill('/sources-hash.json'), 'the content is not downloaded');
+            assert.deepStrictEqual(sendTo.firstCall.args[2], old);
+            assert.strictEqual(storedRepositories(db).stable.hash, 'h1');
+            assert.strictEqual(autoUpgradeAdapters.callCount, 0);
+
+            // the server works again
+            await commands.getRepository(request({ update: true }));
+
+            assert.deepStrictEqual(sendTo.secondCall.args[2], served.content);
+            assert.strictEqual(storedRepositories(db).stable.hash, 'h2');
+        });
+    }
+
+    it('asks again for the hash after a failed request', async () => {
+        served = { hash: 'h1', content: { admin: { version: '7.1.0' } } };
+        hashFailures = { count: 1 };
+        const { commands, sendTo } = await setup('stable', {
+            stable: {
+                ...cached({ admin: { version: '7.0.0' } }, `${baseUrl}/sources.json`),
+                hash: 'h1',
+                time: new Date(Date.now() - 60_000).toISOString(),
+            },
+        });
+
+        await commands.getRepository(request({ update: true }));
+
+        assert.deepStrictEqual(requests, ['/sources-hash.json', '/sources-hash.json']);
+        assert.deepStrictEqual(sendTo.firstCall.args[2], { admin: { version: '7.0.0' } });
+    });
+
+    it('downloads a repository that has no hash file', async () => {
+        served = { hash: '', content: { mine: { version: '1.1.0' } } };
+        hashFailures = { count: 1, status: 404 };
+        const { commands, sendTo } = await setup('custom', {
+            custom: {
+                ...cached({ mine: { version: '1.0.0' } }, `${baseUrl}/sources.json`),
+                time: new Date(Date.now() - 60_000).toISOString(),
+            },
+        });
+
+        await commands.getRepository(request({ update: true }));
+
+        assert.deepStrictEqual(requests, ['/sources-hash.json', '/sources.json']);
+        assert.deepStrictEqual(sendTo.firstCall.args[2], served.content);
+    });
+
+    it('downloads a repository without stored content even if its hash cannot be read', async () => {
+        served = { hash: 'h1', content: { admin: { version: '7.1.0' } } };
+        hashFailures = { count: 3 };
+        const { commands, db, sendTo } = await setup('stable', {
+            stable: { link: `${baseUrl}/sources.json`, json: null },
+        });
+
+        await commands.getRepository(request());
+
+        assert.deepStrictEqual(sendTo.firstCall.args[2], served.content);
+        assert.deepStrictEqual(fileContent(db, 'stable.json.gz'), served.content);
     });
 
     it('downloads the repository again when its file is missing', async () => {
