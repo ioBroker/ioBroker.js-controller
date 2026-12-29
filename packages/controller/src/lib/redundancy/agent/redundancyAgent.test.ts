@@ -108,6 +108,7 @@ describe('Heartbeat', () => {
                 router: '127.0.0.1',
                 main: { address, partner },
                 direct: null,
+                serial: null,
                 isCopy,
                 port,
                 priority: 0,

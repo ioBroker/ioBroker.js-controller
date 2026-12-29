@@ -56,6 +56,13 @@ describe('Setup of a redundant pair', () => {
         });
     });
 
+    it('can use a serial line', () => {
+        const settings = createPairSettings({ ...args, serial: '/dev/serial0' }, network);
+        assert.deepEqual(settings.serial, { port: '/dev/serial0' });
+        assert.equal(settings.direct, undefined);
+        assert.match(getJoinCommand(settings, 'raspi'), / --serial \/dev\/serial0 /);
+    });
+
     it('refuses what cannot work', () => {
         const create = (change: object, local = network): unknown => createPairSettings({ ...args, ...change }, local);
         assert.throws(() => create({ shared: undefined }), /shared address is missing/);
@@ -65,6 +72,12 @@ describe('Setup of a redundant pair', () => {
         assert.throws(() => create({ partner: undefined }), /--partner is missing/);
         assert.throws(() => create({ partner: '192.168.1.11' }), /have to be different/);
         assert.throws(() => create({ direct: '10.0.0.1' }), /--direct-partner is missing/);
+        const inside = { direct: '192.168.1.21', directPartner: '192.168.1.22' };
+        assert.throws(() => create(inside), /direct line needs a network of its own/);
+        assert.throws(() => create({ serial: 'serial0' }), /not a serial port/);
+        assert.throws(() => create({ serial: '/dev/x; reboot' }), /not a serial port/);
+        const both = { serial: '/dev/serial0', direct: '10.0.0.1', directPartner: '10.0.0.2' };
+        assert.throws(() => create(both), /only be one direct line/);
         assert.throws(() => create({}, { ...network, router: null }), /--router is missing/);
         assert.throws(() => create({ key: '123' }), /64 hexadecimal digits/);
         assert.throws(() => create({ join: true }), /--key is missing/);

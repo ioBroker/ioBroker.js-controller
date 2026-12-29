@@ -13,4 +13,12 @@ export {
     type AdapterCompatibilityInput,
     type AdapterCompatibilityProblem,
 } from '@/lib/setup/adapterCompatibility.js';
+export {
+    checkPairAddresses,
+    getPairSetupInfo,
+    setupPair,
+    type PairArguments,
+    type PairSetupInfo,
+    type PairSetupResult,
+} from '@/lib/setup/setupRedundancy.js';
 export type * from '@/lib/_Types.js';

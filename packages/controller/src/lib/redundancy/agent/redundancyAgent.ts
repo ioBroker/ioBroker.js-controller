@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { RedundancyConfig } from '@/lib/redundancy/config.js';
+import type { RedundancyConfig, RedundancySerial } from '@/lib/redundancy/config.js';
 import {
     Election,
     type Heartbeat,
@@ -14,7 +14,8 @@ import {
 } from '@/lib/redundancy/election.js';
 import { CHANNELS, NO_DATA_EPOCH, getEpoch, type PairPosition } from '@/lib/redundancy/position.js';
 import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
-import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat } from './heartbeatSocket.js';
+import { HeartbeatSerial } from './heartbeatSerial.js';
+import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat, type HeartbeatLink } from './heartbeatSocket.js';
 import { STATUS_INTERVAL, receiveMessages, sendMessage, type ControllerMessage, type PairStatus } from './messages.js';
 import type { Network } from './network.js';
 import { PairStateFile } from './pairState.js';
@@ -101,7 +102,7 @@ interface ControllerSession {
  */
 export class RedundancyAgent {
     readonly #options: RedundancyAgentOptions;
-    readonly #sockets: Partial<Record<HeartbeatPath, HeartbeatSocket>> = {};
+    readonly #sockets: Partial<Record<HeartbeatPath, HeartbeatLink>> = {};
     /** When something arrived last */
     readonly #heardAt: Record<HeartbeatPath, number> = { main: -Infinity, direct: -Infinity };
     #server: net.Server | null = null;
@@ -147,6 +148,9 @@ export class RedundancyAgent {
                 );
             }
         }
+        if (config.serial) {
+            this.#openSerial(config.serial);
+        }
         this.#stopWatching = network.watchRouter(() => this.#session?.election.routerSeen(performance.now()));
 
         await fs.promises.mkdir(path.dirname(socketPath), { recursive: true });
@@ -162,6 +166,28 @@ export class RedundancyAgent {
             await fs.promises.chown(socketPath, owner.uid, owner.gid);
         }
         this.#log('info', 'Waiting for the controller');
+    }
+
+    /**
+     * Use a serial line as the direct one
+     *
+     * @param serial the port
+     */
+    #openSerial(serial: RedundancySerial): void {
+        let former: string | null = null;
+        this.#sockets.direct = new HeartbeatSerial(
+            serial,
+            message => this.#receive('direct', message),
+            error => {
+                if (error !== former) {
+                    former = error;
+                    const [level, state] = error
+                        ? (['warn', `does not work: ${error}`] as const)
+                        : (['info', 'works'] as const);
+                    this.#log(level, `The serial port ${serial.port} ${state}`);
+                }
+            },
+        );
     }
 
     /** Without them this host could not take over, and nobody would notice it before */
@@ -310,6 +336,7 @@ export class RedundancyAgent {
                 heartbeatInterval: HEARTBEAT_INTERVAL,
                 startWaitTime: config.startWaitTime,
                 outdatedWaitTime: config.outdatedWaitTime,
+                hasDirectData: !config.serial,
                 mayBeOutdated: this.#pairState.state.mayBeOutdated,
                 getPosition: () => session.position,
                 onRole: (role, reason, epoch) => this.#onRole(session, role, reason, epoch),
@@ -410,8 +437,22 @@ export class RedundancyAgent {
      */
     #receive(name: HeartbeatPath, message: Buffer): void {
         const heartbeat = decodeHeartbeat(message, this.#options.config.key);
+        const isSerial = name === 'direct' && !!this.#options.config.serial;
         if (!heartbeat) {
-            this.#warnAboutKey();
+            // a serial line is not protected against noise, and another key is noticed in the main network
+            if (!isSerial) {
+                this.#warnAboutKey();
+            }
+            return;
+        }
+        if (heartbeat.hostId === this.#hostId) {
+            if (!this.#isEchoLogged) {
+                this.#isEchoLogged = true;
+                this.#log(
+                    'warn',
+                    'This host hears itself on the serial line. TX of each host has to be connected with RX of the other one, and the port must not be used for a login',
+                );
+            }
             return;
         }
         this.#heardAt[name] = performance.now();
@@ -420,6 +461,7 @@ export class RedundancyAgent {
     }
 
     #isWarned = false;
+    #isEchoLogged = false;
 
     #warnAboutKey(): void {
         if (!this.#isWarned) {

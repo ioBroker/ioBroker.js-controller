@@ -52,7 +52,7 @@ A pair does not replace a backup: whatever is deleted on the master is deleted o
 - The databases `jsonl`, `file` or `redis`, also mixed (e.g. only the states in Redis). Both hosts need the same type. With Redis every host has its own server, and both have the same password
 - The packages `iproute2`, `iputils-ping` and `iputils-arping`: `sudo apt install iproute2 iputils-ping iputils-arping`
 - **Fixed addresses**, and a router that answers in the network. It decides which host is cut off if both do not hear each other
-- Recommended: a **direct line**, i.e. a network cable between both hosts, e.g. with a USB adapter. Without it a broken switch looks like a failed host
+- Recommended: a **direct line** between both hosts. This is a network cable, e.g. with a USB adapter, or a [serial line](#a-serial-line-as-the-direct-one), e.g. three wires between two Raspberry Pi. Without it a broken switch looks like a failed host
 
 | Address              | Example      | Use                                                      |
 | -------------------- | ------------ | -------------------------------------------------------- |
@@ -141,6 +141,36 @@ Then try it: move the role with `iobroker redundancy move`, and later pull the p
 Every device, app and browser has to use the shared address, e.g. the MQTT clients, the CCU (`callback address`), vis or the ioBroker app. Whoever uses the address of one host loses the connection when the role moves.
 
 Other hosts of a multihost system can use the databases of the pair. They need the shared address too, `iobroker multihost connect` gets it from the master by itself. Their instances go on during a takeover, they only cannot reach the databases for some seconds.
+
+### A serial line as the direct one
+
+Two Raspberry Pi can be connected with three wires. Only the heartbeats use them, about 3 KB per second, so nothing is copied over a serial line. If the main network does not work, the slave does not get changes until it is back. If the network cable of the master is pulled, the slave takes over as without a direct line, and the changes of the last seconds stay on the former master.
+
+| Host A              |                 | Host B              |
+| ------------------- | --------------- | ------------------- |
+| pin 8, GPIO 14, TX  | 1 kΩ in between | pin 10, GPIO 15, RX |
+| pin 10, GPIO 15, RX | 1 kΩ in between | pin 8, GPIO 14, TX  |
+| pin 6, GND          |                 | pin 6, GND          |
+
+- **Do not leave out the resistors.** Without them the host that is on feeds the one that is off through the data line
+- Keep the wires shorter than about 1 m. All pins work with 3.3 V only, never connect 5 V
+- If a radio module uses these pins, take two USB serial adapters with 3.3 V, connected the same way: TX with RX, RX with TX, GND with GND
+
+Switch on the port on both hosts and restart them:
+
+- Raspberry Pi 3 and 4: `sudo raspi-config`, _Interface Options_, _Serial Port_: login shell **no**, serial port hardware **yes**. The port is `/dev/serial0`
+- Raspberry Pi 5: add the line `dtparam=uart0=on` to `/boot/firmware/config.txt`. The port is `/dev/ttyAMA0`, as `/dev/serial0` is the small connector for debugging there
+- USB adapter: use its name in `/dev/serial/by-id`, it stays the same after a restart
+
+Then use `--serial` instead of `--direct` and `--direct-partner`. The port can have different names on both hosts:
+
+```bash
+iobroker redundancy setup --shared 192.168.1.10 --partner 192.168.1.12 --serial /dev/serial0
+```
+
+`iobroker redundancy status` shows whether the other host answers `on the direct line`. If not, `journalctl -u iobroker-redundancy` says what is wrong, e.g. that the host only hears itself.
+
+This was tested with simulated ports so far, not with real wires.
 
 ## Daily use
 
@@ -304,6 +334,7 @@ They are in `redundancy` of `iobroker-data/iobroker.json`. `iobroker redundancy 
 | `sharedAddress`         |         | the address with its prefix, e.g. `192.168.1.10/24`                                                                                                                             |
 | `router`                |         | address of the router                                                                                                                                                           |
 | `main`, `direct`        |         | `address` of this host and `partner`                                                                                                                                            |
+| `serial`                |         | Instead of `direct`: `port` of the serial line on this host, and `baudRate` if it is not 115200. Both hosts need the same speed                                                 |
 | `port`                  | 9002    | TCP for the copy, UDP for the heartbeats                                                                                                                                        |
 | `priority`              | 0       | if both hosts start with the same data, the higher one becomes the master                                                                                                       |
 | `startWaitTime`         | 30      | seconds a host waits for the other one before it starts alone                                                                                                                   |

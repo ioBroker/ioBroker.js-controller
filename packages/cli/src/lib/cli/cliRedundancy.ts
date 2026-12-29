@@ -1,18 +1,16 @@
-import { spawnSync } from 'node:child_process';
 import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
 import fs from 'fs-extra';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
 import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
+import { isAddressAnswering } from '@/lib/setup/pairNetwork.js';
 import {
-    createPairSettings,
-    getAgentService,
+    checkPairSetup,
     getJoinCommand,
-    getLoader,
     getLocalNetwork,
-    isPartnerRunning,
-    writePairState,
+    getOwnAgentService,
+    getServiceCommands,
+    readConfig,
+    savePairSettings,
     type PairArguments,
 } from '@/lib/setup/setupRedundancy.js';
 import { sendToHostFromCli } from './cliTools.js';
@@ -22,8 +20,6 @@ import * as CLI from './messages.js';
 
 /** How long the host may take to answer */
 const ANSWER_TIMEOUT_MS = 10_000;
-/** The commands that install the agent as a service */
-const SERVICE_FILE = '/etc/systemd/system/iobroker-redundancy.service';
 
 /** Answer of the redundancy agent */
 interface AgentAnswer {
@@ -93,18 +89,9 @@ export class CLIRedundancy extends CLICommand {
         command();
     }
 
-    /** Print the service of the agent. It runs as the user the settings belong to */
+    /** Print the service of the agent */
     #printService(): void {
-        const { uid } = fs.statSync(tools.getConfigFileName());
-        const { uid: ownUid, username } = os.userInfo();
-        process.stdout.write(
-            getAgentService({
-                controllerDir: tools.getControllerDir(),
-                nodePath: process.execPath,
-                loader: getLoader(process.execPath),
-                user: uid === ownUid ? username : `${uid}`,
-            }),
-        );
+        process.stdout.write(getOwnAgentService());
         this.options.callback();
     }
 
@@ -112,46 +99,19 @@ export class CLIRedundancy extends CLICommand {
     async #setup(): Promise<void> {
         const { callback } = this.options;
         const options = this.options as PairArguments & { hostname?: string };
-        if (process.platform !== 'linux') {
-            console.error('A redundant pair only works on Linux yet.');
-            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
-        }
-        const file = tools.getConfigFileName();
-        const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
-        const former = config.redundancy;
-        if (!options.key && !options.join && former?.enabled && former.key) {
-            // The other host may have it already. After the end of a pair it must not have it: the data of its former
-            // partner would look like the newer one
-            options.key = former.key;
-        }
-        const isNewPair = !options.key;
+        const former = readConfig().redundancy;
         let settings;
         try {
-            const missing = tools.findMissingPrograms();
-            if (missing.length) {
-                throw new Error(`please install the missing programs first: sudo apt install ${missing.join(' ')}`);
-            }
-            const problems = tools.findPairDatabaseProblems(config);
-            if (problems.length) {
-                throw new Error(problems.join('; '));
-            }
-            settings = createPairSettings(options, getLocalNetwork());
+            settings = await checkPairSetup(options);
         } catch (e) {
             console.error(`Cannot set up the pair: ${e.message}`);
-            return void callback(EXIT_CODES.INVALID_ARGUMENTS);
-        }
-        if (isNewPair && (await isPartnerRunning(settings))) {
-            // it does not know the new key, so both would work alone. And later its data would be replaced
-            console.error(
-                `Cannot set up the pair: ${settings.main.partner} is running and still belongs to a pair. To use its data here, run "iobroker redundancy setup" there, it shows the command for this host. To use the data of this host, run "iobroker redundancy disable" there and restart ioBroker.`,
-            );
             return void callback(EXIT_CODES.INVALID_ARGUMENTS);
         }
         const formerName = tools.getHostName();
         const name = options.hostname ?? formerName;
         if (settings.copy || name === formerName) {
             // a host that joins gets the instances of the other one
-            return this.#writeSettings(settings, name);
+            return void this.#writeSettings(settings, name);
         }
         if (former?.enabled) {
             console.error(
@@ -162,7 +122,7 @@ export class CLIRedundancy extends CLICommand {
         // else the instances would belong to a host that does not exist anymore, and nobody would start them
         new CLIHost({
             ...this.options,
-            callback: exitCode => (exitCode ? callback(exitCode) : this.#writeSettings(settings, name)),
+            callback: exitCode => (exitCode ? callback(exitCode) : void this.#writeSettings(settings, name)),
         }).renameHost(formerName, name);
     }
 
@@ -172,47 +132,29 @@ export class CLIRedundancy extends CLICommand {
      * @param settings the settings of the pair
      * @param name the common name of both hosts
      */
-    #writeSettings(settings: ReturnType<typeof createPairSettings>, name: string): void {
+    async #writeSettings(settings: Awaited<ReturnType<typeof checkPairSetup>>, name: string): Promise<void> {
         const { callback } = this.options;
-        const file = tools.getConfigFileName();
-        const config: ioBroker.IoBrokerJson = fs.readJSONSync(file);
-        const former = config.redundancy;
-        config.system.hostname = name;
-        // what the user has added by hand stays
-        const { port, priority, startWaitTime, outdatedWaitTime, instanceStartInterval } = former ?? {};
-        config.redundancy = JSON.parse(
-            JSON.stringify({ port, priority, startWaitTime, outdatedWaitTime, instanceStartInterval, ...settings }),
-        );
-        if (settings.copy) {
-            // the data of a former pair must not count
-            writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: false });
-        } else if (!former?.enabled) {
-            // Its data counts more than everything the other host has, even if that is from a former pair with this one
-            writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: true, isRestored: true });
-        }
-        fs.writeFileSync(file, JSON.stringify(config, null, 2));
+        savePairSettings(settings, name);
 
-        const { main, sharedAddress, router } = settings;
-        const isAnswering = spawnSync('ping', ['-n', '-c', '3', '-i', '0.3', '-W', '1', router]).status === 0;
-        // it is enough if it has told its address, not every router answers to ping
-        if (
-            !isAnswering &&
-            !spawnSync('ip', ['neigh', 'show', router], { encoding: 'utf8' }).stdout?.includes(' lladdr ')
-        ) {
+        const { main, sharedAddress, router, direct, serial } = settings;
+        if (!(await isAddressAnswering(router))) {
             console.warn(
                 `WARNING: The router ${router} does not answer. No host can take over if it does not see the router, so please check the address (--router).`,
             );
+        }
+        if (direct && !getLocalNetwork().addresses.some(({ address }) => address === direct.address)) {
+            console.warn(
+                `WARNING: This host does not have the address ${direct.address} yet. The direct line works as soon as you have given it to a network card.`,
+            );
+        }
+        if (serial && !fs.existsSync(serial.port)) {
+            console.warn(`WARNING: This host does not have the serial port ${serial.port} yet.`);
         }
         console.log(`This host ${main.address} works together with ${main.partner} now, both have the name "${name}".`);
         console.log(`The devices use the address ${sharedAddress}, the router is ${router}.`);
         console.log('');
         console.log('Install the agent on this host and restart ioBroker:');
-        console.log(`    iobroker redundancy service | sudo tee ${SERVICE_FILE}`);
-        console.log('    sudo systemctl daemon-reload');
-        console.log('    sudo systemctl enable iobroker-redundancy');
-        // it can be running already with other settings
-        console.log('    sudo systemctl restart iobroker-redundancy');
-        console.log('    iobroker restart');
+        getServiceCommands().forEach(command => console.log(`    ${command}`));
         if (settings.copy) {
             console.log('');
             console.log('This host gets all objects, states and files of the other one. Its own ones are replaced.');
@@ -220,6 +162,9 @@ export class CLIRedundancy extends CLICommand {
             console.log('');
             console.log('Then run this on the other host. It contains the key of the pair, so keep it secret:');
             console.log(`    ${getJoinCommand(settings, name)}`);
+            if (serial) {
+                console.log('If the serial port has another name there, change --serial.');
+            }
         }
         callback();
     }
@@ -298,7 +243,7 @@ export class CLIRedundancy extends CLICommand {
                 console.log(`The slave answers:           ${yesNo(await get('partner'))}`);
                 console.log(`  in the main network:       ${yesNo(await get('mainNetwork'))}`);
                 console.log(
-                    `  on the direct line:        ${settings.direct ? yesNo(await get('directLine')) : 'not configured'}`,
+                    `  on the direct line:        ${settings.direct || settings.serial ? yesNo(await get('directLine')) : 'not configured'}`,
                 );
                 console.log(`The master sees the router:  ${yesNo(await get('router'))}`);
                 const partnerRouter = await get('partnerRouter');

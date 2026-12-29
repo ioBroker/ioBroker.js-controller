@@ -7,6 +7,8 @@ const REPEAT = Number(process.env.REPEAT) || 1;
 const KEEP_PAIR = !!process.env.KEEP_PAIR;
 /** Whether the objects are in Redis */
 const IS_REDIS = process.env.DATABASE === 'redis';
+/** Whether the direct line is a serial one, which only transports heartbeats */
+const IS_SERIAL = process.env.LINE === 'serial';
 /** Changes of this time can get lost with Redis if the master fails, in ms */
 const REDIS_LOSS = 1_000;
 /** A host that works alone writes its databases to the disk this often, in ms. What is newer is lost if it fails */
@@ -334,8 +336,10 @@ describe('Redundant pair in containers', function () {
             };
             const setup = (host: HostName, ...args: string[]): Promise<string> => {
                 const [own, other] = host === 'a' ? [11, 12] : [12, 11];
-                const options = `--shared 172.30.0.10 --router 172.30.0.254 --hostname pair --partner 172.30.0.${other}
-                    --direct 172.31.0.${own} --direct-partner 172.31.0.${other}`;
+                const line = IS_SERIAL
+                    ? '--serial /dev/ttyPair'
+                    : `--direct 172.31.0.${own} --direct-partner 172.31.0.${other}`;
+                const options = `--shared 172.30.0.10 --router 172.30.0.254 --hostname pair --partner 172.30.0.${other} ${line}`;
                 return pair.runCli(host, 'redundancy', 'setup', ...options.split(/\s+/), ...args);
             };
             const getKey = async (host: HostName): Promise<string> =>

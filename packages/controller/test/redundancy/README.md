@@ -17,19 +17,20 @@ npm run test-redundancy
 
 These environment variables change what happens:
 
-| Variable | Effect |
-|---|---|
-| `DATABASE` | `jsonl` (default), `redis`, or `mixed`: only the states are in Redis |
-| `REPEAT` | How often every failure is tested, e.g. `REPEAT=50` for a whole night |
-| `KEEP_PAIR=1` | The pair keeps running after the tests |
+| Variable      | Effect                                                                                              |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE`    | `jsonl` (default), `redis`, or `mixed`: only the states are in Redis                                |
+| `LINE`        | `network` (default), or `serial`: the direct line is a serial one, which only transports heartbeats |
+| `REPEAT`      | How often every failure is tested, e.g. `REPEAT=50` for a whole night                               |
+| `KEEP_PAIR=1` | The pair keeps running after the tests                                                              |
 
 The title of every test shows for how long the device got no command from an instance that does not know the redundancy (cold), from a prepared one (hot), and from the ordinary host. `docker logs iob-pair-a-1` shows the log of a host.
 
-| Container | Main network | Direct line |
-|---|---|---|
-| shared address | 172.30.0.10 | |
-| `a` | 172.30.0.11 | 172.31.0.11 |
-| `b` | 172.30.0.12 | 172.31.0.12 |
-| `c`, the ordinary host | 172.30.0.13 | |
-| `device` | 172.30.0.20 | |
-| `router` | 172.30.0.254 | |
+| Container              | Main network | Direct line |
+| ---------------------- | ------------ | ----------- |
+| shared address         | 172.30.0.10  |             |
+| `a`                    | 172.30.0.11  | 172.31.0.11 |
+| `b`                    | 172.30.0.12  | 172.31.0.12 |
+| `c`, the ordinary host | 172.30.0.13  |             |
+| `device`               | 172.30.0.20  |             |
+| `router`               | 172.30.0.254 |             |

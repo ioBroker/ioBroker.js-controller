@@ -113,6 +113,8 @@ export interface SimulationOptions {
     seed: number;
     /** Priority of the hosts */
     priority?: { A: number; B: number };
+    /** The direct line is a serial one, so it only transports heartbeats */
+    isSerial?: boolean;
 }
 
 /**
@@ -159,6 +161,8 @@ export class Simulation {
 
     time = 0;
     readonly #priority: { A: number; B: number };
+    /** The direct line only transports heartbeats */
+    readonly isSerial: boolean;
     /** Events, sorted by their time when the next one is needed */
     readonly #events: { time: number; order: number; run: () => void }[] = [];
     #order = 0;
@@ -177,6 +181,7 @@ export class Simulation {
     constructor(options: SimulationOptions) {
         this.random = createRandom(options.seed);
         this.#priority = options.priority ?? { A: 0, B: 0 };
+        this.isSerial = !!options.isSerial;
         this.hosts = { A: new SimulatedHost('A', this.random), B: new SimulatedHost('B', this.random) };
     }
 
@@ -394,6 +399,7 @@ export class Simulation {
                 session: `${host.name}${host.starts}`,
                 priority: this.#priority[host.name],
                 random: this.random,
+                hasDirectData: !this.isSerial,
                 mayBeOutdated: host.disk.mayBeOutdated,
                 getPosition: () => {
                     const { position } = process.log;
@@ -561,6 +567,15 @@ export class Simulation {
     }
 
     /**
+     * Whether the hosts can copy the changes
+     *
+     * @param host one host
+     */
+    #hasDataPath(host: SimulatedHost): boolean {
+        return this.#hasPath(host, 'main') || (!this.isSerial && this.#hasPath(host, 'direct'));
+    }
+
+    /**
      * Whether a host reaches the main network, and so the devices
      *
      * @param host the host
@@ -577,8 +592,7 @@ export class Simulation {
     #connect(host: SimulatedHost): void {
         const process = host.process!;
         const partner = this.partnerOf(host);
-        const path = (['main', 'direct'] as const).find(path => this.#hasPath(host, path));
-        if (process.election.role !== 'slave' || process.connection || !path || !partner.process) {
+        if (process.election.role !== 'slave' || process.connection || !this.#hasDataPath(host) || !partner.process) {
             return;
         }
         process.connection = partner.process.connection = ++this.#connections;
@@ -588,7 +602,7 @@ export class Simulation {
     /** Close the connection if the process or the last path is gone */
     #checkConnections(): void {
         const { A, B } = this.hosts;
-        if (!A.process || !B.process || !(this.#hasPath(A, 'main') || this.#hasPath(A, 'direct'))) {
+        if (!A.process || !B.process || !this.#hasDataPath(A)) {
             this.#closeConnection();
         }
     }
@@ -686,7 +700,9 @@ export class Simulation {
 
     #send(host: SimulatedHost, path: 'direct' | 'main', run: () => void): void {
         const deliver = this.#forProcess(host, run);
-        this.#at(0.5 + this.random() * 5, () => {
+        // a heartbeat needs about 80 ms on a serial line
+        const delay = this.isSerial && path === 'direct' ? 60 + this.random() * 60 : 0.5 + this.random() * 5;
+        this.#at(delay, () => {
             // what is on its way when the cable is cut does not arrive
             if (this.#hasPath(host, path)) {
                 deliver();

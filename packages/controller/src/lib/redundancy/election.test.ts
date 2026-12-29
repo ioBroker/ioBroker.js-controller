@@ -73,11 +73,15 @@ function simulate(title: string, test: (sim: Simulation, A: SimulatedHost, B: Si
     it(title, function () {
         this.timeout(30 * MINUTE);
         for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed++) {
-            const sim = new Simulation({ seed, priority: { A: 1, B: 0 } });
-            try {
-                test(sim, sim.hosts.A, sim.hosts.B);
-            } catch (e) {
-                throw new Error(`Seed ${seed}: ${e.message}\n${sim.history.slice(-HISTORY).join('\n')}`, { cause: e });
+            for (const isSerial of [false, true]) {
+                const sim = new Simulation({ seed, priority: { A: 1, B: 0 }, isSerial });
+                try {
+                    test(sim, sim.hosts.A, sim.hosts.B);
+                } catch (e) {
+                    const history = sim.history.slice(-HISTORY).join('\n');
+                    const line = isSerial ? ', serial line' : '';
+                    throw new Error(`Seed ${seed}${line}: ${e.message}\n${history}`, { cause: e });
+                }
             }
         }
     });
@@ -364,7 +368,9 @@ describe('Election of the master', () => {
             startPair(sim);
             sim.break('main cable A');
             sim.runUntil(() => sim.master === B, 5_000);
-            assert.ok(B.process!.log.since(A.process!.log.position), 'the slave has every change of the master');
+            // a serial line cannot transport the last changes
+            const hasAll = !!B.process!.log.since(A.process!.log.position);
+            assert.ok(hasAll || sim.isSerial, 'the slave has every change of the master');
             assert.equal(sim.longestOverlap, 0);
 
             sim.run(MINUTE);

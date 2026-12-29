@@ -1,7 +1,18 @@
+import {
+    checkPairAddresses,
+    getPairSetupInfo,
+    setupPair,
+    type PairArguments,
+    type PairSetupInfo,
+} from '@iobroker/js-controller-cli';
+import { listSerialPorts, type SerialPort } from '@/lib/redundancy/deviceCheck.js';
 import type { MessageBus } from '@/lib/controller/messages/messageBus.js';
 import type { HostCommand, HostCommandHandler } from '@/lib/controller/messages/hostMessageHandler.js';
 import type { PairStatusReporter } from '@/lib/redundancy/pairStatusReporter.js';
 import type { RedundancyManager } from '@/lib/redundancy/redundancyManager.js';
+
+/** A pair does not have more than these addresses */
+const MAX_ADDRESSES = 10;
 
 /** Everything the host commands for a redundant pair need */
 export interface RedundancyCommandsDeps {
@@ -60,6 +71,44 @@ async function answerWith(
     }
 }
 
+/** Answer of `redundancySetupInfo` */
+export interface RedundancySetupInfo extends PairSetupInfo {
+    /** The serial ports of this host. One of them can be used for a serial line */
+    serialPorts: SerialPort[];
+}
+
+/** Content of the message `redundancySetup`: what the user says about the pair */
+export interface RedundancySetupMessage extends PairArguments {
+    /** Name of the other host if this one joins */
+    hostname?: string;
+}
+
+/** The names of all settings in a {@link RedundancySetupMessage}. Everything else in the message is ignored */
+const SETUP_ARGUMENTS = [
+    'shared',
+    'address',
+    'partner',
+    'router',
+    'direct',
+    'directPartner',
+    'serial',
+    'key',
+    'hostname',
+] as const;
+
+/**
+ * Get what the user says about a pair. An empty field in a dialog means that it is not set
+ *
+ * @param message content of the message
+ */
+function readSetupMessage(message: unknown): RedundancySetupMessage {
+    const source = (message ?? {}) as Record<string, unknown>;
+    const texts = SETUP_ARGUMENTS.map(name => [name, source[name]]).filter(
+        ([, value]) => typeof value === 'string' && value,
+    );
+    return { ...Object.fromEntries(texts), join: source.join === true };
+}
+
 /**
  * Create the host commands for a redundant pair
  *
@@ -74,5 +123,23 @@ export function createRedundancyCommands(deps: RedundancyCommandsDeps): Record<s
             answerWith(deps, msg, () =>
                 deps.pair?.syncPackages().then(error => (error === null ? { result: 'ok' } : { error })),
             ),
+        // everything a host has to offer for a pair, also if it does not belong to one yet
+        redundancySetupInfo: msg =>
+            answerWith(deps, msg, async (): Promise<RedundancySetupInfo> => ({
+                ...(await getPairSetupInfo()),
+                serialPorts: await listSerialPorts(),
+            })),
+        redundancyCheckAddresses: msg =>
+            answerWith(deps, msg, async () => {
+                const { addresses } = (msg.message ?? {}) as unknown as { addresses?: unknown };
+                const list = Array.isArray(addresses) ? addresses.filter(address => typeof address === 'string') : [];
+                return { answers: await checkPairAddresses(list.slice(0, MAX_ADDRESSES)) };
+            }),
+        // writes the settings, they are used after the next start
+        redundancySetup: msg =>
+            answerWith(deps, msg, () => {
+                const { hostname, ...args } = readSetupMessage(msg.message);
+                return setupPair(args, hostname);
+            }),
     };
 }

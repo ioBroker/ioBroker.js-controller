@@ -14,6 +14,7 @@ services:
     environment:
       HOST_NAME: a
       DATABASE: ${DATABASE:-jsonl}
+      LINE: ${LINE:-network}
       PAIR_KEY: &key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
     networks:
       main: { ipv4_address: 172.30.0.11 }
@@ -23,6 +24,7 @@ services:
     environment:
       HOST_NAME: b
       DATABASE: ${DATABASE:-jsonl}
+      LINE: ${LINE:-network}
       PAIR_KEY: *key
     networks:
       main: { ipv4_address: 172.30.0.12 }

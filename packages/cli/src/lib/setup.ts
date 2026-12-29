@@ -202,6 +202,10 @@ function initYargs(): ReturnType<typeof yargs> {
                             describe: 'Address of the other host on the direct line',
                             type: 'string',
                         },
+                        serial: {
+                            describe: 'Serial port of this host if the direct line is a serial one, e.g. /dev/serial0',
+                            type: 'string',
+                        },
                         join: { describe: 'This host gets the data of the other one', type: 'boolean' },
                         key: { describe: 'Key of the pair, only to join', type: 'string' },
                         hostname: {

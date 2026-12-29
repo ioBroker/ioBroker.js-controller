@@ -34,8 +34,20 @@ export function decodeHeartbeat(message: Buffer, key: Buffer): Heartbeat | null 
     return JSON.parse(content.toString());
 }
 
+/** A connection for heartbeats */
+export interface HeartbeatLink {
+    /**
+     * Send a message to the partner. If this is not possible, the partner just does not hear this host
+     *
+     * @param message the message
+     */
+    send: (message: Buffer) => void;
+    /** Do not send and receive anymore */
+    close: () => void;
+}
+
 /** Sends and receives heartbeats on one path. It opens itself again after every failure */
-export class HeartbeatSocket {
+export class HeartbeatSocket implements HeartbeatLink {
     readonly #path: RedundancyPath;
     readonly #port: number;
     readonly #onMessage: (message: Buffer) => void;

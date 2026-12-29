@@ -749,6 +749,10 @@
           "$ref": "#/definitions/RedundancyPath",
           "description": "Addresses of both hosts on the direct line between them"
         },
+        "serial": {
+          "$ref": "#/definitions/RedundancySerial",
+          "description": "The direct line is a serial one, e.g. three wires between two Raspberry Pi. It cannot be used with `direct`"
+        },
         "port": {
           "type": "number",
           "description": "TCP port for the copy of the databases and UDP port for the heartbeats. Absent: 9002"
@@ -802,6 +806,24 @@
       ],
       "additionalProperties": false,
       "description": "A connection between the two hosts of a redundant pair"
+    },
+    "RedundancySerial": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "string",
+          "description": "The port on this host, e.g. `/dev/serial0`"
+        },
+        "baudRate": {
+          "type": "number",
+          "description": "Speed in bits per second, the same on both hosts. Absent: 115200"
+        }
+      },
+      "required": [
+        "port"
+      ],
+      "additionalProperties": false,
+      "description": "A serial line between the two hosts of a redundant pair. It only transports heartbeats, as it is too slow for data"
     }
   }
 }

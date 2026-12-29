@@ -54,7 +54,10 @@ export interface PairStatusReporterOptions {
     /** The pair */
     pair: ReportedPair;
     /** Settings of the pair in iobroker.json */
-    settings: Pick<NonNullable<ioBroker.IoBrokerJson['redundancy']>, 'main' | 'direct' | 'router' | 'sharedAddress'>;
+    settings: Pick<
+        NonNullable<ioBroker.IoBrokerJson['redundancy']>,
+        'main' | 'direct' | 'serial' | 'router' | 'sharedAddress'
+    >;
     /** The states database */
     states: Pick<StatesClient, 'getState' | 'setState' | 'subscribe'>;
     /** ID of the host object */
@@ -284,7 +287,7 @@ export class PairStatusReporter {
         this.#checkEvent('partner', !!status?.partner, partner);
         if (status?.partner) {
             this.#checkEvent('mainNetwork', status.paths.main, partner);
-            if (settings.direct) {
+            if (this.#hasDirectLine) {
                 this.#checkEvent('directLine', status.paths.direct, partner);
             }
             this.#checkEvent('router', status.partner.isRouterVisible, partner);
@@ -387,6 +390,12 @@ export class PairStatusReporter {
         }
     }
 
+    /** Whether there is a second connection, by network or serial */
+    get #hasDirectLine(): boolean {
+        const { direct, serial } = this.#options.settings;
+        return !!(direct || serial);
+    }
+
     #report(): void {
         const { pair, settings } = this.#options;
         const { status, slaveInfo, behind, instancesOfPartner, foldersNotCopied } = pair;
@@ -406,7 +415,7 @@ export class PairStatusReporter {
         this.#write('synchronized', this.isRedundant);
         this.#write('partner', !!status?.partner);
         this.#write('mainNetwork', !!status?.paths.main);
-        this.#write('directLine', settings.direct ? !!status?.paths.direct : null);
+        this.#write('directLine', this.#hasDirectLine ? !!status?.paths.direct : null);
         this.#write('router', !!status?.isRouterVisible);
         this.#write('partnerRouter', !!status?.partner?.isRouterVisible);
         this.#write('behind', behind);
@@ -453,7 +462,7 @@ export class PairStatusReporter {
         if (!status?.paths.main) {
             return `The other host ${partner} does not answer in the main network, only on the direct line`;
         }
-        if (settings.direct && !status.paths.direct) {
+        if (this.#hasDirectLine && !status.paths.direct) {
             return `The direct line to the other host ${partner} does not work`;
         }
         if (status.missingPrograms?.length) {

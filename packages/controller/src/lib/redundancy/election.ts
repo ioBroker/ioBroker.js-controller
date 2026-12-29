@@ -25,6 +25,12 @@ export type RedundancyRole = 'starting' | 'master' | 'slave';
  */
 const ADDRESS_EXPIRY_TIME = 1_500;
 
+/**
+ * If the hosts only hear each other on a serial line, the slave can take over with data that was complete within this
+ * time, in ms. A host needs up to 3 seconds to find out that it is cut off
+ */
+const RECENT_COPY_TIME = 5_000;
+
 /** Why a host has become the master although its partner can have newer data. The user has to know it */
 export const REASON_OUTDATED = 'No other host found, it may have newer data';
 
@@ -53,6 +59,8 @@ export interface Heartbeat {
     router: boolean;
     /** The sender was the master and gives the role to the receiver, as soon as that has all changes */
     yields: boolean;
+    /** Whether the sender had everything until a moment ago. It can take over if the last changes cannot be copied */
+    hasRecentCopy?: boolean;
 }
 
 /** Options of the {@link Election} */
@@ -73,6 +81,8 @@ export interface ElectionOptions {
     startWaitTime?: number;
     /** The same if the partner can have newer data. `Infinity` if only the user may decide it */
     outdatedWaitTime?: number;
+    /** Whether the changes can be copied on the direct line too. A serial one is too slow for it. Default: true */
+    hasDirectData?: boolean;
     /** What {@link Election.mayBeOutdated} said before this host was started */
     mayBeOutdated?: boolean;
     /** Milliseconds the partner has to get the last changes if the master gives its role away */
@@ -149,6 +159,7 @@ export class Election {
     readonly #handoverTime: number;
     readonly #addressCheckInterval: number;
     readonly #random: () => number;
+    readonly #hasDirectData: boolean;
     readonly #getPosition: ElectionOptions['getPosition'];
     readonly #onRole: ElectionOptions['onRole'];
 
@@ -185,6 +196,8 @@ export class Election {
     #synchronized = false;
     /** Slave: since when it is synchronized. The master has to know it, else it does not stop for this slave */
     #synchronizedSince = -Infinity;
+    /** Slave: when it was synchronized the last time */
+    #synchronizedAt = -Infinity;
     /** Slave: what it has to reach to be synchronized */
     #target: { position: PairPosition; since: number } | null = null;
     /** When the network was asked for the shared address, null if there is no question open */
@@ -228,6 +241,7 @@ export class Election {
         this.#handoverTime = options.handoverTime ?? 10_000;
         this.#addressCheckInterval = options.addressCheckInterval ?? 5_000;
         this.#random = options.random ?? Math.random;
+        this.#hasDirectData = options.hasDirectData ?? true;
         this.#getPosition = options.getPosition;
         this.#onRole = options.onRole;
 
@@ -540,7 +554,27 @@ export class Election {
             synchronized: this.synchronized,
             router: this.#seesRouter(now),
             yields: this.yields,
+            ...(!this.#hasDirectData && { hasRecentCopy: this.#hasRecentCopy(now) }),
         };
+    }
+
+    /**
+     * Whether this slave had everything until a moment ago. Without a master this ends too, so nobody takes over with it
+     * much later
+     *
+     * @param now the current time
+     */
+    #hasRecentCopy(now: number): boolean {
+        return now - this.#synchronizedAt < RECENT_COPY_TIME;
+    }
+
+    /**
+     * Whether both hosts hear each other in the main network
+     *
+     * @param now the current time
+     */
+    #isConnected(now: number): boolean {
+        return now - this.#connectedAt < this.#leaseTime;
     }
 
     /**
@@ -612,16 +646,20 @@ export class Election {
         }
 
         this.#cutOffSince = !router && partner?.router ? (this.#cutOffSince ?? now) : null;
-        if (!partner?.synchronized) {
-            // with a pulled cable it takes the other path for the data, and has everything again a moment later
-            this.#moveRequested = false;
-            return;
-        }
         // If both hosts hear each other in the main network, the cable is not the reason: some routers just do not answer
         // to everything. The devices are still there, and they would be without a master while the role moves
-        const isConnected = now - this.#connectedAt < this.#leaseTime;
+        const isConnected = this.#isConnected(now);
         const maxTime = isConnected ? this.#startWaitTime : this.#leaseTime;
         const isCutOff = this.#cutOffSince !== null && now - this.#cutOffSince >= maxTime;
+        if (!partner?.synchronized) {
+            // With a pulled cable it takes the other path for the data, and has everything again a moment later. A serial
+            // line cannot do this. Then the last changes get lost, as without the line
+            const isLastChance = !this.#hasDirectData && !isConnected && isCutOff && partner?.hasRecentCopy;
+            this.#moveRequested = false;
+            if (!isLastChance) {
+                return;
+            }
+        }
         if (this.#moveRequested || isCutOff) {
             const reason = isCutOff ? 'Only the other host sees the router' : 'The user moves the role';
             this.#lookForPartner(now, reason, router ? this.#startWaitTime : null, true);
@@ -652,6 +690,9 @@ export class Election {
         }
 
         if (partner.role === 'master') {
+            if (this.#synchronized) {
+                this.#synchronizedAt = now;
+            }
             if (this.#role !== 'slave') {
                 const hasYielded = this.yields;
                 this.#setRole(now, 'slave', 'The other host is the master');
@@ -668,7 +709,7 @@ export class Election {
         }
         // Nobody is the master. The partner decides the same way, so it has to know the data of this host first
         const echoed = now - this.#echoedAt < this.#leaseTime && this.#echoedAt >= this.#claimSince;
-        if (echoed && this.#isBetterThan(partner, position)) {
+        if (echoed && this.#isBetterThan(now, partner, position)) {
             this.#becomeMaster(
                 now,
                 partner.yields ? 'The other host gives its role away' : 'This host has the best data',
@@ -705,10 +746,11 @@ export class Election {
      * @param partner last heartbeat of the partner
      * @param partner.role
      * @param partner.synchronized
+     * @param partner.hasRecentCopy
      */
-    #canBecomeMaster({ role, synchronized }: Heartbeat): boolean {
+    #canBecomeMaster({ role, synchronized, hasRecentCopy }: Heartbeat): boolean {
         // while it is still looking for a master, it starts alone after some time
-        return role === 'starting' || (role === 'slave' && synchronized);
+        return role === 'starting' || (role === 'slave' && (synchronized || !!hasRecentCopy));
     }
 
     /**
@@ -764,12 +806,17 @@ export class Election {
     /**
      * Whether this host becomes the master if there is none
      *
+     * @param now the current time
      * @param partner heartbeat of the partner
      * @param position position of this host
      */
-    #isBetterThan(partner: Heartbeat, position: PairPosition): boolean {
+    #isBetterThan(now: number, partner: Heartbeat, position: PairPosition): boolean {
         if (this.#yieldsUntil !== null) {
             return false;
+        }
+        if (partner.yields && !this.#hasDirectData && !this.#isConnected(now) && this.#hasRecentCopy(now)) {
+            // it cannot send its last changes, and it does not reach the devices anymore
+            return true;
         }
         const difference =
             comparePositions(position, partner.position) ||
@@ -822,6 +869,7 @@ export class Election {
     #setRole(now: number, role: RedundancyRole, reason: string): void {
         this.#role = role;
         this.#synchronized = false;
+        this.#synchronizedAt = -Infinity;
         this.#target = null;
         this.#yieldsUntil = null;
         this.#addressInUse = 0;

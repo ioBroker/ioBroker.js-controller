@@ -23,6 +23,42 @@ export async function listDevices(root = '/dev'): Promise<string[]> {
     return [...fixed, ...ports].sort();
 }
 
+/** A serial port that could connect both hosts of a pair */
+export interface SerialPort {
+    /** Its path, one that stays the same after a restart if possible */
+    port: string;
+    /** Name of the device if the path is a link to it, e.g. `ttyAMA0` */
+    device: string;
+    /** Whether Linux writes its messages to it. Then there is a login on it too, and nothing else works */
+    isConsole: boolean;
+}
+
+/**
+ * List the serial ports of this host. On a Raspberry Pi `serial0` is the one on the pins 8 and 10, but on model 5 it is
+ * the small connector between the HDMI ports
+ *
+ * @param root the directory of the devices, only for tests
+ * @param consoles file with the names of the consoles, only for tests
+ */
+export async function listSerialPorts(
+    root = '/dev',
+    consoles = '/sys/class/tty/console/active',
+): Promise<SerialPort[]> {
+    const active = (await fs.readFile(consoles, 'utf8').catch(() => '')).trim().split(/\s+/);
+    const primary = path.join(root, 'serial0');
+    const hasPrimary = await fs.access(primary).then(
+        () => true,
+        () => false,
+    );
+    const ports = [...(hasPrimary ? [primary] : []), ...(await listDevices(root))];
+    return Promise.all(
+        ports.map(async port => {
+            const device = path.basename(await fs.realpath(port).catch(() => port));
+            return { port, device, isConsole: active.includes(device) };
+        }),
+    );
+}
+
 /**
  * Find the devices the instances use, but which are not connected to this host, e.g. a USB stick. The user should know
  * it before the other host fails

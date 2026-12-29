@@ -21,14 +21,15 @@ permissions:
 
 jobs:
   pair:
-    name: Pair in containers with ${{ matrix.database }}
+    name: Pair in containers with ${{ matrix.pair }}
     if: github.repository == 'ioBroker/ioBroker.js-controller'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        database: [jsonl, redis, mixed]
+        # `serial` is jsonl with a serial line as the direct one
+        pair: [jsonl, redis, mixed, serial]
 
     steps:
       - uses: actions/checkout@v7
@@ -43,7 +44,7 @@ jobs:
         run: npm run build
 
       - name: Simulate failures
-        if: matrix.database == 'jsonl'
+        if: matrix.pair == 'jsonl'
         run: npx mocha src/lib/redundancy/election.test.ts --exit
         working-directory: packages/controller
         env:
@@ -52,16 +53,17 @@ jobs:
       - name: Test the pair
         run: npm run test-redundancy
         env:
-          DATABASE: ${{ matrix.database }}
+          DATABASE: ${{ matrix.pair == 'serial' && 'jsonl' || matrix.pair }}
+          LINE: ${{ matrix.pair == 'serial' && 'serial' || 'network' }}
           REPEAT: ${{ inputs.repeat || (github.event_name == 'push' && '1' || '5') }}
 
       # one file to install on real hosts, see doc/redundancy.md
       - name: Pack js-controller
-        if: matrix.database == 'jsonl'
+        if: matrix.pair == 'jsonl'
         run: node packages/controller/test/redundancy/pack.mjs
 
       - name: Offer the package
-        if: matrix.database == 'jsonl'
+        if: matrix.pair == 'jsonl'
         uses: actions/upload-artifact@v7
         with:
           name: js-controller

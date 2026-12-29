@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findMissingDevices, listDevices } from './deviceCheck.js';
+import { findMissingDevices, listDevices, listSerialPorts } from './deviceCheck.js';
 
 describe('Devices of the instances on the slave', () => {
     const redundancy = {
@@ -51,6 +51,17 @@ describe('Devices of the instances on the slave', () => {
                 await listDevices(root),
                 ['serial/by-id/usb-stick', 'ttyAMA0', 'ttyUSB1'].map(name => path.join(root, name)),
             );
+
+            // for a serial line between the hosts
+            fs.symlinkSync('ttyS0', path.join(root, 'serial0'));
+            fs.writeFileSync(path.join(root, 'ttyS0'), '');
+            fs.writeFileSync(path.join(root, 'active'), 'tty0 ttyS0\n');
+            assert.deepEqual(await listSerialPorts(root, path.join(root, 'active')), [
+                { port: path.join(root, 'serial0'), device: 'ttyS0', isConsole: true },
+                { port: path.join(root, 'serial/by-id/usb-stick'), device: 'ttyUSB0', isConsole: false },
+                { port: path.join(root, 'ttyAMA0'), device: 'ttyAMA0', isConsole: false },
+                { port: path.join(root, 'ttyUSB1'), device: 'ttyUSB1', isConsole: false },
+            ]);
         } finally {
             fs.rmSync(root, { recursive: true });
         }

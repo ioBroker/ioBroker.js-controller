@@ -244,6 +244,8 @@ export interface RedundancySettings {
     main: RedundancyPath;
     /** Addresses of both hosts on the direct line between them */
     direct?: RedundancyPath;
+    /** The direct line is a serial one, e.g. three wires between two Raspberry Pi. It cannot be used with `direct` */
+    serial?: RedundancySerial;
     /** TCP port for the copy of the databases and UDP port for the heartbeats. Absent: 9002 */
     port?: number;
     /** If both hosts start with the same data, the one with the higher priority becomes the master. Absent: 0 */
@@ -273,6 +275,14 @@ export interface RedundancyPath {
     address: string;
     /** Address of the other host */
     partner: string;
+}
+
+/** A serial line between the two hosts of a redundant pair. It only transports heartbeats, as it is too slow for data */
+export interface RedundancySerial {
+    /** The port on this host, e.g. `/dev/serial0` */
+    port: string;
+    /** Speed in bits per second, the same on both hosts. Absent: 115200 */
+    baudRate?: number;
 }
 
 /** Settings of the audit log, which records the installations, updates and deletions of adapters and instances */

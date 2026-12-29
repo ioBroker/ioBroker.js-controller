@@ -3,12 +3,23 @@ import fs from 'node:fs';
 import net, { BlockList, isIPv4 } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { tools } from '@iobroker/js-controller-common';
 import { PAIR_STATE_FILE, type PairState } from '@iobroker/js-controller-common-db/constants';
+
+import {
+    getNetworkCards,
+    getNetworkManager,
+    isAddressAnswering,
+    type NetworkCard,
+    type NetworkManager,
+} from './pairNetwork.js';
 
 type Settings = NonNullable<ioBroker.IoBrokerJson['redundancy']>;
 
 /** Port of js-controller for the other host of the pair, if none is configured */
 const DEFAULT_PORT = 9002;
+/** The service of the agent */
+export const SERVICE_FILE = '/etc/systemd/system/iobroker-redundancy.service';
 
 /** What the user says about a new redundant pair. Everything missing is found out or gets a default */
 export interface PairArguments {
@@ -24,6 +35,8 @@ export interface PairArguments {
     direct?: string;
     /** Address of the other host on the direct line */
     directPartner?: string;
+    /** The direct line is a serial one: its port on this host */
+    serial?: string;
     /** Key of the pair, 64 hexadecimal digits */
     key?: string;
     /** This host gets the data of the other one */
@@ -70,6 +83,18 @@ export function parseDefaultRoute(routes: string): string | null {
 }
 
 /**
+ * Whether an address is in the network of another one
+ *
+ * @param address the address
+ * @param network the other address with the length of its network prefix
+ */
+function isInSubnet(address: string, network: LocalNetwork['addresses'][0]): boolean {
+    const list = new BlockList();
+    list.addSubnet(network.address, network.prefixLength);
+    return list.check(address);
+}
+
+/**
  * Create the settings of a redundant pair
  *
  * @param args what the user says
@@ -81,11 +106,7 @@ export function createPairSettings(args: PairArguments, network: LocalNetwork): 
     if (!isIPv4(shared)) {
         throw new Error('The shared address is missing, e.g. --shared 192.168.1.10');
     }
-    const isInNetwork = ({ address, prefixLength }: LocalNetwork['addresses'][0]): boolean => {
-        const list = new BlockList();
-        list.addSubnet(address, prefixLength);
-        return list.check(shared);
-    };
+    const isInNetwork = (network: LocalNetwork['addresses'][0]): boolean => isInSubnet(shared, network);
     const own = args.address
         ? network.addresses.find(({ address }) => address === args.address)
         : network.addresses.find(entry => entry.address !== shared && isInNetwork(entry));
@@ -98,6 +119,18 @@ export function createPairSettings(args: PairArguments, network: LocalNetwork): 
     }
     if (!isInNetwork(own)) {
         throw new Error(`${shared} is not in the network of ${own.address}/${own.prefixLength}`);
+    }
+    const { direct, serial } = args;
+    if (serial && (direct || args.directPartner)) {
+        throw new Error('There can only be one direct line, --direct or --serial');
+    }
+    if (serial && !/^\/dev\/[\w./:+-]+$/.test(serial)) {
+        throw new Error('--serial is not a serial port, e.g. /dev/serial0');
+    }
+    if (direct && isIPv4(direct) && isInSubnet(direct, own)) {
+        throw new Error(
+            `The direct line needs a network of its own. ${direct} is in the main network, so Linux would send everything through one of both`,
+        );
     }
     const router = args.router ?? network.router;
     const checks = {
@@ -129,7 +162,8 @@ export function createPairSettings(args: PairArguments, network: LocalNetwork): 
         sharedAddress: `${shared}/${prefix ?? own.prefixLength}`,
         router: router!,
         main: { address: own.address, partner: args.partner! },
-        ...(args.direct && { direct: { address: args.direct, partner: args.directPartner! } }),
+        ...(direct && { direct: { address: direct, partner: args.directPartner! } }),
+        ...(serial && { serial: { port: serial } }),
         ...(args.join && { copy: true }),
     };
 }
@@ -141,7 +175,7 @@ export function createPairSettings(args: PairArguments, network: LocalNetwork): 
  * @param hostname name of this host, the other one gets the same
  */
 export function getJoinCommand(settings: Settings, hostname: string): string {
-    const { key, sharedAddress, router, main, direct } = settings;
+    const { key, sharedAddress, router, main, direct, serial } = settings;
     return [
         'iobroker redundancy setup --join',
         `--shared ${sharedAddress}`,
@@ -149,6 +183,7 @@ export function getJoinCommand(settings: Settings, hostname: string): string {
         `--partner ${main.address}`,
         `--router ${router}`,
         ...(direct ? [`--direct ${direct.partner}`, `--direct-partner ${direct.address}`] : []),
+        ...(serial ? [`--serial ${serial.port}`] : []),
         `--hostname ${hostname}`,
         `--key ${key}`,
     ].join(' ');
@@ -219,6 +254,211 @@ export function mergePairSettings(
     return restored.redundancy?.enabled
         ? { ...restored, redundancy: { ...restored.redundancy, enabled: false } }
         : restored;
+}
+
+/** Read the settings of this host */
+export function readConfig(): ioBroker.IoBrokerJson {
+    return JSON.parse(fs.readFileSync(tools.getConfigFileName(), 'utf8'));
+}
+
+/**
+ * Check whether this host can belong to a pair, and create its settings
+ *
+ * @param args what the user says
+ * @returns the settings
+ * @throws {Error} if it is not possible, with the reason
+ */
+export async function checkPairSetup(args: PairArguments): Promise<Settings> {
+    if (process.platform !== 'linux') {
+        throw new Error('a redundant pair only works on Linux yet');
+    }
+    const config = readConfig();
+    const former = config.redundancy;
+    // The other host may have the key already. After the end of a pair it must not have it: the data of its former
+    // partner would look like the newer one
+    const key = args.key ?? (!args.join && former?.enabled ? former.key : undefined);
+    const missing = tools.findMissingPrograms();
+    if (missing.length) {
+        throw new Error(`please install the missing programs first: sudo apt install ${missing.join(' ')}`);
+    }
+    const problems = tools.findPairDatabaseProblems(config);
+    if (problems.length) {
+        throw new Error(problems.join('; '));
+    }
+    const settings = createPairSettings({ ...args, key }, getLocalNetwork());
+    if (!key && (await isPartnerRunning(settings))) {
+        // it does not know the new key, so both would work alone. And later its data would be replaced
+        throw new Error(
+            `${settings.main.partner} is running and still belongs to a pair. To use its data here, run "iobroker redundancy setup" there, it shows the command for this host. To use the data of this host, run "iobroker redundancy disable" there and restart ioBroker.`,
+        );
+    }
+    return settings;
+}
+
+/**
+ * Write the settings of the pair. They are used after the next start
+ *
+ * @param settings the settings
+ * @param name the common name of both hosts
+ */
+export function savePairSettings(settings: Settings, name: string): void {
+    const file = tools.getConfigFileName();
+    const config = readConfig();
+    const former = config.redundancy;
+    config.system.hostname = name;
+    // what the user has added by hand stays
+    const { port, priority, startWaitTime, outdatedWaitTime, instanceStartInterval } = former ?? {};
+    const isSamePort = !!settings.serial && settings.serial.port === former?.serial?.port;
+    config.redundancy = JSON.parse(
+        JSON.stringify({
+            port,
+            priority,
+            startWaitTime,
+            outdatedWaitTime,
+            instanceStartInterval,
+            ...settings,
+            ...(isSamePort && { serial: former.serial }),
+        }),
+    );
+    if (settings.copy) {
+        // the data of a former pair must not count
+        writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: false });
+    } else if (!former?.enabled) {
+        // Its data counts more than everything the other host has, even if that is from a former pair with this one
+        writePairState(path.dirname(file), { mayBeOutdated: false, hasCopy: true, isRestored: true });
+    }
+    fs.writeFileSync(file, JSON.stringify(config, null, 2));
+}
+
+/** Get the commands that install the agent and start ioBroker with the new settings. They need the rights of root */
+export function getServiceCommands(): string[] {
+    return [
+        `iobroker redundancy service | sudo tee ${SERVICE_FILE}`,
+        'sudo systemctl daemon-reload',
+        'sudo systemctl enable iobroker-redundancy',
+        // it can be running already with other settings
+        'sudo systemctl restart iobroker-redundancy',
+        'iobroker restart',
+    ];
+}
+
+/** Get the systemd unit of the agent for this host. It runs as the user the settings belong to */
+export function getOwnAgentService(): string {
+    const { uid } = fs.statSync(tools.getConfigFileName());
+    const { uid: ownUid, username } = os.userInfo();
+    return getAgentService({
+        controllerDir: tools.getControllerDir(),
+        nodePath: process.execPath,
+        loader: getLoader(process.execPath),
+        user: uid === ownUid ? username : `${uid}`,
+    });
+}
+
+/** Why a host cannot belong to a pair yet */
+export interface PairSetupProblem {
+    /**
+     * - `platform`: it does not run on Linux
+     * - `systemd`: there is no systemd, e.g. in a container
+     * - `programs`: the packages in `text` have to be installed
+     * - `database`: `text` says which setting of the databases is wrong
+     */
+    type: 'platform' | 'systemd' | 'programs' | 'database';
+    /** Details */
+    text: string;
+}
+
+/** Everything the user has to know to set up a pair */
+export interface PairSetupInfo {
+    /** Name of this host */
+    hostname: string;
+    /** Why it cannot belong to a pair yet */
+    problems: PairSetupProblem[];
+    /** Its network cards */
+    cards: NetworkCard[];
+    /** Address of the router, null if it is not known */
+    router: string | null;
+    /** What sets up the network */
+    networkManager: NetworkManager;
+    /** Whether the service of the agent is installed, `outdated` if it was made for another installation */
+    service: 'missing' | 'outdated' | 'installed';
+    /** Settings of the pair this host belongs to, without the key */
+    pair: Omit<Settings, 'key'> | null;
+}
+
+/** Get everything the user has to know to set up a pair */
+export async function getPairSetupInfo(): Promise<PairSetupInfo> {
+    const config = readConfig();
+    const problems: PairSetupProblem[] = [];
+    if (process.platform !== 'linux') {
+        problems.push({ type: 'platform', text: process.platform });
+    } else {
+        if (!fs.existsSync('/run/systemd/system')) {
+            problems.push({ type: 'systemd', text: tools.isDocker() ? 'docker' : '' });
+        }
+        const missing = tools.findMissingPrograms();
+        if (missing.length) {
+            problems.push({ type: 'programs', text: missing.join(' ') });
+        }
+    }
+    problems.push(...tools.findPairDatabaseProblems(config).map(text => ({ type: 'database', text }) as const));
+
+    let service: PairSetupInfo['service'] = 'missing';
+    try {
+        service = fs.readFileSync(SERVICE_FILE, 'utf8') === getOwnAgentService() ? 'installed' : 'outdated';
+    } catch {
+        // not there
+    }
+    const { key: _key, ...pair } = config.redundancy ?? ({} as Partial<Settings>);
+    return {
+        hostname: tools.getHostName(),
+        problems,
+        // without `ip` the user sees above what is missing
+        cards: await getNetworkCards().catch(() => []),
+        router: getLocalNetwork().router,
+        networkManager: process.platform === 'linux' ? await getNetworkManager() : null,
+        service,
+        pair: pair.enabled ? (pair as PairSetupInfo['pair']) : null,
+    };
+}
+
+/**
+ * Find out which addresses exist
+ *
+ * @param addresses the addresses
+ * @returns whether each one answers
+ */
+export async function checkPairAddresses(addresses: string[]): Promise<Record<string, boolean>> {
+    const known = [...new Set(addresses)].filter(address => isIPv4(address));
+    return Object.fromEntries(
+        await Promise.all(
+            known.map(async (address): Promise<[string, boolean]> => [address, await isAddressAnswering(address)]),
+        ),
+    );
+}
+
+/** What the user has to do after the settings were written */
+export interface PairSetupResult {
+    /** The commands for this host. They need the rights of root */
+    commands: string[];
+    /** The command for the other host with the key of the pair, null on the host that joins */
+    joinCommand: string | null;
+}
+
+/**
+ * Make this host a part of a pair after its next start
+ *
+ * @param args what the user says
+ * @param hostname name of the other host if this one joins
+ * @throws {Error} if it is not possible, with the reason
+ */
+export async function setupPair(args: PairArguments, hostname?: string): Promise<PairSetupResult> {
+    if (args.join && !/^[^\s'"`$\\;|&<>]+$/.test(hostname ?? '')) {
+        throw new Error('--hostname is missing, use the one of the other host');
+    }
+    const settings = await checkPairSetup(args);
+    const name = args.join ? hostname! : tools.getHostName();
+    savePairSettings(settings, name);
+    return { commands: getServiceCommands(), joinCommand: settings.copy ? null : getJoinCommand(settings, name) };
 }
 
 /** What the service of the agent needs */

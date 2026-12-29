@@ -37,6 +37,7 @@ The code and its reasons are in `election.ts`. In short:
 
 - A running master stays the master. The role only changes after a failure or if someone moves it, there is no automatic way back.
 - Heartbeats go over both networks every 200 ms and carry the answer to the last heartbeat of the other side. So both know whether the connection works in both directions.
+- A serial line only transports heartbeats (`agent/heartbeatSerial.ts`), packed like in SLIP and at 115200 bits per second. So a slave whose main network is down does not get the last changes anymore. Then it says in its heartbeats for 5 seconds that it had everything until a moment ago (`hasRecentCopy`), and a master that is cut off from the network gives its role away to such a slave. Without this rule it would stay the master, as it still hears the slave.
 - The slave takes over if it does not hear the master for 2 s, sees the router, has all data, and nobody has the shared address. A host sees the router if that answers to `ping` or to a question for its address (ARP). Some routers limit the number of answers to `ping`, but every one answers to the other.
 - The master stops after 1 s if it neither gets answers nor sees the router. If only the other host sees the router, it gives its role away. If both hosts still hear each other in the main network, this only happens after 30 seconds (`startWaitTime`), as the devices are most likely still there.
 - A host that hangs loses the role by itself: the kernel removes the shared address after 2 s if it is not renewed.
@@ -80,4 +81,4 @@ Other messages to the host are `redundancyMove`, which gives the role away, and 
 - `packages/controller/src/lib/redundancy/election.test.ts` simulates the pair, its network and its clocks. `REDUNDANCY_SEEDS=1000` repeats everything with other times, `REDUNDANCY_FIRST_SEED` repeats a failed one.
 - `packages/controller/src/lib/redundancy/**/*.test.ts` copy real databases over a connection that breaks.
 - `packages/packages.test.ts` copies packages between two directories, with crashes and broken connections in between.
-- `npm run test-redundancy` runs two complete hosts and an ordinary one in containers, see `packages/controller/test/redundancy`. `DATABASE=redis` or `DATABASE=mixed` uses Redis.
+- `npm run test-redundancy` runs two complete hosts and an ordinary one in containers, see `packages/controller/test/redundancy`. `DATABASE=redis` or `DATABASE=mixed` uses Redis, `LINE=serial` a serial line.

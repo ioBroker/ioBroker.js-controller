@@ -30,6 +30,7 @@ describe('Settings of a redundant pair', () => {
             router: '192.168.1.1',
             main: redundancy.main,
             direct: redundancy.direct,
+            serial: null,
             port: 9002,
             priority: 0,
             startWaitTime: 30_000,
@@ -39,6 +40,19 @@ describe('Settings of a redundant pair', () => {
         assert.equal(get({ direct: undefined })?.direct, null);
         assert.equal(get({ startWaitTime: 5 })?.startWaitTime, 5_000);
         assert.equal(get({ outdatedWaitTime: 0 })?.outdatedWaitTime, Infinity);
+    });
+
+    it('can have a serial line instead of the direct one', () => {
+        const getSerial = (serial: object, direct?: object): unknown => get({ serial, direct })?.serial;
+        assert.deepEqual(getSerial({ port: '/dev/serial0' }), { port: '/dev/serial0', baudRate: 115_200 });
+        assert.deepEqual(getSerial({ port: '/dev/ttyUSB0', baudRate: 921_600 }), {
+            port: '/dev/ttyUSB0',
+            baudRate: 921_600,
+        });
+        assert.throws(() => getSerial({ port: '/dev/serial0' }, redundancy.direct), /only be one direct line/);
+        assert.throws(() => getSerial({ port: 'COM1' }), /not a serial port/);
+        assert.throws(() => getSerial({}), /not a serial port/);
+        assert.throws(() => getSerial({ port: '/dev/serial0', baudRate: 9_600 }), /baudRate has to be 57600 or more/);
     });
 
     it('tell other hosts to use the shared address', () => {
