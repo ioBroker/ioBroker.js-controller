@@ -1,9 +1,13 @@
 import type { Socket } from 'node:net';
+import { isDeepStrictEqual } from 'node:util';
+import type { SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { FolderFile, FolderReceiver } from './folders.js';
 import { PROTOCOL_VERSION, writeFrame, type MasterMessage, type SlaveInfo } from './frames.js';
 
 /** Pause between two reports about this host, in ms */
 const INFO_INTERVAL = 5_000;
+/** Milliseconds between two looks at what this host does. The user can see it while something is copied */
+const PROGRESS_INTERVAL = 500;
 
 /** What happens on the slave during one connection for the directories of the instances */
 export class FolderSession {
@@ -15,14 +19,20 @@ export class FolderSession {
     /** ID of the last list. An older one is not worth to be finished */
     #lastId = 0;
     #isClosed = false;
-    readonly #infoTimer: NodeJS.Timeout | null = null;
+    readonly #timers: NodeJS.Timeout[] = [];
 
     /**
      * @param socket the connection
      * @param receiver writes the files
      * @param getInfo get what the master shows about this host
+     * @param getProgress get what this host does right now
      */
-    constructor(socket: Socket, receiver: FolderReceiver, getInfo?: () => Promise<SlaveInfo>) {
+    constructor(
+        socket: Socket,
+        receiver: FolderReceiver,
+        getInfo?: () => Promise<SlaveInfo>,
+        getProgress?: () => SlaveProgress,
+    ) {
         this.#socket = socket;
         this.#receiver = receiver;
         writeFrame(socket, { type: 'helloFolders', version: PROTOCOL_VERSION });
@@ -33,7 +43,19 @@ export class FolderSession {
                     e => void socket.destroy(e),
                 );
             void send();
-            this.#infoTimer = setInterval(send, INFO_INTERVAL);
+            this.#timers.push(setInterval(send, INFO_INTERVAL));
+        }
+        if (getProgress) {
+            let last: SlaveProgress | null = null;
+            const send = (): void => {
+                const progress = getProgress();
+                if (!isDeepStrictEqual(progress, last)) {
+                    last = structuredClone(progress);
+                    writeFrame(socket, { type: 'progress', progress });
+                }
+            };
+            send();
+            this.#timers.push(setInterval(send, PROGRESS_INTERVAL));
         }
     }
 
@@ -64,9 +86,7 @@ export class FolderSession {
     /** Wait until nothing is written anymore */
     async close(): Promise<void> {
         this.#isClosed = true;
-        if (this.#infoTimer) {
-            clearInterval(this.#infoTimer);
-        }
+        this.#timers.forEach(timer => clearInterval(timer));
         this.#onContent?.(null);
         await this.#copying;
     }

@@ -27,6 +27,7 @@ export class FolderSender {
     #timer: NodeJS.Timeout | null = null;
     #wakeUp: (() => void) | null = null;
     #lastId = 0;
+    #copiedAt: number | null = null;
     /** Milliseconds it took to list all files */
     #listTime = 0;
     /** Called when the slave has the list with this ID */
@@ -41,6 +42,11 @@ export class FolderSender {
     constructor(socket: net.Socket, source: FolderSource) {
         this.#socket = socket;
         this.#source = source;
+    }
+
+    /** When the slave had everything the last time, null if it had not yet */
+    get copiedAt(): number | null {
+        return this.#copiedAt;
     }
 
     /** Send what has changed again and again until the connection ends */
@@ -109,6 +115,9 @@ export class FolderSender {
             const content = await this.#source.read(message.file);
             writeFrame(this.#socket, { type: 'folderFile', hasContent: !!content }, content ?? undefined);
         } else if (message.type === 'foldersCopied') {
+            if (!message.hasMore) {
+                this.#copiedAt = Date.now();
+            }
             this.#waiting.get(message.id)?.(!!message.hasMore);
             this.#waiting.delete(message.id);
         }

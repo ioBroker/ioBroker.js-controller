@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { PairStatus } from './agent/messages.js';
+import type { PairDetails, PairEvent, SlaveProgress } from './progress.js';
 import { PairStatusReporter, getPairObjects, type ReportedPair } from './pairStatusReporter.js';
 
 const HOST = 'system.host.pair';
@@ -54,6 +55,10 @@ describe('Status of a redundant pair', () => {
             foldersNotCopied: [],
             folderProblems: {},
             replacedData: null,
+            roleReason: 'The user moves the role',
+            progress: null,
+            takeCopies: () => [],
+            getDetails: () => Promise.resolve({ master: '192.168.1.11' } as PairDetails),
         };
         reporter = new PairStatusReporter({
             pair,
@@ -69,6 +74,10 @@ describe('Status of a redundant pair', () => {
                     states[id.substring(`${HOST}.redundancy.`.length)] = val!;
                     writes++;
                     return Promise.resolve(id);
+                },
+                getState: (id: string) => {
+                    const val = states[id.substring(`${HOST}.redundancy.`.length)];
+                    return Promise.resolve(val === undefined ? null : ({ val } as ioBroker.State));
                 },
                 subscribe: () => Promise.resolve(),
             },
@@ -100,13 +109,15 @@ describe('Status of a redundant pair', () => {
             router: true,
             partnerRouter: true,
             behind: 0,
+            copying: '',
+            progress: null,
             devices: '{"192.168.1.11":[],"192.168.1.12":["/dev/ttyUSB7"]}',
             problems: '{}',
             notCopied: '[]',
         };
         assert.deepEqual(states, expected);
         const ids = getPairObjects(HOST).map(({ _id }) => _id!.substring(`${HOST}.redundancy.`.length));
-        assert.deepEqual(ids, [...Object.keys(expected), 'move']);
+        assert.deepEqual(ids.sort(), [...Object.keys(expected), 'events', 'move'].sort());
 
         writes = 0;
         clock.tick(3_000);
@@ -123,7 +134,7 @@ describe('Status of a redundant pair', () => {
         pair.slaveInfo = { version: '8.0.0', problems: { 'system.adapter.mqtt.0': 'no memory' }, devices: [] };
         reporter.start();
         assert.deepEqual(JSON.parse(states.problems as string), {
-            'js-controller': 'The other host has version 8.0.0, this one 8.1.0',
+            'js-controller': 'the slave has version 8.0.0, the master 8.1.0',
             'system.adapter.mqtt.0': 'no memory',
         });
     });
@@ -233,5 +244,125 @@ describe('Status of a redundant pair', () => {
         await press();
         assert.equal(moves, 1);
         await assert.rejects(reporter.move(), /192\.168\.1\.12 is not ready/);
+    });
+
+    describe('Events', () => {
+        const getEvents = (): PairEvent[] => JSON.parse((states.events as string) || '[]');
+        /** The events without the time */
+        const listEvents = (): string[] =>
+            getEvents().map(({ ts: _ts, ...event }) => Object.values(event).map(String).join(' '));
+        const settle = async (): Promise<void> => {
+            for (let i = 0; i < 5; i++) {
+                await Promise.resolve();
+            }
+        };
+
+        it('go on where the former master has ended', async () => {
+            states.events = JSON.stringify([{ ts: 1, type: 'master', ok: true, host: '192.168.1.12' }]);
+            reporter.start();
+            await settle();
+            assert.deepEqual(listEvents(), [
+                'master true 192.168.1.11 The user moves the role',
+                'master true 192.168.1.12',
+            ]);
+        });
+
+        it('say what does not work anymore, and what works again', async () => {
+            reporter.start();
+            await settle();
+            const former = pair.status;
+            pair.status = createStatus({ partner: undefined, paths: { main: false, direct: false } });
+            clock.tick(1_000);
+            pair.status = former;
+            pair.slaveInfo!.problems = { 'system.adapter.zigbee.0': 'the device is not connected' };
+            clock.tick(1_000);
+            pair.slaveInfo!.problems = {};
+            clock.tick(1_000);
+            // nothing new
+            clock.tick(5_000);
+            assert.deepEqual(listEvents(), [
+                'problem true 192.168.1.12 zigbee.0 the device is not connected',
+                'problem false 192.168.1.12 zigbee.0 the device is not connected',
+                'synchronized true 192.168.1.12',
+                'partner true 192.168.1.12',
+                'synchronized false 192.168.1.12',
+                'partner false 192.168.1.12',
+                'master true 192.168.1.11 The user moves the role',
+            ]);
+        });
+
+        it('say what the slave has copied', async () => {
+            const createProgress = (version: string): SlaveProgress => ({
+                copies: {},
+                folders: null,
+                running: [],
+                packages: {
+                    state: 'same',
+                    total: 1,
+                    different: 0,
+                    adapters: { mqtt: { version, installed: version, state: 'same' } },
+                },
+            });
+            pair.progress = createProgress('1.0.0');
+            reporter.start();
+            await settle();
+            pair.progress = createProgress('2.0.0');
+            pair.takeCopies = () => {
+                pair.takeCopies = () => [];
+                return [{ name: 'files', time: 1200, ts: 5 }];
+            };
+            clock.tick(1_000);
+            const [adapter, copy] = getEvents();
+            assert.deepEqual(
+                { ...adapter, ts: 0 },
+                {
+                    ts: 0,
+                    type: 'adapter',
+                    ok: true,
+                    host: '192.168.1.12',
+                    name: 'mqtt',
+                    text: '2.0.0',
+                },
+            );
+            assert.deepEqual(copy, {
+                ts: 5,
+                type: 'copied',
+                ok: true,
+                host: '192.168.1.12',
+                name: 'files',
+                time: 1200,
+            });
+        });
+
+        it('are limited', async () => {
+            states.events = JSON.stringify(Array(100).fill({ ts: 1, type: 'partner', ok: true }));
+            reporter.start();
+            await settle();
+            assert.equal(getEvents().length, 100);
+            assert.equal(getEvents()[0].type, 'master');
+        });
+    });
+
+    it('says what is copied right now', () => {
+        const progress: SlaveProgress = { copies: {}, folders: null, packages: null, running: [] };
+        reporter.start();
+        const expected: [Partial<SlaveProgress>, string, number | null][] = [
+            [{ copies: { files: { done: 1, total: 3, unit: 'files' } } }, 'files', 33],
+            [{ copies: { objects: { done: 1, total: null, unit: 'entries' } } }, 'objects', null],
+            [
+                {
+                    currentFile: 'history/a.json',
+                    folders: { history: { files: 4, size: 1000, missingFiles: 1, missingSize: 100 } },
+                },
+                'folders',
+                90,
+            ],
+            [{}, '', null],
+        ];
+        for (const [change, copying, percent] of expected) {
+            pair.progress = { ...progress, ...change };
+            clock.tick(1_000);
+            assert.deepEqual([states.copying, states.progress], [copying, percent]);
+        }
     });
 });

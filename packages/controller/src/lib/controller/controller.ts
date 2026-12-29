@@ -493,7 +493,11 @@ export class Controller {
                 logger,
                 hostLogPrefix,
             },
-            redundancy: { pairStatus: this.#pairStatus ?? undefined, messages },
+            redundancy: {
+                pairStatus: this.#pairStatus ?? undefined,
+                pair: this.#redundancy ?? undefined,
+                messages,
+            },
             shell: { config: this.#config, messages, logger, hostLogPrefix },
             stateUsages: {
                 objects,

@@ -1,5 +1,6 @@
 import type { ChangePosition } from '@iobroker/db-base';
 import type { Channel } from '@/lib/redundancy/position.js';
+import type { CopyProgress } from '@/lib/redundancy/progress.js';
 import type { ReplicationChannel } from '@/lib/redundancy/replication/channels.js';
 
 /** A database of a host that belongs to a redundant pair. Nobody can change it until this host is the master */
@@ -35,6 +36,12 @@ export interface PairDatabase {
 
     /** Store the position with the data, so a host that crashes knows approximately how old its data is */
     storePosition: () => void;
+
+    /** Count the entries, for the user */
+    count: () => Promise<Partial<Record<Channel, number>>>;
+
+    /** How far the whole copy is that this database gets from the master by itself, null if there is none */
+    readonly copyProgress?: CopyProgress | null;
 
     /** Called by the pair after every report of the agent, e.g. to use another path to the partner */
     checkAddresses: () => void;

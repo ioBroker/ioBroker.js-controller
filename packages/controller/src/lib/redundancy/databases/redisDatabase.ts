@@ -32,7 +32,7 @@ export function getRedisOptions(
  *
  * @param node the server
  */
-function createDatabase(node: RedisNode): Omit<PairDatabase, 'position'> {
+function createDatabase(node: RedisNode): Omit<PairDatabase, 'position' | 'count'> {
     return {
         channels: {},
         setReadOnly: isReadOnly => node.setReadOnly(isReadOnly),
@@ -47,6 +47,26 @@ function createDatabase(node: RedisNode): Omit<PairDatabase, 'position'> {
 }
 
 /**
+ * Count the keys of a database
+ *
+ * @param options how to connect to the database
+ * @param pattern pattern of the keys
+ */
+async function countKeys(options: RedisOptions, pattern: string): Promise<number> {
+    const client = new Redis({ ...options, maxRetriesPerRequest: 0 });
+    client.on('error', () => {});
+    try {
+        let count = 0;
+        for await (const keys of client.scanStream({ match: pattern, count: 5_000 }) as AsyncIterable<string[]>) {
+            count += keys.length;
+        }
+        return count;
+    } finally {
+        client.disconnect();
+    }
+}
+
+/**
  * Use the states database in Redis
  *
  * @param node the server
@@ -58,6 +78,10 @@ export function openRedisStates(node: RedisNode, options: RedisOptions): PairSta
         get position() {
             return { states: node.position };
         },
+        get copyProgress() {
+            return node.copyProgress;
+        },
+        count: async () => ({ states: await countKeys(options, 'io.*') }),
         deleteStates: async ids => {
             if (ids.length) {
                 const client = new Redis({ ...options, maxRetriesPerRequest: 0 });
@@ -192,6 +216,10 @@ export async function openRedisObjects(
         get position() {
             return { objects: node.position, files: node.position };
         },
+        get copyProgress() {
+            return node.copyProgress;
+        },
+        count: async () => ({ objects: await countKeys(options, `${namespace}.o.*`) }),
         getInstances: () => instances.instances,
         getRevision: () => instances.revision,
         getObject: id => instances.getObject(id),

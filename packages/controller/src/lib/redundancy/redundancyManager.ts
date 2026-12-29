@@ -1,5 +1,6 @@
 import net from 'node:net';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { ChangePosition } from '@iobroker/db-base';
 import { tools } from '@iobroker/js-controller-common';
@@ -19,6 +20,11 @@ import { isAllowedOnThisHost } from './instanceMode.js';
 import { AdapterPackages } from './adapterPackages.js';
 import { positionToString, type Channel, type PairPosition } from './position.js';
 import { findMissingDevices, listDevices } from './deviceCheck.js';
+import { getHostDetails } from './hostDetails.js';
+import { OsPackages } from './osPackages.js';
+import { PackageReader } from './packages/packageReader.js';
+import { PackageReceiver } from './packages/packageReceiver.js';
+import type { ChannelDetails, HostDetails, PairDetails, SlaveProgress } from './progress.js';
 import { openFileObjects, openFileStates } from './databases/fileDatabase.js';
 import type { PairDatabase, PairObjects, PairStates } from './databases/pairDatabase.js';
 import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/redisDatabase.js';
@@ -52,6 +58,10 @@ const MOVE_TIMEOUT = 1_000;
 const MAX_REDIS_DELAY = 10;
 /** The other host gets the last files of the instances within this time, in ms */
 const FOLDERS_TIMEOUT = 10_000;
+/** An installation waits so long for the other host, in ms */
+const PACKAGES_TIMEOUT = 120_000;
+/** The entries of the databases are counted this often at most, in ms */
+const COUNT_INTERVAL = 30_000;
 /** The other host gets the last changes within this time, else this one ends without it, in ms */
 const HANDOVER_TIMEOUT = 12_000;
 
@@ -117,6 +127,16 @@ export class RedundancyManager {
     #lostTimer: NodeJS.Timeout | null = null;
     #standby!: StandbyInstances;
     #packages!: AdapterPackages;
+    #osPackages!: OsPackages;
+    /** The installed adapters with everything they need, if this host is the slave */
+    #receiver!: PackageReceiver;
+    /** Versions of the adapters the instances use, and the revision of the instances they were read from */
+    #versions: { revision: unknown; adapters: Record<string, string> } | null = null;
+    /** Number of entries of the databases */
+    #counts: Partial<Record<Channel, number>> = {};
+    #countedAt = -Infinity;
+    /** The whole copies the slave has got, until somebody asks for them */
+    #copies: { name: Channel; time: number; ts: number }[] = [];
     #programs!: ProgramCache;
     readonly #dataDir = path.dirname(tools.getConfigFileName());
     readonly #folders = new FolderReceiver(this.#dataDir);
@@ -228,15 +248,168 @@ export class RedundancyManager {
                 ...(await findMissingDevices(own, this.#options.iobJson.redundancy!)),
                 ...this.#standby.errors,
                 ...this.#packages.problems,
+                ...this.#osPackages.problems,
+                ...this.#receiver.problems,
                 ...this.#folders.problems,
             },
             devices: await listDevices(),
+            host: await this.#getHostDetails(),
         };
+    }
+
+    #getHostDetails(): Promise<HostDetails> {
+        return getHostDetails(this.#options.version, this.#dataDir);
+    }
+
+    /** What this host does right now while it is the slave */
+    #getProgress(): SlaveProgress {
+        const { objects, states } = this.#databases;
+        const { currentFile } = this.#folders;
+        const packages = this.#receiver.progress;
+        return {
+            copies: {
+                ...this.#client?.copies,
+                // Redis copies its data by itself
+                ...(objects.copyProgress && { objects: objects.copyProgress }),
+                ...(states.copyProgress && { states: states.copyProgress }),
+            },
+            folders: this.#folders.progress,
+            ...(currentFile && { currentFile }),
+            packages: this.#receiver.needsNpm
+                ? { ...packages, adapters: { ...packages.adapters, ...this.#packages.adapters } }
+                : packages,
+            running: this.#standby.running,
+        };
+    }
+
+    /**
+     * Get the versions of the adapters the instances of this host use
+     *
+     * @returns the versions per name, null if this host does not know the ones of the master right now
+     */
+    #getVersions(): Record<string, string> | null {
+        const { objects } = this.#databases;
+        if (this.#role?.role === 'slave' && !this.status?.isSynchronized) {
+            return null;
+        }
+        const revision = objects.getRevision();
+        if (!isDeepStrictEqual(revision, this.#versions?.revision)) {
+            const hostname = tools.getHostName();
+            const adapters = Object.fromEntries(
+                objects
+                    .getInstances()
+                    .filter(instance => tools.isInstanceAssignedToHost(instance, hostname) && instance.common.version)
+                    .map(({ common }) => [common.name, common.version]),
+            );
+            this.#versions = { revision: structuredClone(revision), adapters };
+        }
+        return this.#versions!.adapters;
+    }
+
+    /**
+     * Get everything the user can see about the pair. This host has to be the master
+     */
+    async getDetails(): Promise<PairDetails> {
+        const { config, iobJson } = this.#options;
+        const { address, partner } = config.main;
+        const progress = this.#server.progress;
+        if (performance.now() - this.#countedAt >= COUNT_INTERVAL) {
+            this.#countedAt = performance.now();
+            const counts = await Promise.all(this.#allDatabases.map(database => database.count().catch(() => ({}))));
+            this.#counts = Object.assign({}, ...counts);
+        }
+        const slaveHost = this.slaveInfo?.host;
+        const { position } = this;
+        const { channels } = this.#server;
+        const describe = (name: Channel, type: string): ChannelDetails => {
+            const copy = progress?.copies[name];
+            const count = this.#counts[name] ?? null;
+            const channel = channels[name];
+            const isRedis = name !== 'files' && !!this.#redis[name];
+            // it counts its positions, not the changes
+            const own = this.status?.partner?.position[name];
+            const isFollowing = isRedis && own?.epochId === position[name].epochId;
+            const behind = isRedis
+                ? isFollowing && position[name].seq - own.seq <= MAX_REDIS_DELAY
+                    ? 0
+                    : null
+                : (channel?.behind ?? null);
+            const isCopying = !!copy || !!channel?.isCopying;
+            const isConnected = isRedis ? !!own : !!channel;
+            return {
+                type,
+                state: isCopying
+                    ? 'copying'
+                    : !isConnected || behind === null
+                      ? 'disconnected'
+                      : behind
+                        ? 'behind'
+                        : 'same',
+                count,
+                behind,
+                ...(copy && { copy }),
+                sentAt: channel?.sentAt ?? null,
+            };
+        };
+        return {
+            time: Date.now(),
+            master: address,
+            slave: partner,
+            bytesSent: this.#server.bytesSent,
+            hosts: { [address]: await this.#getHostDetails(), ...(slaveHost && { [partner]: slaveHost }) },
+            databases: {
+                objects: describe('objects', iobJson.objects.type),
+                states: describe('states', iobJson.states.type),
+                ...(!this.#redis.objects && { files: describe('files', iobJson.objects.type) }),
+            },
+            folders: {
+                copiedAt: this.#server.foldersCopiedAt,
+                progress: progress?.folders ?? null,
+                ...(progress?.currentFile && { current: progress.currentFile }),
+                notCopied: this.foldersNotCopied,
+            },
+            packages: progress?.packages ?? null,
+            running: progress?.running ?? [],
+        };
+    }
+
+    /** What the slave does right now, null if it is not connected or does not say it */
+    get progress(): SlaveProgress | null {
+        return this.#server.progress;
+    }
+
+    /** Get the whole copies the slave has got since the last call */
+    takeCopies(): { name: Channel; time: number; ts: number }[] {
+        const copies = this.#copies;
+        this.#copies = [];
+        return copies;
+    }
+
+    /**
+     * Let the slave copy an adapter that was just installed, before the instances use it
+     *
+     * @returns null if it has everything, else the reason
+     */
+    async syncPackages(): Promise<string | null> {
+        const abort = new AbortController();
+        try {
+            return await Promise.race([
+                this.#server.syncPackages(),
+                wait(PACKAGES_TIMEOUT, 'it takes too long, the other host goes on with it', { signal: abort.signal }),
+            ]);
+        } finally {
+            abort.abort();
+        }
     }
 
     /** Why this host has become the master, if it was the slave and the former master has failed */
     get takeoverReason(): string | null {
         return this.#takeoverReason;
+    }
+
+    /** Why this host has its role */
+    get roleReason(): string {
+        return this.#role?.reason ?? '';
     }
 
     /** Where the databases of this host stand */
@@ -265,7 +438,9 @@ export class RedundancyManager {
                 logger.warn(`${logPrefix} The ${name} of the other host had changes this one does not know`);
                 this.#replaced.add(name);
             },
+            onCopied: (name, time) => void this.#copies.push({ name, time, ts: Date.now() }),
             folders: this.#ownFolders,
+            packages: new PackageReader(tools.getRootDir(), this.#options.version),
             isSource: () => this.isMaster || !!this.#role?.yields,
             // until the agent has said something about it, everything waits
             canSlaveTakeOver: () => this.status?.canPartnerTakeOver ?? true,
@@ -283,14 +458,35 @@ export class RedundancyManager {
         };
         this.#standby = new StandbyInstances({
             ...followerOptions,
-            isInstalling: () => this.#packages.isInstalling,
+            isInstalling: name => this.#receiver.isInstalling(name) || this.#packages.isInstalling,
         });
+        const onInstalled = (names: string[]): void => {
+            names.forEach(name => this.#standby.adapterInstalled(name));
+            this.#programs.refresh();
+            this.#osPackages.refresh();
+        };
         this.#packages = new AdapterPackages({
             ...followerOptions,
-            onInstalled: name => {
-                this.#standby.adapterInstalled(name);
-                this.#programs.refresh();
+            isNeeded: () => this.#receiver.needsNpm,
+            onInstalled: name => onInstalled([name]),
+        });
+        this.#receiver = new PackageReceiver({
+            rootDir: tools.getRootDir(),
+            controller: this.#options.version,
+            getVersions: () => this.#getVersions(),
+            onChanged: onInstalled,
+            logger,
+            logPrefix,
+        });
+        await this.#receiver.open();
+        this.#osPackages = new OsPackages({
+            getAdapters: () => {
+                const versions = this.#getVersions();
+                return versions && Object.keys(versions);
             },
+            getAdapterDir: name => tools.getAdapterDir(name),
+            logger,
+            logPrefix,
         });
         this.#programs = new ProgramCache(followerOptions);
         await this.#listen(config.main.address);
@@ -366,11 +562,13 @@ export class RedundancyManager {
         this.#lostTimer && clearTimeout(this.#lostTimer);
         this.#reportTimer && clearTimeout(this.#reportTimer);
         this.#packages?.stop();
+        this.#osPackages?.stop();
         this.#programs?.stop();
         await this.#standby?.stop();
         this.#agent?.destroy();
         await this.#queue;
         await this.#client?.close();
+        await this.#receiver?.stop();
         await this.#server?.close();
         for (const database of this.#allDatabases) {
             await database.close();
@@ -600,6 +798,8 @@ export class RedundancyManager {
                 // it has changed again meanwhile
                 return;
             }
+            // before an instance starts
+            await this.#receiver.stop();
             await this.#setReadOnly(false);
             if (!this.#wasMaster) {
                 // with only a newer epoch the instances of this host go on
@@ -607,6 +807,7 @@ export class RedundancyManager {
             }
             this.#standby.activate();
             this.#packages.stop();
+            this.#osPackages.stop();
             this.#programs.stop();
             this.#report();
             this.#wasMaster = true;
@@ -630,6 +831,7 @@ export class RedundancyManager {
             this.#client = new ReplicationClient({
                 channels: { ...objects.channels, ...states.channels },
                 folders: this.#folders,
+                packages: this.#receiver,
                 addresses: this.#partnerAddresses,
                 key: config.key,
                 logger,
@@ -637,10 +839,13 @@ export class RedundancyManager {
                 onProgress: () => this.#reportSoon(),
                 onConflict: name => this.#onConflict(name),
                 getInfo: () => this.#getSlaveInfo(),
+                getProgress: () => this.#getProgress(),
             });
+            this.#receiver.start();
             this.#client.start();
             this.#standby.start();
             this.#packages.start();
+            this.#osPackages.start();
             this.#programs.start();
         }
     }

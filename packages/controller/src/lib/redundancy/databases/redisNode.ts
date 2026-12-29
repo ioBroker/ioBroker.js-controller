@@ -9,6 +9,7 @@ import { endEpoch, type ChangePosition, type EpochEnd } from '@iobroker/db-base'
 import { REDIS_POSITION_KEY } from '@iobroker/js-controller-common-db/constants';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { NO_DATA_EPOCH, isConflict } from '@/lib/redundancy/position.js';
+import type { CopyProgress } from '@/lib/redundancy/progress.js';
 
 const gzip = promisify<string, Buffer>(zlib.gzip);
 
@@ -98,6 +99,7 @@ export class RedisNode {
     #workedAt = performance.now();
     #error = '';
     #isClosed = false;
+    #copyProgress: CopyProgress | null = null;
 
     /**
      * @param options the options
@@ -126,6 +128,11 @@ export class RedisNode {
     get position(): ChangePosition {
         const { epoch, epochId, seq } = this.#position;
         return { epoch, epochId, seq };
+    }
+
+    /** How far the whole copy is that this server gets from the one of the master, null if there is none */
+    get copyProgress(): CopyProgress | null {
+        return this.#mode === 'slave' ? this.#copyProgress : null;
     }
 
     /**
@@ -468,7 +475,9 @@ export class RedisNode {
             return;
         }
         try {
-            const { role, master_port: port } = await this.#getReplication();
+            const replication = await this.#getReplication();
+            const { role, master_port: port } = replication;
+            this.#copyProgress = getCopyProgress(replication);
             const isRight = mode === 'locked' || (role === 'slave' && Number(port) === this.#linkPort);
             const [, replicas] = (await this.#client.config('GET', 'min-replicas-to-write')) as string[];
             if (generation !== this.#generation) {
@@ -483,6 +492,20 @@ export class RedisNode {
             this.#setError(e.message);
         }
     }
+}
+
+/**
+ * Get how far the whole copy of a server is
+ *
+ * @param replication what the server says about its replication
+ */
+function getCopyProgress(replication: Record<string, string>): CopyProgress | null {
+    if (replication.master_sync_in_progress !== '1') {
+        return null;
+    }
+    // the size is only known if the master has written its data into a file first
+    const total = Number(replication.master_sync_total_bytes ?? 0);
+    return { done: Number(replication.master_sync_read_bytes ?? 0), total: total > 0 ? total : null, unit: 'bytes' };
 }
 
 /**

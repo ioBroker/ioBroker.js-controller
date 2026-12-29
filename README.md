@@ -143,6 +143,7 @@ The main configuration is stored in `iobroker-data/iobroker.json`. Normally, the
 - [Objects warn limit](#objects-warn-limit)
 - [Controlling and monitoring of adapter processes](#controlling-and-monitoring-of-adapter-processes)
 - [Multihost](#multihost)
+- [Redundant pair](doc/redundancy.md)
 - [Host discovery](#host-discovery)
 - [TIERS: Start instances in an ordered manner](#tiers-start-instances-in-an-ordered-manner)
 - [Custom Node.js process arguments](#custom-nodejs-process-arguments)
@@ -1051,6 +1052,9 @@ When the states and/or objects databases are provided by a js-controller process
 All other hosts are configured to connect to this master host.
 
 For detailed setup instructions see https://www.iobroker.net/docu/index-24.htm?page_id=3068&lang=de
+
+#### Two hosts that replace each other
+In a multihost system the other hosts cannot work without the databases of the master host. If the system has to go on when a host fails, two hosts can work as a redundant pair: one runs all instances, the other one has a copy of everything and takes over within seconds. It needs neither a third machine nor Redis Sentinel. See [Redundant pair](doc/redundancy.md), and [Redundancy for adapter developers](doc/redundancy-adapters.md).
 
 #### Primary host
 One host holds the primary host lock in the objects database. If that host stops or loses the database, another host takes the lock over.

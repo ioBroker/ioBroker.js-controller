@@ -4,6 +4,8 @@ import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { TaskObject } from '@/lib/objects.js';
 import type { PairStatus } from './agent/messages.js';
 import { listDevices } from './deviceCheck.js';
+import type { Channel } from './position.js';
+import type { PairDetails, PairEvent, SlaveProgress } from './progress.js';
 import type { SlaveInfo } from './replication/frames.js';
 
 /** Milliseconds between two reports */
@@ -12,6 +14,8 @@ const REPORT_INTERVAL = 1_000;
 const DEVICE_INTERVAL = 5_000;
 /** The user has to know it if something does not work for so many milliseconds. A restart is faster */
 const WARNING_TIME = 5 * 60_000;
+/** Number of events that are kept */
+const MAX_EVENTS = 100;
 
 /** What the reporter needs to know about the pair */
 export interface ReportedPair {
@@ -33,6 +37,14 @@ export interface ReportedPair {
     folderProblems: Record<string, string>;
     /** What was replaced on the other host although it had changes this one does not know */
     replacedData: string | null;
+    /** Why this host is the master */
+    roleReason: string;
+    /** What the slave does right now, null if it is not known */
+    progress: SlaveProgress | null;
+    /** Get the whole copies the slave has got since the last call */
+    takeCopies: () => { name: Channel; time: number; ts: number }[];
+    /** Get everything the user can see about the pair */
+    getDetails: () => Promise<PairDetails>;
 }
 
 /** Options of the {@link PairStatusReporter} */
@@ -42,7 +54,7 @@ export interface PairStatusReporterOptions {
     /** Settings of the pair in iobroker.json */
     settings: Pick<NonNullable<ioBroker.IoBrokerJson['redundancy']>, 'main' | 'direct' | 'router' | 'sharedAddress'>;
     /** The states database */
-    states: Pick<StatesClient, 'setState' | 'subscribe'>;
+    states: Pick<StatesClient, 'getState' | 'setState' | 'subscribe'>;
     /** ID of the host object */
     hostObjectPrefix: ioBroker.ObjectIDs.Host;
     /** Tells the user what is wrong */
@@ -63,7 +75,7 @@ export interface PairStatusReporterOptions {
 export function getPairObjects(id: string): TaskObject[] {
     const create = (
         name: string,
-        common: Pick<ioBroker.StateCommon, 'name' | 'type' | 'role' | 'desc'>,
+        common: Pick<ioBroker.StateCommon, 'name' | 'type' | 'role' | 'desc' | 'unit'>,
     ): TaskObject => ({
         _id: `${id}.redundancy.${name}`,
         type: 'state',
@@ -94,6 +106,25 @@ export function getPairObjects(id: string): TaskObject[] {
             desc: 'null if it is not connected',
             type: 'number',
             role: 'value',
+        }),
+        create('copying', {
+            name: 'What the other host is copying',
+            desc: 'objects, states, files, folders, adapters or empty',
+            type: 'string',
+            role: 'text',
+        }),
+        create('progress', {
+            name: 'How much of it is copied',
+            desc: 'null if nothing is copied or if it is not known',
+            type: 'number',
+            role: 'value',
+            unit: '%',
+        }),
+        create('events', {
+            name: 'What has happened to the pair',
+            desc: 'JSON array, the last event is the first one',
+            type: 'string',
+            role: 'json',
         }),
         create('devices', {
             name: 'Serial ports and sticks of both hosts',
@@ -141,6 +172,15 @@ export class PairStatusReporter {
     /** What the user knows already */
     #warning: string | null = null;
     #replacedData: string | null = null;
+    /** What has happened, the last event is the first one. Null until the ones of the former master are read */
+    #events: PairEvent[] | null = null;
+    /** Events that have not been written yet */
+    #newEvents: PairEvent[] = [];
+    /** What worked the last time, per name of the event */
+    readonly #works = new Map<string, boolean>();
+    #problems: Record<string, string> = {};
+    /** Versions of the adapters on the slave */
+    #adapters: Record<string, string | null> | null = null;
 
     /**
      * @param options the options
@@ -159,6 +199,8 @@ export class PairStatusReporter {
             const { address, partner } = settings.main;
             this.#notify(`${address} has replaced ${partner} as the master: ${pair.takeoverReason}`);
         }
+        this.#addEvent({ type: 'master', ok: true, host: settings.main.address, text: pair.roleReason });
+        void this.#readEvents();
         this.#report();
         this.#timer = setInterval(() => this.#report(), REPORT_INTERVAL);
         const readDevices = (): Promise<void> => listDevices().then(devices => void (this.#devices = devices));
@@ -173,6 +215,133 @@ export class PairStatusReporter {
                 clearInterval(timer);
             }
         }
+    }
+
+    /** Get everything the user can see about the pair */
+    getDetails(): Promise<PairDetails> {
+        return this.#options.pair.getDetails();
+    }
+
+    /** Get the events of the former master, they are in the same state */
+    async #readEvents(): Promise<void> {
+        const { states, hostObjectPrefix, logger, logPrefix } = this.#options;
+        let events: unknown;
+        try {
+            const state = await states.getState(`${hostObjectPrefix}.redundancy.events`);
+            events = JSON.parse((state?.val as string | undefined) || '[]');
+        } catch (e) {
+            logger.warn(`${logPrefix} Cannot read the former events of the pair: ${e.message}`);
+        }
+        this.#events = Array.isArray(events) ? (events as PairEvent[]) : [];
+        this.#writeEvents();
+    }
+
+    /**
+     * Something has happened
+     *
+     * @param event what
+     */
+    #addEvent(event: Omit<PairEvent, 'ts'> & { ts?: number }): void {
+        this.#newEvents.unshift({ ts: Date.now(), ...event });
+    }
+
+    #writeEvents(): void {
+        if (this.#events && this.#newEvents.length) {
+            this.#events = [...this.#newEvents, ...this.#events].slice(0, MAX_EVENTS);
+            this.#newEvents = [];
+            this.#write('events', JSON.stringify(this.#events));
+        }
+    }
+
+    /**
+     * Remember it if something works again or does not work anymore
+     *
+     * @param type type of the event
+     * @param ok whether it works
+     * @param host address of the host it is about
+     */
+    #checkEvent(type: PairEvent['type'], ok: boolean, host: string): void {
+        const key = `${type}/${host}`;
+        const former = this.#works.get(key);
+        this.#works.set(key, ok);
+        // after the start only what does not work is worth to be told
+        if (former === undefined ? !ok && type !== 'synchronized' && type !== 'partner' : former !== ok) {
+            this.#addEvent({ type, ok, host });
+        }
+    }
+
+    /**
+     * Find out what has changed
+     *
+     * @param problems what does not work on the other host
+     */
+    #checkEvents(problems: Record<string, string>): void {
+        const { pair, settings } = this.#options;
+        const { status, progress } = pair;
+        const { address, partner } = settings.main;
+        this.#checkEvent('partner', !!status?.partner, partner);
+        if (status?.partner) {
+            this.#checkEvent('mainNetwork', status.paths.main, partner);
+            if (settings.direct) {
+                this.#checkEvent('directLine', status.paths.direct, partner);
+            }
+            this.#checkEvent('router', status.partner.isRouterVisible, partner);
+        }
+        if (status) {
+            this.#checkEvent('router', status.isRouterVisible, address);
+        }
+        this.#checkEvent('synchronized', this.isRedundant, partner);
+        for (const { name, time, ts } of pair.takeCopies()) {
+            this.#addEvent({ type: 'copied', ok: true, host: partner, name, time, ts });
+        }
+
+        const isNew = (id: string): boolean => id in problems && !(id in this.#problems);
+        const isSolved = (id: string): boolean => !(id in problems) && id in this.#problems;
+        if (pair.slaveInfo) {
+            for (const id of Object.keys({ ...this.#problems, ...problems })) {
+                if (isNew(id) || isSolved(id)) {
+                    this.#addEvent({
+                        type: 'problem',
+                        ok: isSolved(id),
+                        host: partner,
+                        name: id.replace(/^system\.adapter\./, ''),
+                        text: problems[id] ?? this.#problems[id],
+                    });
+                }
+            }
+            this.#problems = problems;
+        }
+
+        if (progress?.packages && progress.packages.state !== 'unknown') {
+            const adapters = Object.fromEntries(
+                Object.entries(progress.packages.adapters).map(([name, { installed }]) => [name, installed]),
+            );
+            for (const [name, version] of Object.entries(adapters)) {
+                if (this.#adapters && version && this.#adapters[name] !== version) {
+                    this.#addEvent({ type: 'adapter', ok: true, host: partner, name, text: version });
+                }
+            }
+            this.#adapters = adapters;
+        }
+        this.#writeEvents();
+    }
+
+    /** Write what the slave is copying right now. All details are in the answer to the message `redundancyDetails` */
+    #reportCopy(): void {
+        const { progress } = this.#options.pair;
+        const [copy] = Object.entries(progress?.copies ?? {});
+        const missing = Object.values(progress?.folders ?? {}).reduce((sum, { missingSize }) => sum + missingSize, 0);
+        const size = Object.values(progress?.folders ?? {}).reduce((sum, folder) => sum + folder.size, 0);
+        const packages = progress?.packages?.copy;
+        const [name, done, total] = copy
+            ? [copy[0], copy[1].done, copy[1].total]
+            : packages
+              ? ['adapters', packages.done, packages.total]
+              : progress?.currentFile
+                ? ['folders', size - missing, size]
+                : ['', 0, null];
+        this.#write('copying', name);
+        this.#write('progress', name && total ? Math.floor((100 * done) / total) : null);
     }
 
     /** Whether the other host can become the master if this one gives its role away */
@@ -241,6 +410,8 @@ export class PairStatusReporter {
         this.#write('behind', behind);
         this.#write('devices', JSON.stringify({ [address]: this.#devices, [partner]: slaveInfo?.devices ?? [] }));
         this.#write('problems', JSON.stringify(problems));
+        this.#reportCopy();
+        this.#checkEvents(problems);
         this.#write('notCopied', JSON.stringify(foldersNotCopied));
         this.#checkWarning();
         this.#checkReplacedData();
@@ -252,7 +423,7 @@ export class PairStatusReporter {
         return {
             ...(slaveInfo &&
                 slaveInfo.version !== version && {
-                    'js-controller': `The other host has version ${slaveInfo.version}, this one ${version}`,
+                    'js-controller': `the slave has version ${slaveInfo.version}, the master ${version}`,
                 }),
             ...slaveInfo?.problems,
             ...folderProblems,

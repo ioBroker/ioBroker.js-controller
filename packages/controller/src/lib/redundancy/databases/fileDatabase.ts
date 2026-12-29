@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { ObjectsInMemoryFileDB } from '@iobroker/db-objects-file';
 import type { StatesInMemoryFileDB } from '@iobroker/db-states-file';
 import { tools } from '@iobroker/js-controller-common';
@@ -7,6 +9,16 @@ import { createObjectChannels, createStateChannels } from '@/lib/redundancy/repl
 import type { PairObjects, PairStates } from './pairDatabase.js';
 
 const INSTANCE_ID = /^system\.adapter\.[^.]+\.\d+$/;
+
+/**
+ * Count the files in a directory and its subdirectories, without the ones the database has for itself
+ *
+ * @param dir the directory
+ */
+async function countFiles(dir: string): Promise<number> {
+    const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
+    return entries.filter(entry => entry.isFile() && entry.name !== '_data.json').length;
+}
 
 /**
  * Start the server of a database that lives in this process
@@ -66,6 +78,10 @@ export async function openFileObjects(
         stopFollowing: () => Promise.resolve(),
         storePosition: () => server._storePositions(false),
         checkAddresses: () => {},
+        count: async () => ({
+            objects: server._getKeys('*').length,
+            files: await countFiles(path.join(server.dataDir, 'files')),
+        }),
         // the controller closes the server
         close: () => Promise.resolve(),
         getInstances: () =>
@@ -111,6 +127,7 @@ export async function openFileStates(
         stopFollowing: () => Promise.resolve(),
         storePosition: () => server._storePositions(false),
         checkAddresses: () => {},
+        count: () => Promise.resolve({ states: server._getKeys('*').length }),
         close: () => Promise.resolve(),
         deleteStates: ids => {
             ids.filter(id => server._getState(id)).forEach(id => server._delState(id));

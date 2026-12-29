@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
+import type { FolderProgress } from '@/lib/redundancy/progress.js';
 import { createBackupDir } from './backups.js';
 import type { FolderSource } from './folderSender.js';
 
@@ -313,12 +314,24 @@ export class FolderReceiver {
     #failed = new Map<string, string>();
     /** Files of the master that arrived since the first list. They must not replace the backup of the former ones */
     readonly #received = new Set<string>();
+    #progress: Record<string, FolderProgress> | null = null;
+    #currentFile: string | null = null;
 
     /**
      * @param dataDir the data directory
      */
     constructor(dataDir: string) {
         this.#dataDir = dataDir;
+    }
+
+    /** What is in the directories and what is missing, null as long as they have not been compared */
+    get progress(): Record<string, FolderProgress> | null {
+        return this.#progress;
+    }
+
+    /** The file that is being copied, null if there is none */
+    get currentFile(): string | null {
+        return this.#currentFile;
     }
 
     /** Why files are missing, per file */
@@ -398,6 +411,8 @@ export class FolderReceiver {
             const isSame = own?.size === file.size && Math.abs(own.mtime - file.mtime) < TIME_TOLERANCE;
             return !isSame && file.size <= MAX_FILE_SIZE;
         });
+        const progress = countFiles(folders, files, different);
+        this.#progress = progress;
         let isComplete = true;
         let hasMore = false;
         let hasProgress = false;
@@ -413,6 +428,7 @@ export class FolderReceiver {
                 hasMore = true;
                 break;
             }
+            this.#currentFile = file.path;
             const content = await fetch(file);
             if (content) {
                 await attempt(file.path, async () => {
@@ -420,10 +436,16 @@ export class FolderReceiver {
                     await this.#write(file, content, local.has(file.path));
                 });
                 hasProgress ||= !failed.has(file.path);
+                if (!failed.has(file.path)) {
+                    const entry = progress[getFolder(file.path, progress)!];
+                    entry.missingFiles--;
+                    entry.missingSize -= file.size;
+                }
             } else {
                 isComplete = false;
             }
         }
+        this.#currentFile = null;
         await fs.remove(path.join(this.#dataDir, TEMP_DIR)).catch(() => {});
         if (hasMore) {
             // the others were not tried
@@ -514,6 +536,50 @@ export class FolderReceiver {
             await fs.remove(file);
         }
     }
+}
+
+/**
+ * Get the directory of an instance a file is in. If one is in another one, it is the inner one
+ *
+ * @param name path of the file
+ * @param folders the directories, as attributes
+ */
+function getFolder(name: string, folders: Record<string, unknown>): string | null {
+    for (let dir = name; ; dir = dir.slice(0, dir.lastIndexOf('/'))) {
+        if (Object.hasOwn(folders, dir)) {
+            return dir;
+        }
+        if (!dir.includes('/')) {
+            return null;
+        }
+    }
+}
+
+/**
+ * Count what there is in the directories of the instances, and what is missing here
+ *
+ * @param folders the directories
+ * @param files the files of the master
+ * @param different the ones that are not the same here
+ */
+function countFiles(folders: string[], files: FolderFile[], different: FolderFile[]): Record<string, FolderProgress> {
+    const progress = Object.fromEntries(
+        folders.map((folder): [string, FolderProgress] => [
+            folder,
+            { files: 0, size: 0, missingFiles: 0, missingSize: 0 },
+        ]),
+    );
+    for (const { path: name, size } of files) {
+        const entry = progress[getFolder(name, progress)!];
+        entry.files++;
+        entry.size += size;
+    }
+    for (const { path: name, size } of different) {
+        const entry = progress[getFolder(name, progress)!];
+        entry.missingFiles++;
+        entry.missingSize += size;
+    }
+    return progress;
 }
 
 /**

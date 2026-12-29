@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import { isRemoteInstallSource, isUrlInstallSource } from '@/lib/utils.js';
+import type { AdapterProgress } from './progress.js';
 import type { InstanceSource } from './standbyInstances.js';
 
 /** Milliseconds between two checks whether the master has other adapters now */
@@ -38,6 +39,8 @@ export interface AdapterPackagesOptions {
     hostname: string;
     /** Whether this host has all data of the master */
     isSynchronized: () => boolean;
+    /** Whether npm has to install the adapters, as they cannot be copied from the master */
+    isNeeded?: () => boolean;
     /** Called after an adapter was installed, with its name */
     onInstalled: (name: string) => void;
     /** Logger */
@@ -52,14 +55,16 @@ export interface AdapterPackagesOptions {
 
 /** Why an adapter is not the same as on the master */
 interface AdapterProblem extends InstalledAdapter {
+    state: AdapterProgress['state'];
     message: string;
     /** When to try the installation again */
     retryAt: number;
 }
 
 /**
- * Installs the adapters on the slave of a redundant pair in the versions the master has. Otherwise it could not start
- * them after it has taken over, e.g. as there is no connection to the internet then
+ * Installs the adapters on the slave of a redundant pair in the versions the master has, if their files cannot be copied
+ * from there. Otherwise it could not start them after it has taken over, e.g. as there is no connection to the internet
+ * then
  */
 export class AdapterPackages {
     readonly #options: AdapterPackagesOptions;
@@ -84,9 +89,32 @@ export class AdapterPackages {
         );
     }
 
+    /** What this host does with the adapters, per name */
+    get adapters(): Record<string, AdapterProgress> {
+        const { getInstalled = readInstalled } = this.#options;
+        return Object.fromEntries(
+            this.#needed.map(({ name, version }) => {
+                const { state = 'same', message } = this.#problems.get(name) ?? {};
+                return [
+                    name,
+                    {
+                        version,
+                        installed: getInstalled(name)?.version ?? null,
+                        state,
+                        ...(message && { reason: message }),
+                    },
+                ];
+            }),
+        );
+    }
+
     /** Whether npm is running, or it is not known yet whether it has to */
     get isInstalling(): boolean {
-        return this.#isBusy || !this.#hasChecked;
+        return this.#isBusy || (this.#isNeeded && !this.#hasChecked);
+    }
+
+    get #isNeeded(): boolean {
+        return this.#options.isNeeded?.() ?? true;
     }
 
     /** Start to follow the master */
@@ -106,6 +134,12 @@ export class AdapterPackages {
     /** Install what is missing, one adapter after another */
     async #check(): Promise<void> {
         const { source, isSynchronized, getInstalled = readInstalled } = this.#options;
+        if (!this.#isNeeded) {
+            this.#problems.clear();
+            this.#revision = null;
+            this.#hasChecked = false;
+            return;
+        }
         if (this.#isBusy || !isSynchronized()) {
             return;
         }
@@ -163,12 +197,15 @@ export class AdapterPackages {
      * This host has the version of the master, but from somewhere else
      *
      * @param adapter the adapter
+     * @param adapter.name
+     * @param adapter.version
+     * @param adapter.installedFrom
      * @param retryAt when to try it again
      */
     #setDifferent({ name, version, installedFrom }: NeededAdapter, retryAt: number): void {
         const { logger, logPrefix } = this.#options;
         const message = `has the same version, but maybe other code: the master has it from ${installedFrom}, which this host cannot reach`;
-        this.#problems.set(name, { version, installedFrom, message, retryAt });
+        this.#problems.set(name, { state: 'different', version, installedFrom, message, retryAt });
         logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
     }
 
@@ -190,9 +227,9 @@ export class AdapterPackages {
         logger.info(
             `${logPrefix} Installing adapter "${name}" ${describe(adapter)} like on the master${former ? `, this host has ${describe(former)}` : ''}`,
         );
-        const setProblem = (message: string, retryAt: number): void =>
-            void this.#problems.set(name, { version, installedFrom, message, retryAt });
-        setProblem(`version ${version} is being installed`, 0);
+        const setProblem = (state: AdapterProgress['state'], message: string, retryAt: number): void =>
+            void this.#problems.set(name, { state, version, installedFrom, message, retryAt });
+        setProblem('installing', `version ${version} is being installed`, 0);
         try {
             const hasOther = await this.#installFrom(adapter, urls);
             const installed = getInstalled(name);
@@ -205,7 +242,7 @@ export class AdapterPackages {
             }
         } catch (e) {
             const message = `cannot install version ${version}: ${e.message}`;
-            setProblem(message, performance.now() + RETRY_DELAY);
+            setProblem('failed', message, performance.now() + RETRY_DELAY);
             logger.warn(`${logPrefix} Adapter "${name}": ${message}`);
         }
     }

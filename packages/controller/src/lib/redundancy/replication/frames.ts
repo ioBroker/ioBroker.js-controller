@@ -1,6 +1,9 @@
+import { once } from 'node:events';
 import type { Socket } from 'node:net';
 import type { ChangePosition, ChangeRecord, EpochEnd } from '@iobroker/db-base';
+import type { PackageList } from '@/lib/redundancy/packages/packageList.js';
 import type { Channel } from '@/lib/redundancy/position.js';
+import type { HostDetails, SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { FolderFile, FolderList } from './folders.js';
 
 /** Rises with every change of the protocol which an older host does not understand */
@@ -24,6 +27,8 @@ export interface SlaveInfo {
     missingPrograms?: string[];
     /** Serial ports and sticks that are connected there */
     devices: string[];
+    /** The host itself */
+    host?: HostDetails;
 }
 
 /** Messages of the slave */
@@ -49,6 +54,14 @@ export type SlaveMessage =
     | { type: 'get'; id: string; name: string }
     /** Sent regularly on the connection for the directories of the instances */
     | { type: 'info'; info: SlaveInfo }
+    /** What the slave is doing right now. Sent on the same connection, more often and only if it has changed */
+    | { type: 'progress'; progress: SlaveProgress }
+    /** First message of the connection for the adapters */
+    | { type: 'helloPackages'; version: number }
+    /** The slave needs these packages of a list */
+    | { type: 'getPackages'; id: string; paths: string[] }
+    /** The slave has everything of a list, or it does not copy it for this reason */
+    | { type: 'packagesReady'; id: string; error?: string }
     | { type: 'ping' };
 
 /** Messages of the master */
@@ -74,6 +87,12 @@ export type MasterMessage =
     | { type: 'folders'; id: number; list: FolderList }
     /** Answer to `getFolderFile`, the content is the body. It is missing if the file has changed meanwhile */
     | { type: 'folderFile'; hasContent: boolean }
+    /** What npm has installed on the master, null if it is not known. The slave requests what is different */
+    | { type: 'packages'; id: string; list: PackageList | null }
+    /** All packages that were requested together have this size */
+    | { type: 'packagesSize'; id: string; size: number }
+    /** A part of a package, as body. The last one has the number of files, or none if the package has changed meanwhile */
+    | { type: 'package'; id: string; path: string; end?: { files: number | null } }
     /** Everything of the whole copy was sent, except the contents that are still requested */
     | { type: 'end' }
     | { type: 'ping' };
@@ -99,6 +118,26 @@ export function writeFrame(stream: Socket, message: SlaveMessage | MasterMessage
     json.copy(start, HEADER_LENGTH);
     const isReady = stream.write(start);
     return body.length ? stream.write(body) : isReady;
+}
+
+/**
+ * Send a message and wait if the connection is not fast enough
+ *
+ * @param stream the connection
+ * @param message the message
+ * @param body binary data that belongs to it
+ */
+export async function writeAndWait(
+    stream: Socket,
+    message: SlaveMessage | MasterMessage,
+    body?: Buffer | null,
+): Promise<void> {
+    if (!stream.destroyed && !writeFrame(stream, message, body ?? undefined)) {
+        const abort = new AbortController();
+        const { signal } = abort;
+        await Promise.race([once(stream, 'drain', { signal }), once(stream, 'close', { signal })]).catch(() => {});
+        abort.abort();
+    }
 }
 
 /**

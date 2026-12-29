@@ -35,10 +35,11 @@ export interface StandbyInstancesOptions {
     /** Whether this host has all data of the master */
     isSynchronized: () => boolean;
     /**
-     * Whether adapters are being installed. No instance starts meanwhile: it may install packages too, like
-     * `javascript` for the scripts, and if npm runs twice at the same time, one of them loses what it has installed
+     * Whether an instance of an adapter has to wait, as adapters are being installed. An instance may install packages
+     * too, like `javascript` for the scripts, and if npm runs twice at the same time, one of them loses what it has
+     * installed
      */
-    isInstalling?: () => boolean;
+    isInstalling?: (adapter: string) => boolean;
     /** Logger */
     logger: InternalLogger;
     /** Prefix of all log messages */
@@ -78,6 +79,11 @@ export class StandbyInstances {
     /** Why instances with the modes `warm` and `hot` do not run, per ID */
     get errors(): Record<string, string> {
         return Object.fromEntries([...this.#instances].flatMap(([id, { error }]) => (error ? [[id, error]] : [])));
+    }
+
+    /** IDs of the instances that are running */
+    get running(): string[] {
+        return [...this.#instances].flatMap(([id, { process }]) => (process ? [id] : []));
     }
 
     /** Start the instances as soon as this host has all data, and restart them if their settings change */
@@ -229,10 +235,8 @@ export class StandbyInstances {
                 }
             }
             for (const [id, entry] of this.#instances) {
-                if (this.#options.isInstalling?.()) {
-                    break;
-                }
-                if (!entry.process && performance.now() >= entry.startAt && this.#timer) {
+                const isWaiting = this.#options.isInstalling?.(entry.instance.common.name);
+                if (!isWaiting && !entry.process && performance.now() >= entry.startAt && this.#timer) {
                     await this.#launch(id, entry);
                 }
             }

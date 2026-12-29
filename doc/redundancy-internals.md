@@ -1,0 +1,83 @@
+# Redundancy internals
+
+How a [redundant pair](redundancy.md) works inside, for developers of js-controller. Everything is in `packages/controller/src/lib/redundancy`.
+
+## Processes
+
+```
+ host A                                        host B
++----------------------------+                +----------------------------+
+| js-controller              |   TCP 9002     | js-controller              |
+|   databases, copy      <---+----- copy -----+->   databases, copy        |
+|      |  agent.sock         |   (TLS, PSK)   |      |  agent.sock         |
+| redundancy agent           |   UDP 9002     | redundancy agent           |
+|   election, address    <---+-- heartbeats --+->   election, address      |
++----------------------------+                +----------------------------+
+```
+
+- **js-controller** runs as always on the master. On the slave it only opens its databases, which refuse all changes, copies the master and runs the instances with the modes `warm` and `hot`. The programs of all others it only reads, at the start and every 15 minutes: the system then has them in its memory, and they start much faster after a takeover than from a cold hard disk or SD card. This uses at most half of the available memory, and the system takes it back as soon as something else needs it. js-controller starts completely when the host becomes the master. If it loses the role it ends all instances and starts again.
+- **The redundancy agent** (`agent/main.ts`) runs next to it as the same user. It sends the heartbeats, decides about the role and sets the shared address. It is a process of its own because the controller can be busy for seconds, and because neither the controller nor the adapters should be able to change addresses. So only its service has the rights `CAP_NET_ADMIN` and `CAP_NET_RAW`, it does not need root. Both talk over `/run/iobroker-redundancy/agent.sock`. If the controller ends, the agent ends all instances that are left.
+
+| File                                     | What it does                                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `standby.ts`, `redundancyManager.ts`     | Keep the databases of a host up to date until it is the master, connect everything below                       |
+| `agent/`                                 | The agent: heartbeats, network, processes that are left                                                        |
+| `election.ts`                            | Decides who is the master. No network and no clock, so every failure can be simulated                          |
+| `position.ts`                            | Where a database stands, and whether one has changes the other one does not know                               |
+| `databases/`                             | The databases of a host, in this process or in Redis                                                           |
+| `replication/`                           | The copy: protocol (`frames.ts`), master (`replicationServer.ts`), slave (`replicationClient.ts`), directories |
+| `packages/`                              | The copy of the installed adapters                                                                             |
+| `adapterPackages.ts`, `osPackages.ts`    | Installs adapters with npm if they cannot be copied, and packages of the operating system                      |
+| `standbyInstances.ts`, `programCache.ts` | Instances and programs on the slave                                                                            |
+| `pairStatusReporter.ts`, `progress.ts`   | States, events, notifications and details for the user                                                         |
+
+## Who is the master
+
+The code and its reasons are in `election.ts`. In short:
+
+- A running master stays the master. The role only changes after a failure or if someone moves it, there is no automatic way back.
+- Heartbeats go over both networks every 200 ms and carry the answer to the last heartbeat of the other side. So both know whether the connection works in both directions.
+- The slave takes over if it does not hear the master for 2 s, sees the router, has all data, and nobody has the shared address. A host sees the router if that answers to `ping` or to a question for its address (ARP). Some routers limit the number of answers to `ping`, but every one answers to the other.
+- The master stops after 1 s if it neither gets answers nor sees the router. If only the other host sees the router, it gives its role away. If both hosts still hear each other in the main network, this only happens after 30 seconds (`startWaitTime`), as the devices are most likely still there.
+- A host that hangs loses the role by itself: the kernel removes the shared address after 2 s if it is not renewed.
+- Linux tries to deliver the data of a killed process for more than a minute. If the network cable of the master is pulled and comes back later, a device would still get its last commands, although the other host already controls it. So the agent sets `net.ipv4.tcp_orphan_retries` to 1 as long as its host is not the master.
+- If a host stops, its agent tells it the other one, so that does not have to wait.
+- Without a master the host with the newer data wins, then the higher `priority`, then the higher address.
+- A host remembers in `iobroker-data/redundancy.json` whether the other one can have newer data. If so, it does not start alone after 30 seconds, but only after 10 minutes: after a power failure the other host may just need more time. If the other host is broken, `iobroker redundancy takeover` ends the waiting.
+- A slave without all data never takes over by itself.
+- A slave that hears neither the master nor the router for 4 seconds is cut off, and the master may go on without it. When the network is back and the master does not answer, it waits like a host with old data. The time without a network does not count.
+- While a host waits, `iobroker redundancy status` and the log of the agent say for what and how long.
+
+## The copy of the data
+
+The slave connects to the master, encrypted with the key of the pair (TLS with a pre-shared key).
+
+- **jsonl and file:** every change of an object, a state or a file gets a number. The slave says its position and gets what it is missing. After a longer interruption, a crash or if both hosts have different data it gets a whole copy. Only what is different is written, and everything that is replaced goes to `iobroker-data/backup-redundancy`. An object is only confirmed to its writer when the slave has it, or if there is no slave that could take over. States are confirmed at once, so the last milliseconds can get lost if the master fails.
+- **Redis:** every host has its own Redis server, js-controller switches its replication (`REPLICAOF`). The data goes through the connection of the pair, so Redis does not have to be reachable from outside. Both servers need the same password. Everything in the server is copied, also what does not belong to ioBroker. Redis confirms objects at once too, so the last ones can get lost if the master fails. js-controller uses `CONFIG`, it must not be renamed.
+- **If both hosts have worked without each other**, one of them has changes the other one does not know, and they are replaced. The notification `redundancyConflict` tells it. The replaced data is kept in `iobroker-data/backup-redundancy/conflicts` on the host that had it, with Redis too (objects and states, but not the files).
+- **Directories of the instances:** every 10 seconds and before the role is moved, with very many files less often. The directories with the least to copy are the first ones, and after 20 seconds the slave asks what has changed meanwhile. So the devices of Zigbee do not have to wait until years of `history` are copied. Files larger than 64 MB and directories outside of `iobroker-data` are not copied. The directory of an instance can be a link to another disk, on both hosts independently of each other, but links in it are not copied. If the master cannot read a directory or a file, the slave keeps what it has. `iobroker redundancy status` shows all of this.
+
+### Installed adapters
+
+The slave gets the packages of the master, not only the same versions of the adapters: npm resolves the ranges of the dependencies on the day of the installation, so two hosts with the same adapters can have many different packages.
+
+- npm keeps a list of everything it has installed in `node_modules/.package-lock.json`, with a checksum for each package. The master sends it at the start, when the CLI asks for it (message `redundancySyncAdapters` to the host) and 10 seconds after it has changed otherwise. Nothing is sent while npm is running.
+- The slave compares it with its own list and with what is really there, and requests the packages that are different. The master sends each one as a tar stream without the packages in it, as they are in the list too. js-controller itself (`iobroker.js-controller`, `@iobroker/js-controller-*`, `@iobroker/db-*`) is left out, but not the packages in its directory.
+- Everything goes to `.redundancy-packages` in the root directory of ioBroker. There the slave completes each directory of `node_modules` that has a change: what is the same gets a hard link. Then nothing has to be copied anymore for the replacement, it only renames directories.
+- It waits until the instances in the database have the versions of the new packages. If the master fails before, the old packages still fit to the old database. A host that becomes the master looks once more, and replaces them before it starts an instance.
+- `swap.json` in the same directory says what is replaced. If the host crashes meanwhile, this is finished at the next start, before anything is loaded. If a directory cannot be replaced, all others go back.
+- `package.json` and the two lists of npm are copied too, so the next `npm install` on this host starts from the same state. What they say about js-controller stays.
+- If the hosts do not have the same operating system, processor, ABI of Node.js or C library, the slave gets the lists only and runs `npm install` with them. So npm installs the same versions and builds native modules. If this does not work or js-controller has another version, `adapterPackages.ts` installs every adapter in the version of the master, from npm or from where the master has it.
+
+### What the user sees
+
+The slave sends two messages on the connection for the directories: `info` every 5 seconds (versions, devices, problems, load) and `progress` every 0.5 seconds if it has changed. The master writes the most important values to the states of the pair. Everything else changes too often for a state, as that would be written to the disk and copied to the slave again. So admin asks for it with the message `redundancyDetails` to the host, every second as long as its dialog is open. The answer is `PairDetails` in `progress.ts`.
+
+Other messages to the host are `redundancyMove`, which gives the role away, and `redundancySyncAdapters`, which answers when the slave has the packages of the master or says why not.
+
+## Tests
+
+- `packages/controller/src/lib/redundancy/election.test.ts` simulates the pair, its network and its clocks. `REDUNDANCY_SEEDS=1000` repeats everything with other times, `REDUNDANCY_FIRST_SEED` repeats a failed one.
+- `packages/controller/src/lib/redundancy/**/*.test.ts` copy real databases over a connection that breaks.
+- `packages/packages.test.ts` copies packages between two directories, with crashes and broken connections in between.
+- `npm run test-redundancy` runs two complete hosts and an ordinary one in containers, see `packages/controller/test/redundancy`. `DATABASE=redis` or `DATABASE=mixed` uses Redis.

@@ -21,6 +21,8 @@ export class PairStateFile {
      * @param dataDir the data directory
      * @param onError called if the state cannot be stored
      * @param owner owner of the file, only root can set it
+     * @param owner.uid
+     * @param owner.gid
      */
     constructor(dataDir: string, onError: (message: string) => void, owner?: { uid: number; gid: number }) {
         this.#file = path.join(dataDir, PAIR_STATE_FILE);

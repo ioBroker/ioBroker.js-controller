@@ -505,13 +505,31 @@ describe('Redundant pair in containers', function () {
                     .common.version;
             const version = (await getVersion(master)) === '1.1.0' ? '1.2.0' : '1.1.0';
             const url = `http://172.30.0.20:8080/packages/iobroker.pairtest-${version}.tgz`;
-            await pair.runCli(master, 'url', url, 'pairtest');
+            const output = await pair.runCli(master, 'url', url, 'pairtest');
+            // before the master uses the new version
+            assert.match(output, /The other host has them after/);
             await pair.waitUntil(
                 'the slave has it too',
                 // npm may just replace the directory
                 async () => (await getVersion(slave).catch(() => null)) === version,
                 60_000,
             );
+        },
+        'same',
+    );
+
+    check(
+        'adapter is missing on the slave, and there is no internet',
+        async () => {
+            // the content of the adapter, and what npm knows about it
+            const list = 'cat iobroker.pairtest/*.js* && grep -A 4 node_modules/iobroker.pairtest .package-lock.json';
+            const read = (host: HostName): Promise<string> =>
+                pair.exec(host, 'sh', '-c', `cd /opt/iobroker/node_modules && ${list}`).catch(() => '');
+            const expected = await read(master);
+            assert.match(expected, /integrity/);
+            await pair.exec(slave, 'rm', '-r', '/opt/iobroker/node_modules/iobroker.pairtest');
+            await pair.kill(slave, 'TERM', '^iobroker.js-controller');
+            await pair.waitUntil('the slave has it again', async () => (await read(slave)) === expected, 60_000);
         },
         'same',
     );

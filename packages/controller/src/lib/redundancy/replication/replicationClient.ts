@@ -2,7 +2,10 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type tls from 'node:tls';
 import type { ChangePosition, EpochEnd } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
+import type { PackageReceiver } from '@/lib/redundancy/packages/packageReceiver.js';
+import { PackageSession } from '@/lib/redundancy/packages/packageSession.js';
 import type { Channel } from '@/lib/redundancy/position.js';
+import type { CopyProgress, SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
 import type { FolderReceiver } from './folders.js';
 import { FolderSession } from './folderSession.js';
@@ -28,6 +31,8 @@ export interface ReplicationClientOptions {
     channels: Partial<Record<Channel, ReplicationChannel>>;
     /** Writes the directories of the instances */
     folders?: FolderReceiver;
+    /** Writes the installed adapters */
+    packages?: PackageReceiver;
     /** Addresses of the partner, the best one first */
     addresses: PartnerAddress[];
     /** Key both hosts know */
@@ -42,6 +47,8 @@ export interface ReplicationClientOptions {
     onConflict?: (channel: Channel) => void;
     /** Get what the master shows about this host. It is sent together with `folders` */
     getInfo?: () => Promise<SlaveInfo>;
+    /** Get what this host does right now. It is sent together with `folders` */
+    getProgress?: () => SlaveProgress;
 }
 
 /** Creates what handles the messages of a connection */
@@ -71,6 +78,10 @@ class Session {
         requests: ContentRequest[];
         /** Number of requested contents that are not here yet */
         openRequests: number;
+        /** Number of entries, or of files whose content was requested */
+        total: number;
+        /** What was requested the last time */
+        current?: string;
         /** Whether the master has sent everything that was not requested */
         isEnd: boolean;
     } | null = null;
@@ -120,6 +131,7 @@ class Session {
                     history: message.history,
                     requests: [],
                     openRequests: 0,
+                    total: 0,
                     isEnd: false,
                 };
                 return;
@@ -131,6 +143,20 @@ class Session {
             default:
             // ping
         }
+    }
+
+    /** How far the whole copy is, null if there is none */
+    get progress(): CopyProgress | null {
+        if (!this.#copy) {
+            return null;
+        }
+        const { requests, openRequests, total, isEnd, current } = this.#copy;
+        return {
+            done: total - requests.length - openRequests,
+            total: isEnd ? total : null,
+            unit: this.#channel.hasContent ? 'files' : 'entries',
+            ...(current && { current }),
+        };
     }
 
     /** Remove what was received of a whole copy that is not complete */
@@ -154,7 +180,9 @@ class Session {
             throw new Error(`Unexpected message ${message.type}`);
         }
         if (message.type === 'block') {
-            copy.requests.push(...(await copy.receiver.add(message.items)));
+            const requests = await copy.receiver.add(message.items);
+            copy.requests.push(...requests);
+            copy.total += this.#channel.hasContent ? requests.length : message.items.length;
         } else if (message.type === 'content') {
             await copy.receiver.addContent(message, message.hasContent ? body : null);
             copy.openRequests--;
@@ -166,6 +194,7 @@ class Session {
             const { id, name } = copy.requests.shift()!;
             writeFrame(this.#socket, { type: 'get', id, name });
             copy.openRequests++;
+            copy.current = `${id}/${name}`;
         }
         if (copy.isEnd && !copy.openRequests) {
             await copy.receiver.finish(copy.position, copy.history);
@@ -193,6 +222,8 @@ export class ReplicationClient {
     readonly #options: ReplicationClientOptions;
     readonly #abort = new AbortController();
     readonly #sockets = new Map<tls.TLSSocket, PartnerAddress>();
+    /** What is handled right now, per channel */
+    readonly #sessions = new Map<Channel, Session>();
     #running: Promise<unknown> | null = null;
 
     /**
@@ -202,14 +233,28 @@ export class ReplicationClient {
         this.#options = options;
     }
 
+    /** The whole copies that are being received */
+    get copies(): Partial<Record<Channel, CopyProgress>> {
+        return Object.fromEntries(
+            [...this.#sessions].flatMap(([name, { progress }]) => (progress ? [[name, progress]] : [])),
+        );
+    }
+
     /** Start to copy all channels */
     start(): void {
-        const { channels, folders, getInfo } = this.#options;
+        const { channels, folders, packages, getInfo, getProgress } = this.#options;
         this.#running ??= Promise.all([
             ...Object.values(channels).map(channel =>
-                this.#copy(channel.name, socket => new Session(socket, channel, this.#options)),
+                this.#copy(channel.name, socket => {
+                    const session = new Session(socket, channel, this.#options);
+                    this.#sessions.set(channel.name, session);
+                    return session;
+                }),
             ),
-            ...(folders ? [this.#copy('folders', socket => new FolderSession(socket, folders, getInfo))] : []),
+            ...(folders
+                ? [this.#copy('folders', socket => new FolderSession(socket, folders, getInfo, getProgress))]
+                : []),
+            ...(packages ? [this.#copy('packages', socket => new PackageSession(socket, packages))] : []),
         ]);
     }
 

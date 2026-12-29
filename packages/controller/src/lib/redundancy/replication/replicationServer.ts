@@ -3,16 +3,19 @@ import type net from 'node:net';
 import tls from 'node:tls';
 import type { ChangePosition, ChangeRecord } from '@iobroker/db-base';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
+import type { PackageSource } from '@/lib/redundancy/packages/packageReader.js';
+import { PackageSender } from '@/lib/redundancy/packages/packageSender.js';
 import { isConflict, type Channel } from '@/lib/redundancy/position.js';
+import type { SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { ReplicationChannel } from './channels.js';
 import { FolderSender, type FolderSource } from './folderSender.js';
 import {
     KeepAlive,
     PROTOCOL_VERSION,
     readFrames,
+    writeAndWait,
     writeFrame,
     type DatabaseName,
-    type MasterMessage,
     type SlaveInfo,
     type SlaveMessage,
 } from './frames.js';
@@ -44,10 +47,14 @@ export interface ReplicationServerOptions {
     channels: Partial<Record<Channel, ReplicationChannel>>;
     /** The directories of the instances */
     folders?: FolderSource;
+    /** The installed adapters */
+    packages?: PackageSource;
     /** The Redis servers of this host */
     redis?: Partial<Record<DatabaseName, RedisSource>>;
     /** Called if data of the slave is replaced that has changes this host does not know */
     onConflict?: (name: Channel) => void;
+    /** Called after the slave has got a whole copy, with the time it took in ms */
+    onCopied?: (name: Channel, time: number) => void;
     /** Whether this host is the master, or was it and waits until the partner has all changes */
     isSource: () => boolean;
     /**
@@ -63,6 +70,16 @@ export interface ReplicationServerOptions {
     logPrefix: string;
 }
 
+/** How the changes of a channel get to the slave */
+export interface ChannelInfo {
+    /** Number of changes the slave does not have yet, null if it needs a whole copy */
+    behind: number | null;
+    /** Whether it is getting a whole copy */
+    isCopying: boolean;
+    /** When the last change was sent, null if there was none during this connection */
+    sentAt: number | null;
+}
+
 /** A connection of the slave for one channel */
 class Sender {
     readonly channel: ReplicationChannel;
@@ -72,6 +89,9 @@ class Sender {
     #sent: ChangePosition;
     /** What the slave has confirmed */
     #acknowledged: ChangePosition | null = null;
+    /** When the last change was sent, null if there was none */
+    #sentAt: number | null = null;
+    #isCopying = false;
     /** Called as soon as there is something new to send, or the connection ends */
     #wakeUp: (() => void) | null = null;
 
@@ -98,6 +118,16 @@ class Sender {
         return this.#acknowledged;
     }
 
+    /** When the last change was sent, null if there was none during this connection */
+    get sentAt(): number | null {
+        return this.#sentAt;
+    }
+
+    /** Whether the slave is getting a whole copy */
+    get isCopying(): boolean {
+        return this.#isCopying;
+    }
+
     /** There is a new change to send, or the connection has ended */
     wakeUp(): void {
         this.#wakeUp?.();
@@ -108,9 +138,13 @@ class Sender {
         while (!this.#socket.destroyed) {
             const records = this.channel.log.since(this.#sent, RECORDS_PER_MESSAGE);
             if (!records) {
+                this.#isCopying = true;
                 await this.#sendSnapshot();
+                this.#isCopying = false;
+                this.#sentAt = Date.now();
             } else if (records.length) {
                 await this.#sendRecords(records);
+                this.#sentAt = Date.now();
                 const { epoch, epochId, seq } = records.at(-1)!;
                 this.#sent = { epoch, epochId, seq };
             } else {
@@ -132,19 +166,19 @@ class Sender {
         } else if (message.type === 'get') {
             const content = await this.channel.readContent(message);
             const { id, name } = message;
-            await this.#write({ type: 'content', id, name, hasContent: !!content }, content);
+            await writeAndWait(this.#socket, { type: 'content', id, name, hasContent: !!content }, content);
         }
     }
 
     async #sendRecords(records: ChangeRecord[]): Promise<void> {
         if (!this.channel.hasContent) {
-            await this.#write({ type: 'records', records });
+            await writeAndWait(this.#socket, { type: 'records', records });
             return;
         }
         for (const record of records) {
             // read as late as possible: a file that was written several times is only sent as it is now
             const content = this.channel.getContent(record);
-            await this.#write({ type: 'file', record, hasContent: !!content }, content);
+            await writeAndWait(this.#socket, { type: 'file', record, hasContent: !!content }, content);
         }
     }
 
@@ -161,14 +195,14 @@ class Sender {
             this.#options.onConflict?.(name);
         }
         this.#acknowledged = null;
-        await this.#write({ type: 'snapshot', position, history, isConflict: isLost });
+        await writeAndWait(this.#socket, { type: 'snapshot', position, history, isConflict: isLost });
         for await (const items of this.channel.createSnapshot()) {
-            await this.#write({ type: 'block', items });
+            await writeAndWait(this.#socket, { type: 'block', items });
             if (this.#socket.destroyed) {
                 return;
             }
         }
-        await this.#write({ type: 'end' });
+        await writeAndWait(this.#socket, { type: 'end' });
 
         const isCopied = (): boolean =>
             this.#acknowledged?.epochId === position.epochId && this.#acknowledged.seq === position.seq;
@@ -178,27 +212,11 @@ class Sender {
         }
         if (isCopied()) {
             this.#sent = position;
+            const time = Math.round(performance.now() - start);
             this.#options.logger.info(
-                `${this.#options.logPrefix} The slave has a copy of the ${this.channel.name} after ${Math.round(performance.now() - start)} ms`,
+                `${this.#options.logPrefix} The slave has a copy of the ${this.channel.name} after ${time} ms`,
             );
-        }
-    }
-
-    /**
-     * Send a message and wait if the connection is not fast enough
-     *
-     * @param message the message
-     * @param body binary data that belongs to it
-     */
-    async #write(message: MasterMessage, body?: Buffer | null): Promise<void> {
-        if (!this.#socket.destroyed && !writeFrame(this.#socket, message, body ?? undefined)) {
-            const abort = new AbortController();
-            const { signal } = abort;
-            await Promise.race([
-                once(this.#socket, 'drain', { signal }),
-                once(this.#socket, 'close', { signal }),
-            ]).catch(() => {});
-            abort.abort();
+            this.#options.onCopied?.(this.channel.name, time);
         }
     }
 }
@@ -214,6 +232,10 @@ export class ReplicationServer {
     #timer: NodeJS.Timeout | null = null;
     #slaveInfo: SlaveInfo | null = null;
     #folderSender: FolderSender | null = null;
+    #packageSender: PackageSender | null = null;
+    #progress: SlaveProgress | null = null;
+    /** Bytes sent on connections that have ended */
+    #formerBytes = 0;
 
     /**
      * @param options the options
@@ -237,6 +259,33 @@ export class ReplicationServer {
         return this.#slaveInfo;
     }
 
+    /** What the slave does right now, null if it is not connected or does not say it */
+    get progress(): SlaveProgress | null {
+        return this.#progress;
+    }
+
+    /** Bytes sent to the slave so far */
+    get bytesSent(): number {
+        return [...this.#sockets].reduce((sum, { bytesWritten }) => sum + bytesWritten, this.#formerBytes);
+    }
+
+    /** When the directories of the instances were the same the last time, null if they were not yet */
+    get foldersCopiedAt(): number | null {
+        return this.#folderSender?.copiedAt ?? null;
+    }
+
+    /** How the changes get to the slave, per channel. Without a connection it is missing */
+    get channels(): Partial<Record<Channel, ChannelInfo>> {
+        return Object.fromEntries(
+            [...this.#senders].map(([name, sender]): [Channel, ChannelInfo] => {
+                const { epochId, seq } = this.#options.channels[name]!.log.position;
+                const { acknowledged, isCopying, sentAt } = sender;
+                const isKnown = !isCopying && acknowledged?.epochId === epochId;
+                return [name, { behind: isKnown ? seq - acknowledged.seq : null, isCopying, sentAt }];
+            }),
+        );
+    }
+
     /** Number of changes the slave does not have yet, null if it is not connected or needs a whole copy */
     get behind(): number | null {
         let sum = 0;
@@ -256,6 +305,15 @@ export class ReplicationServer {
     }
 
     /**
+     * Let the slave copy the adapters that were just installed, and wait until it has them
+     *
+     * @returns null if it has everything, else the reason
+     */
+    async syncPackages(): Promise<string | null> {
+        return this.#packageSender ? this.#packageSender.sync() : 'it is not connected';
+    }
+
+    /**
      * Wait for connections of the slave
      *
      * @param port the port
@@ -265,7 +323,10 @@ export class ReplicationServer {
     async listen(port: number, host?: string): Promise<number> {
         const server = tls.createServer({ ...getTlsOptions(), pskCallback: () => this.#options.key }, socket => {
             this.#sockets.add(socket);
-            socket.on('close', () => this.#sockets.delete(socket));
+            socket.on('close', () => {
+                this.#sockets.delete(socket);
+                this.#formerBytes += socket.bytesWritten;
+            });
             socket.on('error', e => this.#debug(`Connection of the slave failed: ${e.message}`));
             this.#serve(socket)
                 .catch(e => this.#debug(`Connection of the slave has ended: ${e.message}`))
@@ -357,12 +418,18 @@ export class ReplicationServer {
         socket.setNoDelay(true);
         const keepAlive = new KeepAlive(socket);
 
-        let sender: Sender | FolderSender | RedisPipe | null = null;
+        let sender: Sender | FolderSender | PackageSender | RedisPipe | null = null;
         let isRefused = false;
         for await (const [message, body] of readFrames<SlaveMessage>(socket)) {
             if (message.type === 'info') {
                 if (sender) {
                     this.#slaveInfo = message.info;
+                }
+                continue;
+            }
+            if (message.type === 'progress') {
+                if (sender) {
+                    this.#progress = message.progress;
                 }
                 continue;
             }
@@ -377,16 +444,21 @@ export class ReplicationServer {
             if (isRefused) {
                 continue;
             }
-            if (message.type !== 'hello' && message.type !== 'helloFolders' && message.type !== 'helloRedis') {
+            if (
+                message.type !== 'hello' &&
+                message.type !== 'helloFolders' &&
+                message.type !== 'helloPackages' &&
+                message.type !== 'helloRedis'
+            ) {
                 throw new Error(`Unexpected message ${message.type}`);
             }
-            const { channels, folders, redis, isSource } = this.#options;
+            const { channels, folders, packages, redis, isSource } = this.#options;
             const isKnown =
                 message.type === 'hello'
                     ? !!channels[message.channel]
                     : message.type === 'helloRedis'
                       ? !!redis?.[message.database]
-                      : !!folders;
+                      : !!(message.type === 'helloFolders' ? folders : packages);
             const reason = !isSource()
                 ? 'This host is not the master'
                 : message.version !== PROTOCOL_VERSION || !isKnown
@@ -407,10 +479,25 @@ export class ReplicationServer {
                     if (this.#folderSender === folderSender) {
                         this.#folderSender = null;
                         this.#slaveInfo = null;
+                        this.#progress = null;
                     }
                     folderSender.close();
                 });
                 folderSender.run().catch(e => socket.destroy(e));
+                continue;
+            }
+
+            if (message.type === 'helloPackages') {
+                const packageSender = new PackageSender({ socket, source: packages! });
+                sender = packageSender;
+                this.#packageSender = packageSender;
+                socket.on('close', () => {
+                    if (this.#packageSender === packageSender) {
+                        this.#packageSender = null;
+                    }
+                    packageSender.close();
+                });
+                packageSender.run().catch(e => socket.destroy(e));
                 continue;
             }
 
