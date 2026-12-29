@@ -18,7 +18,7 @@ import { CLILogs } from '@/lib/cli/cliLogs.js';
 import { CLIProcess } from '@/lib/cli/cliProcess.js';
 import { CLIMessage } from '@/lib/cli/cliMessage.js';
 import { CLIMove } from '@/lib/cli/cliMove.js';
-import { CLIRedundancy } from '@/lib/cli/cliRedundancy.js';
+import { CLIRedundancy, getMasterOfSlave, isMasterCommand } from '@/lib/cli/cliRedundancy.js';
 import { CLIPlugin } from '@/lib/cli/cliPlugin.js';
 import { error as CLIError } from '@/lib/cli/messages.js';
 import type { CLICommandContext, CLICommandOptions, ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
@@ -640,6 +640,15 @@ async function processCommand(
     };
     debug(`commandOptions: ${JSON.stringify(commandOptions)}`);
     debug(`args: ${JSON.stringify(args)}`);
+
+    const master = isMasterCommand(command, args) ? await getMasterOfSlave() : null;
+    if (master) {
+        console.error(
+            `This host is the slave of a redundant pair, it gets all adapters from the master. Please run the command there: ${master}`,
+        );
+        callback(EXIT_CODES.INVALID_ARGUMENTS);
+        return;
+    }
 
     switch (command) {
         case 'start':

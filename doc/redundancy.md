@@ -307,7 +307,7 @@ A USB stick is only connected to one host. There are three ways:
 
 ### Installing adapters
 
-Install, update and delete adapters on the master as always. The slave gets the same: the adapter **with exactly the same packages**, and this without the internet.
+Install, update and delete adapters on the master as always, with admin or on its console. On the slave these commands say which host is the master, and do nothing. The slave gets the same: the adapter **with exactly the same packages**, and this without the internet.
 
 1. npm installs the adapter on the master
 2. The slave compares its packages with the ones of the master, by the checksums of npm, and copies only what is different. The master waits for it, but not longer than 2 minutes. `iobroker install`, `upgrade` and `url` show it: `The other host has them after 1.4 s`

@@ -509,6 +509,8 @@ describe('Redundant pair in containers', function () {
                     .common.version;
             const version = (await getVersion(master)) === '1.1.0' ? '1.2.0' : '1.1.0';
             const url = `http://172.30.0.20:8080/packages/iobroker.pairtest-${version}.tgz`;
+            // it would install the adapter only here, and fail with the first change of the databases
+            await assert.rejects(pair.runCli(slave, 'url', url, 'pairtest'), /This host is the slave/);
             const output = await pair.runCli(master, 'url', url, 'pairtest');
             // before the master uses the new version
             assert.match(output, /The other host has them after/);

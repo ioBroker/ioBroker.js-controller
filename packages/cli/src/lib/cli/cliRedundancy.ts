@@ -58,6 +58,36 @@ async function askAgent(message: { type: 'force' | 'getState' }): Promise<AgentA
     return JSON.parse(answer.split('\n')[0]);
 }
 
+/** Commands that change the installed adapters. The slave gets them from the master, and cannot write into the databases */
+const ADAPTER_COMMANDS = new Set(['url', 'a', 'add', 'install', 'i', 'upload', 'u', 'delete', 'del', 'upgrade']);
+
+/**
+ * Whether a command only works on the master of a redundant pair
+ *
+ * @param command the command, e.g. `install`
+ * @param args its arguments
+ */
+export function isMasterCommand(command: string | number, args: (string | number)[]): boolean {
+    // js-controller itself is never copied, so it has to be updated on both hosts
+    return ADAPTER_COMMANDS.has(String(command)) && !(command === 'upgrade' && args[0] === 'self');
+}
+
+/**
+ * Get the master, if this host is the slave of a redundant pair
+ *
+ * @returns address of the master, null if this host is the master, works alone, or does not run
+ */
+export async function getMasterOfSlave(): Promise<string | null> {
+    try {
+        const { redundancy } = readConfig();
+        const isSlave = redundancy?.enabled && (await askAgent({ type: 'getState' })).role === 'slave';
+        return isSlave ? redundancy.main.partner : null;
+    } catch {
+        // there are no settings yet, or the agent does not run
+        return null;
+    }
+}
+
 /** Command iobroker redundancy ... */
 export class CLIRedundancy extends CLICommand {
     /** @param options The CLI options */
