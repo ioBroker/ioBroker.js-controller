@@ -30,6 +30,7 @@ How a [redundant pair](redundancy.md) works inside, for developers of js-control
 | `adapterPackages.ts`, `osPackages.ts`    | Installs adapters with npm if they cannot be copied, and packages of the operating system                      |
 | `standbyInstances.ts`, `programCache.ts` | Instances and programs on the slave                                                                            |
 | `pairStatusReporter.ts`, `progress.ts`   | States, events, notifications and details for the user                                                         |
+| `page/`                                  | The page at the port of admin while this host is not the master                                                |
 
 ## Who is the master
 

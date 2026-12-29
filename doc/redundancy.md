@@ -243,7 +243,22 @@ A click opens everything about the pair:
 - **Instances**: what each instance does on the slave, whether it runs there already, settings that are different on both hosts, and what does not work
 - **Events**: the last 100 changes, e.g. who was the master, when a connection was interrupted and what was copied
 
-The button at the bottom makes the other host the master.
+The buttons at the bottom change the setup, [end the pair](#end-a-pair), and make the other host the master.
+
+### The address of the slave
+
+Admin only runs on the master. Whoever opens the slave at the port of admin, e.g. `http://192.168.1.12:8081`, gets a small page instead:
+
+![The page says that ioBroker runs on the other host, and has a button that opens admin there](img/redundancy-slave.png)
+
+It is also there if no host is the master, and then it is the only thing that works in a browser. It says what this host waits for and which command ends the waiting, that the service `iobroker-redundancy` does not run, or that the [pair has ended](#end-a-pair). It changes by itself, and as soon as this host is the master, admin takes its place.
+
+- The port, the address and HTTPS are the ones in the settings of admin. For HTTPS it uses the same certificate
+- It has no login, so it only shows the addresses of the hosts and cannot change anything
+- Programs get the status `503` and the same as plain text, so a proxy or a monitoring knows that ioBroker is not here
+- If admin was open at the address of one host when the role moved, it shows a button to the other host
+
+Other adapters, e.g. `web`, do not answer on the slave.
 
 ### Command line
 
@@ -455,8 +470,6 @@ The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualiz
 ## Limits
 
 - Linux only, and no Docker container as a host of the pair yet
-- The setup is only possible on the command line
-- Nobody answers on the address of the slave, admin only runs on the master
 - With Redis or for states the last milliseconds before a failure can get lost. Objects in `jsonl` databases are only confirmed when the slave has them
 - Values an adapter has only in its memory are lost if the master fails, e.g. the ones `history` has not written yet. If the role is moved, nothing is lost
 - Containers an adapter starts (Docker plugin) have their data on one host only

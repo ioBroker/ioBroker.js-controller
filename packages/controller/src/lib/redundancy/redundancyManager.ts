@@ -36,6 +36,8 @@ import type { PartnerAddress } from './replication/partner.js';
 import { RedisLink } from './replication/redisLink.js';
 import { ReplicationClient } from './replication/replicationClient.js';
 import { ReplicationServer, type RedisSource } from './replication/replicationServer.js';
+import type { PageState } from './page/pageHtml.js';
+import { SlavePage } from './page/slavePage.js';
 import { ProgramCache } from './programCache.js';
 import { StandbyInstances } from './standbyInstances.js';
 
@@ -56,6 +58,8 @@ const DECISION_TIME = 1_500;
 const MOVE_TIMEOUT = 1_000;
 /** The agent answers within this time whether the other host knows the end of the pair, in ms */
 const END_TIMEOUT = 5_000;
+/** The agent answers within this time what this host waits for, in ms */
+const STATE_TIMEOUT = 1_000;
 /** Redis does not tell how many changes are missing. It works if the other host is not more positions behind */
 const MAX_REDIS_DELAY = 10;
 /** The other host gets the last files of the instances within this time, in ms */
@@ -147,6 +151,14 @@ export class RedundancyManager {
     #takeoverReason: string | null = null;
     /** The user has ended the pair, so nobody takes over when this host stops */
     #hasEnded = false;
+    /** The user has ended the pair on the other host. This is what the agent says about it */
+    #refusal: string | null = null;
+    /** Says what this host does while admin does not run here */
+    #page!: SlavePage;
+    /** What this host waits for, while the agent is asked for it */
+    #waiting: Promise<string | null> | null = null;
+    /** Called with the answer to this */
+    #onState: ((waiting: string | null) => void) | null = null;
     /** Called with the answer of the agent to the end of the pair, null if it is not possible */
     #onEnded: ((isPartnerInformed: boolean | null) => void) | null = null;
     /** The data of the other host that had changes this one does not know */
@@ -500,6 +512,15 @@ export class RedundancyManager {
             await this.#listen(config.direct.address);
         }
 
+        this.#page = new SlavePage({
+            addresses: { own: config.main.address, shared: config.sharedAddress },
+            source: objects,
+            hostname,
+            getState: () => this.#getPageState(),
+            logger,
+            logPrefix,
+        });
+        this.#page.start();
         this.#connectAgent();
         this.#timers.push(
             setInterval(() => this.#report(), REPORT_INTERVAL),
@@ -595,6 +616,7 @@ export class RedundancyManager {
         this.#osPackages?.stop();
         this.#programs?.stop();
         await this.#standby?.stop();
+        await this.#page?.stop();
         this.#agent?.destroy();
         await this.#queue;
         await this.#client?.close();
@@ -782,7 +804,10 @@ export class RedundancyManager {
                 this.#onEnded?.(null);
             } else if (message.type === 'ended') {
                 this.#onEnded?.(message.isPartnerInformed);
+            } else if (message.type === 'state') {
+                this.#onState?.(message.waiting);
             } else if (message.type === 'refused') {
+                this.#refusal = message.message;
                 logger.error(`${logPrefix} ${message.message}`);
                 // so a new pair of the other host does not find this one
                 void this.#server.close();
@@ -826,6 +851,8 @@ export class RedundancyManager {
         await this.#client?.close();
         this.#client = null;
         if (role === 'master') {
+            // before admin takes another port
+            await this.#page.stop();
             this.#server.disconnect();
             for (const database of this.#allDatabases) {
                 await database.stopFollowing();
@@ -885,6 +912,34 @@ export class RedundancyManager {
             this.#osPackages.start();
             this.#programs.start();
         }
+    }
+
+    /** Get what a user sees who opens the address of this host */
+    async #getPageState(): Promise<PageState> {
+        const { partner } = this.#options.config.main;
+        const state = {
+            partner,
+            isRunningThere: this.status?.partner?.role === 'master',
+            isSynchronized: !!this.status?.isSynchronized,
+            details: null,
+        };
+        const agent = this.#agent;
+        if (!agent) {
+            return { ...state, type: 'noService', isRunningThere: false };
+        }
+        if (this.#refusal) {
+            return { ...state, type: 'ended', isRunningThere: true, details: this.#refusal };
+        }
+        if (this.#role?.role === 'slave') {
+            return { ...state, type: 'slave', isRunningThere: true };
+        }
+        // several browsers can ask at the same time
+        this.#waiting ??= new Promise<string | null>(resolve => {
+            this.#onState = resolve;
+            sendMessage(agent, { type: 'getState' });
+            setTimeout(() => resolve(null), STATE_TIMEOUT);
+        }).finally(() => (this.#waiting = null));
+        return { ...state, type: 'waiting', details: await this.#waiting };
     }
 
     /** Stop being the master if the agent hangs */
