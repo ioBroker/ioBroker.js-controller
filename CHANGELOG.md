@@ -5,6 +5,7 @@
 -->
 ## __WORK IN PROGRESS__
 * (@azkhh) Fixed `ENOENT: no such file or directory, uv_cwd` of processes started by an adapter, e.g. the backup of `backitup`, after `npm install` of another adapter had replaced the directory of the running instance: the instances and the controller enter their working directory again with every status report (#3716)
+* (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy`, so adapters can already say how they work in a redundant pair of hosts. js-controller does not use it yet
 
 ## 8.0.4 (2026-12-28)
 * (@GermanBluefox) Fixed `powershell.exe` processes piling up on Windows without WMIC: the controller and every instance started a PowerShell every 15 seconds only to read their own CPU usage. Node.js provides these values itself, so no process is started for them anymore, and the dependency `pidusage` is gone (#3790)
