@@ -56,6 +56,8 @@ export interface SystemInfo {
     arch: string;
     /** Version of the interface for native modules, it changes with the major version of Node.js */
     abi: string;
+    /** Version of Node.js, only for the user */
+    node: string;
     /** Version of the C library, null if it is not known */
     libc: string | null;
     /** Version of js-controller. Its packages are in the same directory as the ones of the adapters */
@@ -91,6 +93,7 @@ export function getSystemInfo(controller: string): SystemInfo {
         platform: process.platform,
         arch: process.arch,
         abi: process.versions.modules,
+        node: process.versions.node,
         libc: header?.glibcVersionRuntime ?? null,
         controller,
     };
@@ -104,17 +107,19 @@ export function getSystemInfo(controller: string): SystemInfo {
  * @returns the reason, null if they work
  */
 export function getSystemDifference(own: SystemInfo, other: SystemInfo): string | null {
-    const names: Record<keyof SystemInfo, string> = {
+    const names: Record<Exclude<keyof SystemInfo, 'node'>, string> = {
         controller: 'js-controller',
         platform: 'operating system',
         arch: 'processor',
         abi: 'version of Node.js',
         libc: 'version of the C library',
     };
-    const different = (Object.keys(names) as (keyof SystemInfo)[]).find(name => own[name] !== other[name]);
-    return different
-        ? `not the same ${names[different]}: ${own[different] ?? 'unknown'} here, ${other[different] ?? 'unknown'} on the master`
-        : null;
+    const different = (Object.keys(names) as (keyof typeof names)[]).find(name => own[name] !== other[name]);
+    if (!different) {
+        return null;
+    }
+    const name = different === 'abi' ? 'node' : different;
+    return `not the same ${names[different]}: ${own[name] ?? 'unknown'} here, ${other[name] ?? 'unknown'} on the master`;
 }
 
 /**

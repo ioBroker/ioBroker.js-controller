@@ -376,7 +376,7 @@ describe('Packages of the adapters', function () {
             versions = { mqtt: '2.0.0' };
             await waitFor(() => runs === 1 && !receiver.isBusy);
             // otherwise at least the adapters are installed
-            assert.equal(receiver.needsNpm, true);
+            assert.equal(receiver.needsNpm, !isWorking);
             assert.equal(receiver.progress.different, isWorking ? 0 : 2);
             assert.equal(
                 fs.readJSONSync(path.join(slave, 'package.json')).dependencies['iobroker.mqtt'],
@@ -467,7 +467,19 @@ describe('Packages of the adapters', function () {
         });
 
         it('does not work on another system', () => {
-            const system = { platform: 'linux', arch: 'arm64', abi: '137', libc: '2.36', controller: '8.1.0' };
+            const system = {
+                platform: 'linux',
+                arch: 'arm64',
+                abi: '137',
+                node: '24.1.0',
+                libc: '2.36',
+                controller: '8.1.0',
+            };
+            assert.equal(getSystemDifference(system, { ...system, node: '24.2.0' }), null);
+            assert.equal(
+                getSystemDifference(system, { ...system, node: '26.0.0', abi: '147' }),
+                'not the same version of Node.js: 24.1.0 here, 26.0.0 on the master',
+            );
             assert.equal(getSystemDifference(system, { ...system }), null);
             assert.equal(
                 getSystemDifference(system, { ...system, libc: '2.41' }),

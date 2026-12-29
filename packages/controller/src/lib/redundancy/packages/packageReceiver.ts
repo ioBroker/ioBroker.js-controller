@@ -206,7 +206,9 @@ export class PackageReceiver {
 
     /** Whether npm has to install the adapters, as the packages of the master cannot be used */
     get needsNpm(): boolean {
-        return (this.#state === 'npm' && !this.#plan?.canInstall) || this.#failures >= MAX_FAILURES;
+        const plan = this.#plan;
+        const isDifferent = !plan || plan.changed.length + plan.removed.length > 0;
+        return (this.#state === 'npm' && isDifferent && !plan?.canInstall) || this.#failures >= MAX_FAILURES;
     }
 
     /** What this host does with the packages */
