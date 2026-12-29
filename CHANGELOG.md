@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@GermanBluefox) An adapter repository that was not downloaded completely is no longer stored, and one that was stored damaged is downloaded again
 * (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy`, so adapters can already say how they work in a redundant pair of hosts. js-controller does not use it yet
 * (@GermanBluefox) If the server of an adapter repository cannot be asked whether the repository changed, the stored one is kept. Before, the whole file was downloaded then, and once more at the next check
 

@@ -160,7 +160,7 @@ describe('getRepository and the content of inactive repositories', () => {
 describe('getRepository and the files of the repositories', () => {
     let server: http.Server;
     let baseUrl: string;
-    let served: { content: unknown; hash: string };
+    let served: { content: unknown; hash: string; /** Send only so many characters */ length?: number };
     let requests: string[];
     /** How many of the next requests of the hash fail, and how */
     let hashFailures: { count: number; status?: number };
@@ -182,7 +182,7 @@ describe('getRepository and the files of the repositories', () => {
             } else if (req.url === '/sources-hash.json') {
                 res.end(JSON.stringify({ hash: served.hash }));
             } else if (req.url === '/sources.json') {
-                res.end(JSON.stringify(served.content));
+                res.end(JSON.stringify(served.content).slice(0, served.length));
             } else {
                 res.statusCode = 404;
                 res.end();
@@ -362,5 +362,75 @@ describe('getRepository and the files of the repositories', () => {
         assert.strictEqual(entry.adapterCount, 1);
         assert.strictEqual(db.writes.get(SYSTEM_REPOSITORIES_ID), 1);
         assert.strictEqual(autoUpgradeAdapters.callCount, 0);
+    });
+
+    it('keeps the stored content when only a part of the repository was on the server, and takes the whole one later', async () => {
+        const old = { admin: { version: '7.0.0' } };
+        served = { hash: 'h2', content: { admin: { version: '7.1.0' } }, length: 20 };
+        const { commands, db, sendTo, autoUpgradeAdapters } = await setup('stable', {
+            stable: {
+                ...cached(old, `${baseUrl}/sources.json`),
+                hash: 'h1',
+                time: new Date(Date.now() - 60_000).toISOString(),
+            },
+        });
+
+        await commands.getRepository(request({ update: true }));
+
+        assert.deepStrictEqual(sendTo.firstCall.args[2], old);
+        assert.deepStrictEqual(fileContent(db, 'stable.json.gz'), old);
+        assert.strictEqual(storedRepositories(db).stable.hash, 'h1');
+        assert.strictEqual(autoUpgradeAdapters.callCount, 0);
+
+        served.length = undefined;
+        await commands.getRepository(request({ update: true }));
+
+        assert.deepStrictEqual(sendTo.secondCall.args[2], served.content);
+        assert.deepStrictEqual(fileContent(db, 'stable.json.gz'), served.content);
+        assert.strictEqual(storedRepositories(db).stable.hash, 'h2');
+    });
+
+    it('stores nothing when the first download is not a repository', async () => {
+        served = { hash: 'h1', content: ['no', 'repository'] };
+        const { commands, db, sendTo } = await setup('stable', {
+            stable: { link: `${baseUrl}/sources.json`, json: null },
+        });
+
+        await commands.getRepository(request());
+
+        assert.deepStrictEqual(sendTo.firstCall.args[2], {});
+        assert.strictEqual(db.files.size, 0);
+        assert.strictEqual(storedRepositories(db).stable.hash, undefined);
+    });
+
+    it('downloads the repository again when its stored content is damaged, also with an unchanged hash', async () => {
+        served = { hash: 'h1', content: { admin: { version: '7.1.0' } } };
+        const { commands, db, sendTo } = await setup('stable', {
+            // invalid JSON, which earlier versions stored as text
+            stable: { ...cached('{"admin":{"vers' as any, `${baseUrl}/sources.json`), hash: 'h1' },
+        });
+
+        await commands.getRepository(request());
+
+        assert.deepStrictEqual(sendTo.firstCall.args[2], served.content);
+        assert.deepStrictEqual(fileContent(db, 'stable.json.gz'), served.content);
+    });
+
+    it('downloads the repository again when the content of a js-controller 7 object is damaged', async () => {
+        served = { hash: 'h1', content: { admin: { version: '7.1.0' } } };
+        const { commands, db, sendTo } = await setup('stable', {
+            stable: {
+                link: `${baseUrl}/sources.json`,
+                json: '{"admin":{"vers',
+                hash: 'h1',
+                time: new Date().toISOString(),
+            },
+        });
+
+        await commands.getRepository(request());
+
+        assert.deepStrictEqual(sendTo.firstCall.args[2], served.content);
+        assert.deepStrictEqual(fileContent(db, 'stable.json.gz'), served.content);
+        assert.strictEqual(storedRepositories(db).stable.json, null);
     });
 });
