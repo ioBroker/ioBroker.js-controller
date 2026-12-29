@@ -1,6 +1,10 @@
 import type { TestContext } from '../_Types.js';
 import { Validator } from '@iobroker/js-controller-adapter/validator';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import { spy } from 'sinon';
 
@@ -632,5 +636,33 @@ export function register(it: Mocha.TestFunction, context: TestContext): void {
 
         assert.strictEqual(nonOrgaPacket, '@iobroker-test.0/axios');
         assert.strictEqual(orgaPacket, '@iobroker-test.0/iobroker-adapter-react-v5');
+    });
+
+    // npm replaces the directories of adapters it was not asked for, while their instances are running
+    it(`${context.name} ${context.adapterShortName} adapter: starts processes after its directory was replaced`, function () {
+        if (process.platform === 'win32') {
+            // Windows does not allow to delete the working directory of a process
+            this.skip();
+        }
+        this.timeout(5_000);
+        const originalDir = process.cwd();
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'iobroker.test-')));
+
+        try {
+            process.chdir(dir);
+            // @ts-expect-error private, called by the report interval
+            context.adapter._reportStatus();
+            fs.rmSync(dir, { recursive: true });
+            fs.mkdirSync(dir);
+            // @ts-expect-error private, called by the report interval
+            context.adapter._reportStatus();
+
+            const env = { ...process.env, NODE_OPTIONS: '' };
+            const cwd = execFileSync(process.execPath, ['-p', 'process.cwd()'], { encoding: 'utf8', env });
+            assert.strictEqual(cwd.trim(), dir);
+        } finally {
+            process.chdir(originalDir);
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 }
