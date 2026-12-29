@@ -497,6 +497,8 @@ export class Controller {
                 pairStatus: this.#pairStatus ?? undefined,
                 pair: this.#redundancy ?? undefined,
                 messages,
+                objects,
+                hostname,
             },
             shell: { config: this.#config, messages, logger, hostLogPrefix },
             stateUsages: {

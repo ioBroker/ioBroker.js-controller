@@ -27,7 +27,7 @@ This page is for everybody who runs a pair. There are two more:
 - [Redundancy for adapter developers](redundancy-adapters.md): the modes, `io-package.json`, the API
 - [Redundancy internals](redundancy-internals.md): processes, election, the copy, tests
 
-**Contents:** [What it does](#what-it-does-and-what-it-does-not) · [Requirements](#requirements) · [Setup](#setup) · [Daily use](#daily-use) · [Adapters](#adapters) · [Updates](#updates) · [Backups](#backups) · [End a pair](#end-a-pair) · [Troubleshooting](#troubleshooting) · [Settings](#settings) · [States](#states) · [Limits](#limits)
+**Contents:** [What it does](#what-it-does-and-what-it-does-not) · [Failures](#failures-and-how-the-hosts-come-back) · [Requirements](#requirements) · [Setup](#setup) · [Daily use](#daily-use) · [Adapters](#adapters) · [Updates](#updates) · [Backups](#backups) · [End a pair](#end-a-pair) · [Troubleshooting](#troubleshooting) · [Settings](#settings) · [States](#states) · [Limits](#limits)
 
 ## What it does, and what it does not
 
@@ -44,6 +44,52 @@ This page is for everybody who runs a pair. There are two more:
 How long the devices are without a master depends on the adapter. Prepared adapters already run on the slave and work again after about 3 seconds, all others have to start first and need 10 to 30 seconds. See [Adapters](#adapters).
 
 A pair does not replace a backup: whatever is deleted on the master is deleted on the slave a moment later.
+
+## Failures, and how the hosts come back
+
+Host A is the master at the start, and host B is the slave and has all data. The times are the ones until the new master has the shared address, the start of the adapters is not included.
+
+There is no automatic way back: whoever is the master stays it until something fails or [the role is moved](#command-line). A host that comes back becomes the slave and gets what it has missed.
+
+### One failure
+
+| What fails                               | What host A does                                                                                      | What host B does                                                      | When it is back                             |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------- |
+| Host B                                   | goes on                                                                                               | is off                                                                | B is the slave again                        |
+| Host A loses power or crashes            | is off                                                                                                | is the master after 2 to 3 seconds                                    | A becomes the slave                         |
+| js-controller of A is stopped or updated | gives its last changes to B and says that it stops                                                    | is the master after about half a second                               | A becomes the slave                         |
+| Host A hangs for some seconds            | hangs. As soon as it goes on, it stops its instances and becomes the slave                            | is the master after about 3 seconds                                   | Nothing changes                             |
+| The router                               | goes on                                                                                               | stays the slave, but cannot take over                                 | Nothing changes                             |
+| The router only does not answer host A   | gives the role away after 30 seconds, with its last changes, and is the slave. It can take over again | is the master after about 31 seconds                                  | Nothing changes, B stays the master         |
+| The network cable of A                   | stops its instances. With a direct line it is the slave, without one it waits until it hears B again  | is the master after 1 to 3 seconds                                    | A is the slave and gets what it has missed  |
+| The network cable of B                   | goes on                                                                                               | With a direct network cable it still gets every change, else it waits | B can take over again                       |
+| The direct line                          | goes on, a notification tells it                                                                      | stays the slave                                                       | Nothing changes                             |
+| The switch, with a direct line           | stays the master, although it does not reach the network                                              | stays the slave                                                       | Nothing changes                             |
+| The switch, without a direct line        | stops its instances after 1 second and waits                                                          | waits                                                                 | A is the master again in less than a second |
+
+A host that waits is neither the master nor the slave: it runs no instances, except for the ones that are [prepared for a pair](#adapters), and does not have the shared address. It never becomes the master while it does not see the router, except if both hosts hear each other and there is no master.
+
+If the router only does not answer host A, both hosts still hear each other in the main network. So the devices can be reached, and there is time: some routers do not answer for a while. This is the same with and without a direct line.
+
+### Two failures
+
+| What fails                                                         | Meanwhile                                                                                  | When it is back                                                                                                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Both hosts lose power, and both come back                          |                                                                                            | As soon as they hear each other, the one with the newer data becomes the master, whoever starts first                |
+| Both hosts lose power, and only one comes back                     |                                                                                            | It waits **10 minutes**, as the other one can have newer data, and starts alone then                                 |
+| B is off for some time, and A loses power for a moment             |                                                                                            | A starts alone after 30 seconds, as nobody can have newer data                                                       |
+| Power failure, and the router needs longer to start than the hosts | With a direct line one of them is the master at once. Without it both wait for the network | Without a direct line, one is the master in less than a second                                                       |
+| B is off, then the router fails                                    | A goes on                                                                                  | Nothing changes                                                                                                      |
+| The router fails, then B loses power                               | A stops after 1 second. It cannot know whether it is cut off itself and B has taken over   | If B is back first, A is the master in less than a second. If the router is back first, A waits **10 minutes** for B |
+| The router fails, then A loses power                               | Nobody is the master                                                                       | If A is back first, B is the master in less than a second. If the router is back first, B waits **10 minutes** for A |
+| The direct line, and the network cable of A                        | B is the master after 2 to 3 seconds                                                       | A becomes the slave                                                                                                  |
+| The direct line, then the switch                                   | A stops after 1 second, nobody is the master                                               | A is the master again in less than a second                                                                          |
+| No heartbeat gets through, but both hosts are in the network       | A goes on. B finds the shared address in use and waits                                     | B gets the rest and can take over again                                                                              |
+| A fails while B still copies its data                              | B waits, it never starts alone with only a part of the data                                | A is the master again                                                                                                |
+
+- `iobroker redundancy takeover` ends the waiting at once if you know that the other host is broken. How long a host waits can be changed, see `startWaitTime` and `outdatedWaitTime` in the [settings](#settings).
+- Do not connect the router and one of the hosts to the same power strip. If both fail together, the other host waits as in the table.
+- With a serial line it is the same as with a direct network cable, but the slave does not get any changes while the main network does not work.
 
 ## Requirements
 
@@ -80,6 +126,16 @@ sudo nmcli connection add type ethernet ifname eth1 con-name iobroker-direct \
 ```
 
 As long as this is not a released version, js-controller has to be installed from the branch on both hosts, see [Try the branch](#try-the-branch).
+
+### With admin
+
+Admin leads through all of the following steps: open the details of the host in the tab _Hosts_, and click _Set up_ next to _Redundant pair_. It shows the network cards and serial ports, proposes the addresses, checks whether the router and the other host answer, and writes the settings. Only two things have to be done on the console, and admin shows the commands for them: to give the second network card its address, and to install the service.
+
+![Admin asks how the hosts are connected and shows the wires of a serial line](img/redundancy-setup.png)
+
+Start on the host that keeps its data. At the end it shows a command for the second host. Open admin of the second host, click _Set up_ there, choose _This is the second host_ and paste the command.
+
+The same with the console:
 
 ### 2. The first host
 

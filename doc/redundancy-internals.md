@@ -79,6 +79,7 @@ Other messages to the host are `redundancyMove`, which gives the role away, and 
 ## Tests
 
 - `packages/controller/src/lib/redundancy/election.test.ts` simulates the pair, its network and its clocks. `REDUNDANCY_SEEDS=1000` repeats everything with other times, `REDUNDANCY_FIRST_SEED` repeats a failed one.
+- `packages/controller/src/lib/redundancy/recovery.test.ts` checks every row of the table [Failures, and how the hosts come back](redundancy.md#failures-and-how-the-hosts-come-back) with the same simulation. Change both together.
 - `packages/controller/src/lib/redundancy/**/*.test.ts` copy real databases over a connection that breaks.
 - `packages/packages.test.ts` copies packages between two directories, with crashes and broken connections in between.
 - `npm run test-redundancy` runs two complete hosts and an ordinary one in containers, see `packages/controller/test/redundancy`. `DATABASE=redis` or `DATABASE=mixed` uses Redis, `LINE=serial` a serial line.

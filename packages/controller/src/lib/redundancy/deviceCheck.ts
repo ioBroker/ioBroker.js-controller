@@ -31,30 +31,67 @@ export interface SerialPort {
     device: string;
     /** Whether Linux writes its messages to it. Then there is a login on it too, and nothing else works */
     isConsole: boolean;
+    /** Whether it is the one on the pins 8 and 10 of a Raspberry Pi */
+    isOnPins: boolean;
+    /** The instances that use it already, e.g. `zigbee.0` */
+    usedBy: string[];
+}
+
+/** Where `listSerialPorts` looks, only for tests */
+interface SerialPortSources {
+    /** The directory of the devices */
+    root?: string;
+    /** File with the names of the consoles */
+    consoles?: string;
+    /** File with the name of the hardware */
+    model?: string;
 }
 
 /**
- * List the serial ports of this host. On a Raspberry Pi `serial0` is the one on the pins 8 and 10, but on model 5 it is
- * the small connector between the HDMI ports
+ * List the serial ports of this host, the one on the pins of a Raspberry Pi first
  *
- * @param root the directory of the devices, only for tests
- * @param consoles file with the names of the consoles, only for tests
+ * @param instances the instances of this host
+ * @param sources where to look, only for tests
  */
 export async function listSerialPorts(
-    root = '/dev',
-    consoles = '/sys/class/tty/console/active',
+    instances: ioBroker.InstanceObject[] = [],
+    sources: SerialPortSources = {},
 ): Promise<SerialPort[]> {
-    const active = (await fs.readFile(consoles, 'utf8').catch(() => '')).trim().split(/\s+/);
-    const primary = path.join(root, 'serial0');
+    const { root = '/dev', consoles = '/sys/class/tty/console/active', model = '/proc/device-tree/model' } = sources;
+    const read = (file: string): Promise<string> => fs.readFile(file, 'utf8').catch(() => '');
+    const resolve = (file: string): Promise<string> => fs.realpath(file).catch(() => file);
+
+    const active = (await read(consoles)).trim().split(/\s+/);
+    const hardware = await read(model);
+    // on model 5 `serial0` is the small connector between the HDMI ports
+    const isModel5 = /Raspberry Pi (Compute Module )?5/.test(hardware);
+    const primary = path.join(root, isModel5 ? 'ttyAMA0' : 'serial0');
     const hasPrimary = await fs.access(primary).then(
         () => true,
         () => false,
     );
-    const ports = [...(hasPrimary ? [primary] : []), ...(await listDevices(root))];
+    const others = (await listDevices(root)).filter(port => port !== primary);
+
+    const used = new Map<string, string[]>();
+    for (const { _id, native } of instances) {
+        const devices = Object.values(native ?? {}).filter(
+            (value): value is string => typeof value === 'string' && value.startsWith(`${root}/`),
+        );
+        for (const device of new Set(await Promise.all(devices.map(resolve)))) {
+            used.set(device, [...(used.get(device) ?? []), _id.replace('system.adapter.', '')]);
+        }
+    }
     return Promise.all(
-        ports.map(async port => {
-            const device = path.basename(await fs.realpath(port).catch(() => port));
-            return { port, device, isConsole: active.includes(device) };
+        [...(hasPrimary ? [primary] : []), ...others].map(async port => {
+            const file = await resolve(port);
+            const device = path.basename(file);
+            return {
+                port,
+                device,
+                isConsole: active.includes(device),
+                isOnPins: port === primary && hardware.includes('Raspberry Pi'),
+                usedBy: used.get(file) ?? [],
+            };
         }),
     );
 }

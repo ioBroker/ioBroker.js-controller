@@ -56,12 +56,29 @@ describe('Devices of the instances on the slave', () => {
             fs.symlinkSync('ttyS0', path.join(root, 'serial0'));
             fs.writeFileSync(path.join(root, 'ttyS0'), '');
             fs.writeFileSync(path.join(root, 'active'), 'tty0 ttyS0\n');
-            assert.deepEqual(await listSerialPorts(root, path.join(root, 'active')), [
-                { port: path.join(root, 'serial0'), device: 'ttyS0', isConsole: true },
-                { port: path.join(root, 'serial/by-id/usb-stick'), device: 'ttyUSB0', isConsole: false },
-                { port: path.join(root, 'ttyAMA0'), device: 'ttyAMA0', isConsole: false },
-                { port: path.join(root, 'ttyUSB1'), device: 'ttyUSB1', isConsole: false },
-            ]);
+            const model = path.join(root, 'model');
+            const list = async (): Promise<unknown[]> => {
+                const sources = { root, consoles: path.join(root, 'active'), model };
+                return (await listSerialPorts([], sources)).map(({ port, device, isConsole, isOnPins }) =>
+                    [path.relative(root, port), device, isConsole && 'console', isOnPins && 'pins'].filter(Boolean),
+                );
+            };
+            const usb = [
+                ['serial/by-id/usb-stick', 'ttyUSB0'],
+                ['ttyUSB1', 'ttyUSB1'],
+            ];
+            assert.deepEqual(await list(), [['serial0', 'ttyS0', 'console'], usb[0], ['ttyAMA0', 'ttyAMA0'], usb[1]]);
+            fs.writeFileSync(model, 'Raspberry Pi 4 Model B Rev 1.5\0');
+            assert.deepEqual((await list())[0], ['serial0', 'ttyS0', 'console', 'pins']);
+            // `serial0` is another connector there
+            fs.writeFileSync(model, 'Raspberry Pi 5 Model B Rev 1.0\0');
+            assert.deepEqual(await list(), [['ttyAMA0', 'ttyAMA0', 'pins'], ...usb]);
+            // the stick of an adapter cannot connect the hosts
+            const native = { port: path.join(root, 'ttyUSB0'), path: '/devices', baudRate: 115_200 };
+            const [, stick, other] = await listSerialPorts([{ _id: 'system.adapter.zigbee.0', native } as any], {
+                root,
+            });
+            assert.deepEqual([stick.usedBy, other.usedBy], [['zigbee.0'], []]);
         } finally {
             fs.rmSync(root, { recursive: true });
         }

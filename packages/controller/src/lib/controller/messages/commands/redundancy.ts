@@ -5,6 +5,8 @@ import {
     type PairArguments,
     type PairSetupInfo,
 } from '@iobroker/js-controller-cli';
+import { SYSTEM_ADAPTER_PREFIX } from '@iobroker/js-controller-common-db/constants';
+import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import { listSerialPorts, type SerialPort } from '@/lib/redundancy/deviceCheck.js';
 import type { MessageBus } from '@/lib/controller/messages/messageBus.js';
 import type { HostCommand, HostCommandHandler } from '@/lib/controller/messages/hostMessageHandler.js';
@@ -22,6 +24,10 @@ export interface RedundancyCommandsDeps {
     pair?: Pick<RedundancyManager, 'syncPackages'>;
     /** Sends the answers back to the requester */
     messages: Pick<MessageBus, 'sendTo'>;
+    /** The connected Objects DB */
+    objects: Pick<ObjectsClient, 'getObjectViewAsync'>;
+    /** Name of this host */
+    hostname: string;
 }
 
 /**
@@ -97,6 +103,21 @@ const SETUP_ARGUMENTS = [
 ] as const;
 
 /**
+ * Get the instances of this host
+ *
+ * @param deps Everything the command needs
+ * @param deps.objects
+ * @param deps.hostname
+ */
+async function getOwnInstances({ objects, hostname }: RedundancyCommandsDeps): Promise<ioBroker.InstanceObject[]> {
+    const { rows } = await objects.getObjectViewAsync('system', 'instance', {
+        startkey: SYSTEM_ADAPTER_PREFIX,
+        endkey: `${SYSTEM_ADAPTER_PREFIX}\u9999`,
+    });
+    return rows.map(({ value }) => value).filter(instance => instance?.common?.host === hostname);
+}
+
+/**
  * Get what the user says about a pair. An empty field in a dialog means that it is not set
  *
  * @param message content of the message
@@ -127,7 +148,7 @@ export function createRedundancyCommands(deps: RedundancyCommandsDeps): Record<s
         redundancySetupInfo: msg =>
             answerWith(deps, msg, async (): Promise<RedundancySetupInfo> => ({
                 ...(await getPairSetupInfo()),
-                serialPorts: await listSerialPorts(),
+                serialPorts: await listSerialPorts(await getOwnInstances(deps)),
             })),
         redundancyCheckAddresses: msg =>
             answerWith(deps, msg, async () => {
