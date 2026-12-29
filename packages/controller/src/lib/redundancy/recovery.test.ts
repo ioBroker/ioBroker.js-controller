@@ -52,6 +52,8 @@ const both =
 const AT_ONCE: [number, number] = [0.1, 1];
 /** The other host can have newer data */
 const LONG_WAIT: [number, number] = [600, 602];
+/** It can have it too, but most likely it has failed together with the router */
+const OUTAGE_WAIT: [number, number] = [60, 62];
 const NOT_READY = { master: null, isReady: false } as const;
 
 /** A is the master and B has everything at the start */
@@ -193,8 +195,23 @@ const CASES: Record<string, Step[]> = {
     'the router fails, then the slave, and the router is back first': [
         { run: fail('router'), wait: 60, master: 'A' },
         { run: off('B'), wait: 60, ...NOT_READY },
-        { run: repair('router'), wait: 700, master: 'A', after: LONG_WAIT, isReady: false },
+        { run: repair('router'), wait: 100, master: 'A', after: OUTAGE_WAIT, isReady: false },
         { run: on('B'), wait: 10, master: 'A' },
+    ],
+    'the router and the slave lose power together, and the router is back after more than 10 minutes': [
+        { run: both(fail('router'), off('B')), wait: 620, ...NOT_READY },
+        { run: repair('router'), wait: 700, master: 'A', after: LONG_WAIT, isReady: false },
+    ],
+    'the router and the slave lose power together, and come back one after another': [
+        { run: both(fail('router'), off('B')), wait: 120, ...NOT_READY },
+        { run: repair('router'), wait: 40, ...NOT_READY },
+        { run: on('B'), wait: 5, master: 'A', after: AT_ONCE },
+    ],
+    // the master does not know whether the other host has taken over, but it finds the shared address in use
+    'the network cable of the master is back, but no heartbeat gets through': [
+        { run: fail('direct line', 'main cable A'), wait: 60, master: 'B', after: [2, 2.8], isReady: false },
+        { run: both(fail('heartbeats on main'), repair('main cable A')), wait: 300, master: 'B', isReady: false },
+        { run: repair('direct line', 'heartbeats on main'), wait: 5, master: 'B' },
     ],
     'the router fails, then the master, which is back first': [
         { run: fail('router'), wait: 60, master: 'A' },

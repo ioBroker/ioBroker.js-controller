@@ -45,6 +45,7 @@ The code and its reasons are in `election.ts`. In short:
 - If a host stops, its agent tells it the other one, so that does not have to wait.
 - Without a master the host with the newer data wins, then the higher `priority`, then the higher address.
 - A host remembers in `iobroker-data/redundancy.json` whether the other one can have newer data. If so, it does not start alone after 30 seconds, but only after 10 minutes: after a power failure the other host may just need more time. If the other host is broken, `iobroker redundancy takeover` ends the waiting.
+- A master that loses the router and the other host at the same moment stops, as it can be cut off. When the router is back within 10 minutes, it waits only 1 minute: most likely the other host has just failed too. If that one has taken over, it has the shared address, and this host stays off.
 - A slave without all data never takes over by itself.
 - A slave that hears neither the master nor the router for 4 seconds is cut off, and the master may go on without it. When the network is back and the master does not answer, it waits like a host with old data. The time without a network does not count.
 - While a host waits, `iobroker redundancy status` and the log of the agent say for what and how long.

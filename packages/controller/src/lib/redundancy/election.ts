@@ -31,6 +31,14 @@ const ADDRESS_EXPIRY_TIME = 1_500;
  */
 const RECENT_COPY_TIME = 5_000;
 
+/**
+ * A master that lost the router and its partner at the same moment waits only this long for the partner after the router
+ * is back, in ms. Most likely the partner has failed too, e.g. both had the same power supply
+ */
+const OUTAGE_WAIT_TIME = 60_000;
+/** Not if the router was gone for longer, in ms. If the partner has taken over, it could have changed too much by then */
+const MAX_OUTAGE_TIME = 600_000;
+
 /** Why a host has become the master although its partner can have newer data. The user has to know it */
 export const REASON_OUTDATED = 'No other host found, it may have newer data';
 
@@ -166,6 +174,8 @@ export class Election {
     #role: RedundancyRole = 'starting';
     /** How long to wait for the partner before starting alone, null if it depends on the data */
     #waitTime: number | null = null;
+    /** Since when this host is not the master anymore, because it lost the router and the partner at the same moment */
+    #outageSince: number | null = null;
     /** Whether `#waitTime` only counts as long as this host sees the router, so it would find a partner that is the master */
     #waitsConnected = false;
     #waitSince: number;
@@ -302,7 +312,7 @@ export class Election {
             seesRouter: this.#seesRouter(now),
             mayBeOutdated: this.#mayBeOutdated,
             // a slave that has not got everything only starts if the user wants it
-            rest: this.#role === 'slave' || !hasData ? null : Math.max(0, this.#getWaitTime() - waited),
+            rest: this.#role === 'slave' || !hasData ? null : Math.max(0, this.#getWaitTime(now) - waited),
             isAddressInUse: this.#addressInUse > 0,
         };
     }
@@ -463,6 +473,7 @@ export class Election {
         this.#aliveAt = now;
         this.#waitSince = now;
         this.#waitTime = null;
+        this.#outageSince = null;
         this.#mayBeOutdated = true;
         this.#addressInUse++;
         if (this.#addressInUse > 1) {
@@ -632,6 +643,7 @@ export class Election {
             }
             if (!router) {
                 this.#lookForPartner(now, 'Neither the other host nor the router answers');
+                this.#outageSince = now;
             } else if (
                 partner?.router &&
                 heard &&
@@ -771,7 +783,7 @@ export class Election {
         }
         return (
             (this.#role === 'slave' && this.#synchronized && this.#echoedAt >= this.#synchronizedSince) ||
-            (this.#role === 'starting' && this.#getWaited(now) >= this.#getWaitTime())
+            (this.#role === 'starting' && this.#getWaited(now) >= this.#getWaitTime(now))
         );
     }
 
@@ -784,9 +796,21 @@ export class Election {
         return Math.max(0, time - Math.max(this.#waitSince, this.#aliveAt));
     }
 
-    /** How long this host waits for the partner before it starts alone */
-    #getWaitTime(): number {
-        return this.#waitTime ?? (this.#mayBeOutdated ? this.#outdatedWaitTime : this.#startWaitTime);
+    /**
+     * How long this host waits for the partner before it starts alone
+     *
+     * @param now the current time
+     */
+    #getWaitTime(now: number): number {
+        if (this.#waitTime !== null || !this.#mayBeOutdated) {
+            return this.#waitTime ?? this.#startWaitTime;
+        }
+        const outageEnd = this.#seesRouter(now) ? this.#routerSince : now;
+        const isShortOutage = this.#outageSince !== null && outageEnd - this.#outageSince <= MAX_OUTAGE_TIME;
+        // without a limit only the user may decide it
+        return isShortOutage && Number.isFinite(this.#outdatedWaitTime)
+            ? Math.min(OUTAGE_WAIT_TIME, this.#outdatedWaitTime)
+            : this.#outdatedWaitTime;
     }
 
     /**
@@ -872,6 +896,7 @@ export class Election {
         this.#synchronizedAt = -Infinity;
         this.#target = null;
         this.#yieldsUntil = null;
+        this.#outageSince = null;
         this.#addressInUse = 0;
         this.#isForced = false;
         this.#claimSince = now;
