@@ -6,7 +6,7 @@
 
 # Interface: RmResult
 
-Defined in: [types-dev/index.d.ts:853](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/index.d.ts#L853)
+Defined in: [types-dev/index.d.ts:853](https://github.com/ioBroker/ioBroker.js-controller/blob/2951b6ad0e2ac127e809af13a9fb2176b1a22b6a/packages/types-dev/index.d.ts#L853)
 
 Contains the return values of rm
 
@@ -16,7 +16,7 @@ Contains the return values of rm
 
 > **file**: `string`
 
-Defined in: [types-dev/index.d.ts:857](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/index.d.ts#L857)
+Defined in: [types-dev/index.d.ts:857](https://github.com/ioBroker/ioBroker.js-controller/blob/2951b6ad0e2ac127e809af13a9fb2176b1a22b6a/packages/types-dev/index.d.ts#L857)
 
 The name of the deleted file or directory
 
@@ -26,6 +26,6 @@ The name of the deleted file or directory
 
 > **path**: `string`
 
-Defined in: [types-dev/index.d.ts:855](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/index.d.ts#L855)
+Defined in: [types-dev/index.d.ts:855](https://github.com/ioBroker/ioBroker.js-controller/blob/2951b6ad0e2ac127e809af13a9fb2176b1a22b6a/packages/types-dev/index.d.ts#L855)
 
 The parent directory of the deleted file or directory

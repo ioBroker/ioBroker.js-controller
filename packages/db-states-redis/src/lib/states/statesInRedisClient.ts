@@ -715,6 +715,10 @@ export class StateRedisClient {
             try {
                 await this._determineProtocolVersion();
             } catch (e) {
+                if (this.stop) {
+                    // `destroy` closed the connection while waiting for the answer, this is no problem of the protocol
+                    return;
+                }
                 this.log.error(`${this.namespace} ${e.message}`);
                 throw new Error('States DB is not allowed to start in the current Multihost environment');
             }
