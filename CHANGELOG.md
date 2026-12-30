@@ -8,6 +8,7 @@
 * (@GermanBluefox) An adapter repository that was not downloaded completely is no longer stored, and one that was stored damaged is downloaded again
 * (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy`, so adapters can already say how they work in a redundant pair of hosts. js-controller does not use it yet
 * (@GermanBluefox) If the server of an adapter repository cannot be asked whether the repository changed, the stored one is kept. Before, the whole file was downloaded then, and once more at the next check
+* (@Aarpit688) A backup skips sockets and other special files in the data directories of adapters instead of reporting that they could not be copied (#3808)
 
 ## 8.0.4 (2026-12-28)
 * (@GermanBluefox) Fixed `powershell.exe` processes piling up on Windows without WMIC: the controller and every instance started a PowerShell every 15 seconds only to read their own CPU usage. Node.js provides these values itself, so no process is started for them anymore, and the dependency `pidusage` is gone (#3790)
