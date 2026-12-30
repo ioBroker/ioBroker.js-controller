@@ -27,7 +27,10 @@ import { ProcessWatcher } from './processes.js';
 const HEARTBEAT_INTERVAL = 200;
 /** Milliseconds between two renewals of the shared address, less than half of its lifetime */
 const ADDRESS_INTERVAL = 500;
-/** The address is announced several times, as a device can miss it, in ms after the change of the master */
+/**
+ * The address is announced several times, as a device can miss it, in ms after the change of the master or after the other
+ * host came back
+ */
 const ANNOUNCE_AFTER = [0, 500, 2_000, 10_000];
 /** Milliseconds between two searches for the processes of the controller */
 const PROCESS_INTERVAL = 1_000;
@@ -520,9 +523,18 @@ export class RedundancyAgent {
             this.#onEndConfirmed?.();
             return;
         }
-        this.#heardAt[name] = performance.now();
+        const now = performance.now();
+        const isBack = now - Math.max(this.#heardAt.main, this.#heardAt.direct) >= PATH_TIMEOUT;
+        const isMasterToo = heartbeat.role === 'master' && this.#partner?.role !== 'master';
+        this.#heardAt[name] = now;
         this.#partner = heartbeat;
-        this.#session?.election.receive(performance.now(), heartbeat, name === 'main');
+        const session = this.#session;
+        session?.election.receive(now, heartbeat, name === 'main');
+        if (session && (isBack || isMasterToo) && this.#isMaster(session)) {
+            // A host that was paused or cut off as the master still had the address when it came back, and may have told it
+            // to devices. They would send everything to the wrong host until they ask again, which can take minutes
+            this.#announceSeveralTimes(session);
+        }
     }
 
     #isWarned = false;
@@ -650,9 +662,7 @@ export class RedundancyAgent {
             session.position = position;
             this.#writeLease(true);
             void this.#forgetUnsentData(false);
-            for (const delay of ANNOUNCE_AFTER) {
-                session.timers.add(setTimeout(() => this.#announceAddress(session), delay));
-            }
+            this.#announceSeveralTimes(session);
         } else {
             this.#writeLease(false);
             void this.#forgetUnsentData(true);
@@ -670,6 +680,16 @@ export class RedundancyAgent {
                 yields: session.election.yields,
             }),
         );
+    }
+
+    #announceSeveralTimes(session: ControllerSession): void {
+        for (const delay of ANNOUNCE_AFTER) {
+            const timer = setTimeout(() => {
+                session.timers.delete(timer);
+                void this.#announceAddress(session);
+            }, delay);
+            session.timers.add(timer);
+        }
     }
 
     async #announceAddress(session: ControllerSession): Promise<void> {

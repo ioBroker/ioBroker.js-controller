@@ -233,6 +233,8 @@ export class Election {
     #moveRequested = false;
     /** Master: when to check whether another host has the shared address too, null while the partner is heard */
     #nextAddressCheck: number | null = null;
+    /** Whether this master has found another host with the shared address, and asks once more before it stops */
+    #hasFoundOwner = false;
 
     /** Until when the partner can get the role this host gives away */
     #yieldsUntil: number | null = null;
@@ -448,10 +450,20 @@ export class Election {
         const isOutdated = this.#checkingSince === null || now - this.#checkingSince >= this.#leaseTime;
         this.#checkingSince = null;
         if (this.#role === 'master') {
-            if (inUse && !isOutdated && this.#nextAddressCheck !== null) {
+            if (isOutdated || this.#nextAddressCheck === null) {
+                return;
+            }
+            if (inUse && !this.#hasFoundOwner) {
+                // A former master that was paused as a whole machine has the address for a moment when it goes on. Until
+                // the second question it has heard this host and has stopped
+                this.#hasFoundOwner = true;
+                this.#nextAddressCheck = now + this.#leaseTime;
+            } else if (inUse) {
                 // most likely the partner is the master, it only cannot be heard
                 this.#mayBeOutdated = true;
                 this.#lookForPartner(now, 'Another host has the shared address');
+            } else {
+                this.#hasFoundOwner = false;
             }
             return;
         }
@@ -622,6 +634,7 @@ export class Election {
         if (heard && echoed) {
             this.#aloneSince = null;
             this.#nextAddressCheck = null;
+            this.#hasFoundOwner = false;
             this.#partnerCanTakeOver = this.#canBecomeMaster(partner);
             const isOtherData = partner.position.objects.epochId !== position.objects.epochId;
             if (isOtherData && getHighestEpoch(partner.position) >= getEpoch(position)) {
@@ -867,6 +880,7 @@ export class Election {
         this.#cutOffSince = null;
         this.#moveRequested = false;
         this.#nextAddressCheck = null;
+        this.#hasFoundOwner = false;
         // A former master that does not answer is off or hangs. If it goes on, it looks for this host first
         this.#partnerCanTakeOver = !!this.#partner && this.#canBecomeMaster(this.#partner);
         this.#mayBeOutdated = this.#partnerCanTakeOver;

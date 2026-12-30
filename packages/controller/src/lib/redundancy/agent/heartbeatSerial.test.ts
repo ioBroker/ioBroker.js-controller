@@ -51,8 +51,10 @@ const CABLE = `
 import os, pty, select, sys
 a, a2 = pty.openpty()
 b, b2 = pty.openpty()
-print(os.ttyname(a2), os.ttyname(b2), flush=True)
+print(os.ttyname(a2) + ' ' + os.ttyname(b2), flush=True)
 os.close(a2); os.close(b2)
+# if a port is opened right between select and read, there is nothing to read anymore
+os.set_blocking(a, False); os.set_blocking(b, False)
 while True:
     for f in select.select([a, b, 0], [], [], 0.01)[0]:
         if f == 0:

@@ -6,10 +6,12 @@ import { NO_DATA_EPOCH, type PairPosition } from './position.js';
 export const HEARTBEAT_INTERVAL = 200;
 /** The address is given to the network interface only for this time, so it goes away if the host hangs */
 const ADDRESS_LIFETIME = 2_500;
+/** How long a host waits for an answer if it asks for the shared address */
+const ADDRESS_CHECK_TIME = 400;
 /** Two masters are noticed as soon as they can hear each other, so it can take one heartbeat and its way */
 export const MAX_CONFLICT = 2 * HEARTBEAT_INTERVAL + 50;
 /** If they do not hear each other, one of them finds the shared address in use */
-export const MAX_UNHEARD_CONFLICT = 8_500;
+export const MAX_UNHEARD_CONFLICT = 9_500;
 
 /** What can break */
 export type Fault =
@@ -81,6 +83,8 @@ export class SimulatedHost {
     disk: Disk;
     /** Until when the network interface has the shared address, by the real time */
     addressUntil = -Infinity;
+    /** When the paused machine went on while it still had the shared address, by the real time */
+    wokeUpAt = -Infinity;
     /** Number of starts, so events of an ended process are ignored */
     starts = 0;
     /** Events for the process while it hangs */
@@ -334,6 +338,9 @@ export class Simulation {
             if (machine) {
                 host.clockPaused += duration;
                 host.addressUntil = this.time + left;
+                if (left > 0) {
+                    host.wokeUpAt = this.time;
+                }
             }
             // what has waited comes in any order: timers that are due and what is in the network buffers
             const waiting = host.waiting.splice(0);
@@ -488,13 +495,16 @@ export class Simulation {
         if (checkAddress) {
             // the answer comes from the other host, not from its process
             const partner = this.partnerOf(host);
+            const askedAt = this.time;
             const isAnswered = this.#isOnNetwork(host) && this.#isOnNetwork(partner);
+            const inUse = isAnswered && partner.addressUntil > askedAt;
             this.#at(
-                300,
+                isAnswered ? 300 : ADDRESS_CHECK_TIME,
                 this.#forProcess(host, () =>
                     process.election.addressChecked(
                         host.now(this.time),
-                        isAnswered && partner.addressUntil > this.time - 300,
+                        // a paused machine finds the question in its buffer when it goes on, and answers at once
+                        inUse || (this.#isOnNetwork(host) && partner.wokeUpAt >= askedAt),
                     ),
                 ),
             );

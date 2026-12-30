@@ -426,6 +426,8 @@ describe('Election of the master', () => {
             checkHealthy(sim);
             assert.equal(sim.master?.name, 'B');
             assert.ok(sim.longestConflict <= MAX_CONFLICT, `${sim.longestConflict} ms with two masters`);
+            const roles = sim.roles.filter(({ host }) => host === 'B').map(({ role }) => role);
+            assert.deepEqual(roles, ['master'], 'the new master keeps its role');
         });
 
         simulate('slave hangs: it does not take over when it goes on', (sim, A, B) => {

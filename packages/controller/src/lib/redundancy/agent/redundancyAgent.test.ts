@@ -39,6 +39,8 @@ describe('Heartbeat', () => {
 
     /** Who has the shared address */
     let owner: string | null;
+    /** Every time a host told all devices that it has the shared address */
+    let announcements: string[];
     /** Hosts that forget what killed instances wanted to send */
     const forgetful = new Set<string>();
     /** Hosts that have the shared address in their own settings */
@@ -51,6 +53,7 @@ describe('Heartbeat', () => {
 
     beforeEach(() => {
         owner = null;
+        announcements = [];
         position = { epoch: 0, epochId: 'first', seq: 1 };
         stops = [];
         port++;
@@ -71,7 +74,7 @@ describe('Heartbeat', () => {
         return {
             holdAddress: () => Promise.resolve(void (owner = address)),
             dropAddress: () => Promise.resolve(void (owner = owner === address ? null : owner)),
-            announceAddress: () => Promise.resolve(),
+            announceAddress: () => Promise.resolve(void announcements.push(address)),
             forgetUnsentData: isForgotten =>
                 Promise.resolve(void (isForgotten ? forgetful.add(address) : forgetful.delete(address))),
             findMissingPrograms: () => Promise.resolve([]),
@@ -214,6 +217,18 @@ describe('Heartbeat', () => {
         await until(() => a.roles[1] === 'master' && owner === '127.0.0.11');
         // the agent of the other host has told it, so there was no need to wait
         assert.ok(Date.now() - start < 1_000);
+    });
+
+    it('announces the shared address again if the other host comes back', async () => {
+        const a = await startHost('127.0.0.11', '127.0.0.12');
+        await until(() => a.roles[0] === 'master');
+        // after the start it does this three times in the first two seconds
+        await until(() => announcements.length === 3);
+
+        const b = await startHost('127.0.0.12', '127.0.0.11');
+        await until(() => b.roles[0] === 'slave');
+        await until(() => announcements.length === 6);
+        assert.deepEqual([...new Set(announcements)], ['127.0.0.11']);
     });
 
     it('knows what the data of a host is worth, whatever its epoch says', async () => {
