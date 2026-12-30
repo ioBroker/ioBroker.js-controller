@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { devNull } from 'node:os';
+import child_process from 'node:child_process';
 import sinon from 'sinon';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
 import { Install, type CLIInstallOptions } from '@/lib/setup/setupInstall.js';
@@ -82,6 +82,33 @@ function repository(stopBeforeUpdate?: boolean): ioBroker.RepositoryJson {
     return { zigbee: { version: '3.5.5', stopBeforeUpdate } } as unknown as ioBroker.RepositoryJson;
 }
 
+/**
+ * Let the clock follow the reads of the `alive` state of the instance
+ *
+ * Counting the calls of `Date.now()` is not reliable, e.g. `graceful-fs` calls it too after it has read `iobroker.json`.
+ *
+ * @param install the installation to observe
+ * @param firstRead time in ms from the first read on
+ * @param nextReads time in ms from the second read on
+ * @returns counter of the reads
+ */
+function stubClock(install: TestInstall, firstRead: number, nextReads: number): { reads: number } {
+    const counter = { reads: 0 };
+    let time = 0;
+    sinon.stub(Date, 'now').callsFake(() => time);
+
+    const { states } = install as any;
+    const { getState } = states;
+    states.getState = (id: string) => {
+        if (id === `${INSTANCE_ID}.alive`) {
+            counter.reads++;
+            time = counter.reads === 1 ? firstRead : nextReads;
+        }
+        return getState(id);
+    };
+    return counter;
+}
+
 describe('installation of an adapter with stopBeforeUpdate (#3511)', () => {
     afterEach(() => sinon.restore());
 
@@ -132,13 +159,11 @@ describe('installation of an adapter with stopBeforeUpdate (#3511)', () => {
     it('goes on after the stop timeout if the instance does not end', async () => {
         const install = new TestInstall({ readsUntilEnd: Infinity });
         const warn = sinon.stub(console, 'warn');
-        const now = sinon.stub(Date, 'now').returns(0);
         // the time of the instance (30 s) and the 5 s margin the controller needs to kill it
-        now.onCall(2).returns(34_999);
-        now.onCall(3).returns(35_000);
+        const clock = stubClock(install, 34_999, 35_000);
         await install.downloadPacket(repository(true), 'zigbee@3.5.5');
 
-        assert.equal(now.callCount, 4);
+        assert.equal(clock.reads, 2);
         assert.deepEqual(install.events, ['disabled', 'npm install']);
         assert.match(warn.firstCall.args[0], /"system\.adapter\.zigbee\.0" is still running/);
     });
@@ -151,12 +176,10 @@ describe('installation of an adapter with stopBeforeUpdate (#3511)', () => {
                 instanceCommon: { enabled: true, host: tools.getHostName(), ...extra },
             });
             const warn = sinon.stub(console, 'warn');
-            const now = sinon.stub(Date, 'now').returns(0);
-            now.onCall(2).returns(14_999);
-            now.onCall(3).returns(15_000);
+            const clock = stubClock(install, 14_999, 15_000);
             await install.downloadPacket(repository(true), 'zigbee@3.5.5');
 
-            assert.equal(now.callCount, 4);
+            assert.equal(clock.reads, 2);
             assert.deepEqual(install.events, ['disabled', 'npm install']);
             assert.match(warn.firstCall.args[0], /"system\.adapter\.zigbee\.0" is still running/);
         }
@@ -173,11 +196,12 @@ describe('installation of an adapter with stopBeforeUpdate (#3511)', () => {
 
     it('starts the instance again if the installation fails', async () => {
         const install = new TestInstall({ installedFlag: true });
-        // the real method, which finds no npm
+        // the real method, which finds no npm. Replacing `process.env` does not hide npm from `execSync` on Node.js 24
         delete (install as any)._npmInstallWithCheck;
-        sinon.stub(process, 'env').value({ PATH: devNull });
+        const execSync = sinon.stub(child_process, 'execSync').throws(new Error('npm: not found'));
         await install.installAdapterFromUrl('https://example.com/iobroker.zigbee-3.6.0.tgz', 'zigbee');
 
+        assert.equal(execSync.firstCall.args[0], 'npm -v');
         // the CLI ends at the exit
         assert.deepEqual(install.events.slice(0, 4), [
             'disabled',
