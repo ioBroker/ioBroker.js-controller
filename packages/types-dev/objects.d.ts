@@ -614,6 +614,11 @@ declare global {
             pattern?: boolean;
             /** How the ID is used here */
             access?: StateUsageAccess[];
+            /**
+             * The object types explicitly accepted at this usage, as alternatives (e.g. `["state"]` for a state API).
+             * Omit if the expected type is unknown or unrestricted. Relevant for exact, active, non-runtime references.
+             */
+            expectedTypes?: ObjectType[];
             /** The place, from coarse to fine, in the requested language, e.g. `['Script "Heating"', 'Line 12']` or `['Project main', 'View Kitchen', 'Widget w00012']` */
             where: string[];
             /** ID of the object that holds the usage, e.g. `script.js.Heating` or `scene.0.Evening` */
