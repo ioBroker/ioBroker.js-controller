@@ -311,8 +311,15 @@ These adapters are prepared for `warm`. The times are from the moment the master
 | `sql`        | 10.5 s      | 2.9 s       |
 | `influxdb`   | 10.8 s      | 3.4 s       |
 | `iot`        | 11.0 s      | 2.6 s       |
+| `ws`         | 10.5 s      | 2.7 s       |
+| `socketio`   | 10.6 s      | 2.7 s       |
+| `simple-api` | 10.7 s      | 2.8 s       |
+| `hm-rega`    | 7.8 s       | 3.0 s       |
+| `sonoff`     | 9.4 s       | 3.2 s       |
+| `scenes`     | 11.0 s      | 3.2 s       |
+| `cloud`      | 9.7 s       | 2.7 s       |
 
-The time of `zigbee` ends when it connects to the coordinator and the one of `iot` before it connects to the cloud, as there were no real ones in the test. `discovery` and `backitup` stay `cold`, nobody waits for them.
+The time of `zigbee` ends when it connects to the coordinator, the ones of `iot` and `cloud` before they connect to the cloud, as there were no real ones in the test. The one of `hm-rega` ends with its first question to the CCU, and the one of `scenes` when a scene has switched its members. `discovery` and `backitup` stay `cold`, nobody waits for them.
 
 ### Devices at one host
 
