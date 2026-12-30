@@ -4,12 +4,14 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@Voodoo2man) Added optional expected object types to the StateUsage interface for Health checks (#3816)
 * (@azkhh) Fixed `ENOENT: no such file or directory, uv_cwd` of processes started by an adapter, e.g. the backup of `backitup`, after `npm install` of another adapter had replaced the directory of the running instance: the instances and the controller enter their working directory again with every status report (#3716)
 * (@GermanBluefox) An adapter repository that was not downloaded completely is no longer stored, and one that was stored damaged is downloaded again
 * (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy`, so adapters can already say how they work in a redundant pair of hosts. js-controller does not use it yet
 * (@GermanBluefox) If the server of an adapter repository cannot be asked whether the repository changed, the stored one is kept. Before, the whole file was downloaded then, and once more at the next check
 * (@GermanBluefox) If the CLI could not connect to the databases in time, because the controller was busy, it ended with `States DB is not allowed to start in the current Multihost environment`. The connection that the CLI closes itself is no longer reported as a problem of the multihost environment
 * (@GermanBluefox) The end of the temporarily activated multihost discovery no longer writes a wrong backup period (7200000 instead of 120) to `iobroker.json`, which led to the warning `Configured backup period 7200000 is larger than the supported maximum`
+* (@Aarpit688) A backup skips sockets and other special files in the data directories of adapters instead of reporting that they could not be copied (#3808)
 
 ## 8.0.4 (2026-12-28)
 * (@GermanBluefox) Fixed `powershell.exe` processes piling up on Windows without WMIC: the controller and every instance started a PowerShell every 15 seconds only to read their own CPU usage. Node.js provides these values itself, so no process is started for them anymore, and the dependency `pidusage` is gone (#3790)
