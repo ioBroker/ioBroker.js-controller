@@ -21,6 +21,7 @@ import { Upload } from '@/lib/setup/setupUpload.js';
 import { type AdapterCompatibilityProblem, checkAdapterCompatibility } from '@/lib/setup/adapterCompatibility.js';
 import { PacketManager } from '@/lib/setup/setupPacketManager.js';
 import { getRepository } from '@/lib/setup/utils.js';
+import { waitForInstancesToStop } from '@/lib/setup/instanceStop.js';
 import type { Client as StatesRedisClient } from '@iobroker/db-states-redis';
 import type { Client as ObjectsRedisClient } from '@iobroker/db-objects-redis';
 import type { ProcessExitCallback } from '@/lib/_Types.js';
@@ -85,6 +86,10 @@ export interface CLIDownloadPacketOptions {
     stopDb?: boolean;
     /** name of the packet */
     packetName?: string;
+    /** uninstall the packet first, for a clean installation of the same version */
+    reinstall?: boolean;
+    /** instances which were stopped for the installation and are enabled again if it fails */
+    stoppedList?: ioBroker.InstanceObject[];
 }
 
 interface CreateInstanceOptions {
@@ -157,6 +162,47 @@ export class Install {
     }
 
     /**
+     * Stop the instances of an adapter on this host and wait until they have ended, if its files must not be replaced
+     * while it runs: with the flag `stopBeforeUpdate`, and always on Windows because of issue #1436
+     *
+     * @param adapter adapter name
+     * @param source repository entry of the adapter, if it is installed from there
+     * @returns the stopped instances, they have to be enabled again after the installation
+     */
+    private async _stopBeforeUpdate(
+        adapter: string,
+        source?: ioBroker.RepositoryJsonAdapterContent,
+    ): Promise<ioBroker.InstanceObject[]> {
+        if (osPlatform !== 'win32' && !source?.stopBeforeUpdate) {
+            // it is the installed version that has to be stopped, and only that one is known without a repository
+            const installed = await this.objects.getObject(`system.adapter.${adapter}`);
+            if (!installed?.common.stopBeforeUpdate) {
+                return [];
+            }
+        }
+
+        const instances = await this._getInstancesOfAdapter(adapter);
+        await this.enableInstances(instances, false);
+
+        for (const id of await waitForInstancesToStop(this.states, instances)) {
+            console.warn(`host.${hostname} Adapter "${id}" is still running, it did not stop in time`);
+        }
+
+        return instances;
+    }
+
+    /**
+     * Exit the process after a failed installation. The instances which were stopped for it are enabled again.
+     *
+     * @param options options of the packet
+     * @param exitCode exit code of the process
+     */
+    private async _exitFailedInstall(options: CLIDownloadPacketOptions, exitCode: EXIT_CODES): Promise<void> {
+        await this.enableInstances(options.stoppedList ?? [], true);
+        return this.processExit(exitCode);
+    }
+
+    /**
      * Download given packet
      *
      * @param repoUrlOrRepo repository url or already the repository object
@@ -218,10 +264,18 @@ export class Install {
 
         options.packetName = packetName;
 
-        // Check if flag stopBeforeUpdate is true or on windows we stop because of issue #1436
-        if ((source.stopBeforeUpdate || osPlatform === 'win32') && !stoppedList.length) {
-            stoppedList = await this._getInstancesOfAdapter(packetName);
-            await this.enableInstances(stoppedList, false);
+        if (!stoppedList.length) {
+            stoppedList = await this._stopBeforeUpdate(packetName, source);
+        }
+        options.stoppedList = stoppedList;
+
+        if (options.reinstall) {
+            const installedPacket = `${tools.appNameLowerCase}.${packetName}`;
+            try {
+                await this._npmUninstall(installedPacket, debug);
+            } catch (e) {
+                console.warn(`Could not uninstall npm packet "${installedPacket}": ${e.message}`);
+            }
         }
 
         if (options.stopDb) {
@@ -282,7 +336,7 @@ export class Install {
                     'You need to make sure to repeat this step after installing an update to NodeJS and/or npm',
                 );
                 console.error('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
-                return this.processExit(EXIT_CODES.INVALID_NPM_VERSION);
+                return this._exitFailedInstall(options, EXIT_CODES.INVALID_NPM_VERSION);
             } else if (semver.gte(npmVersion, '5.0.0') && semver.lt(npmVersion, '5.7.1')) {
                 console.error('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
                 console.error('NPM 5 is only supported starting with version 5.7.1!');
@@ -294,7 +348,7 @@ export class Install {
                     'You need to make sure to repeat this step after installing an update to NodeJS and/or npm',
                 );
                 console.error('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!');
-                return this.processExit(EXIT_CODES.INVALID_NPM_VERSION);
+                return this._exitFailedInstall(options, EXIT_CODES.INVALID_NPM_VERSION);
             }
         } catch (e) {
             console.error(`Could not check npm version: ${e.message}`);
@@ -391,7 +445,7 @@ export class Install {
                 // npm exists with code 1 but adapter not installed
                 console.error(result.stderr);
                 console.error(`host.${hostname} Cannot install ${npmUrl}: ${result.exitCode}`);
-                return this.processExit(EXIT_CODES.CANNOT_INSTALL_NPM_PACKET);
+                return this._exitFailedInstall(options, EXIT_CODES.CANNOT_INSTALL_NPM_PACKET);
             }
 
             // command succeeded
@@ -403,7 +457,7 @@ export class Install {
 
         console.error(result.stderr);
         console.error(`host.${hostname} Cannot install ${npmUrl}: ${result.exitCode}`);
-        return this.processExit(EXIT_CODES.CANNOT_INSTALL_NPM_PACKET);
+        return this._exitFailedInstall(options, EXIT_CODES.CANNOT_INSTALL_NPM_PACKET);
     }
 
     /**
@@ -448,7 +502,7 @@ export class Install {
         console.error('Could not handle ENOTEMPTY, because no deletable files were found');
         console.error(result.stderr);
         console.error(`host.${hostname} Cannot install ${npmUrl}: ${result.exitCode}`);
-        return this.processExit(EXIT_CODES.CANNOT_INSTALL_NPM_PACKET);
+        return this._exitFailedInstall(options, EXIT_CODES.CANNOT_INSTALL_NPM_PACKET);
     }
 
     private async _npmUninstall(packageName: string, debug: boolean): Promise<void> {
@@ -1985,21 +2039,13 @@ export class Install {
             return;
         }
 
-        const options = {
-            packetName: name,
-        };
-
-        /** list of stopped instances for windows */
-        let stoppedList: ioBroker.InstanceObject[] = [];
-
-        if (osPlatform === 'win32') {
-            stoppedList = await this._getInstancesOfAdapter(name);
-            await this.enableInstances(stoppedList, false);
-        }
+        const stoppedList = await this._stopBeforeUpdate(name);
+        const options: CLIDownloadPacketOptions = { packetName: name, stoppedList };
 
         const res = await this._npmInstallWithCheck(url, options, debug);
-        // if we have no installDir, the method has called processExit itself
+        // if we have no installDir, the installation failed and the method has normally called processExit itself
         if (!res || !res.installDir) {
+            await this.enableInstances(stoppedList, true);
             return;
         }
 
