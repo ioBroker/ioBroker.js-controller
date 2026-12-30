@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
-import { execFileAsync, findMissingPrograms } from '@iobroker/js-controller-common-db/tools';
+import { execFileAsync, findAddressOwners, findMissingPrograms } from '@iobroker/js-controller-common-db/tools';
 
 /** What the agent does in the network */
 export interface Network {
@@ -18,6 +18,8 @@ export interface Network {
     isAddressInUse: () => Promise<boolean>;
     /** Whether this host has the shared address by its own settings, and not by {@link holdAddress} */
     isAddressPermanent: () => Promise<boolean>;
+    /** Get the hardware addresses of all other devices that use an address of this host in the main network */
+    findOtherOwners: (address: string) => Promise<string[]>;
     /**
      * Forget what killed processes wanted to send, or go on trying to deliver it. Otherwise a device gets an old command
      * as soon as the cable is plugged in again, while the other host already controls it
@@ -148,6 +150,15 @@ export class LinuxNetwork implements Network {
     /** Ask whether another host has the shared address */
     isAddressInUse(): Promise<boolean> {
         return this.#hasAddress(this.#options.sharedAddress);
+    }
+
+    /**
+     * Get the hardware addresses of all other devices that use an address of this host in the main network
+     *
+     * @param address the address
+     */
+    async findOtherOwners(address: string): Promise<string[]> {
+        return findAddressOwners(address, this.#interface);
     }
 
     /**

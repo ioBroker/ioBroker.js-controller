@@ -14,6 +14,7 @@ import {
 } from '@/lib/redundancy/election.js';
 import { CHANNELS, NO_DATA_EPOCH, getEpoch, type PairPosition } from '@/lib/redundancy/position.js';
 import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
+import { AddressWatcher } from './addressWatcher.js';
 import { createEndHeartbeat } from './endedPair.js';
 import { HeartbeatSerial } from './heartbeatSerial.js';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat, type HeartbeatLink } from './heartbeatSocket.js';
@@ -125,6 +126,8 @@ export class RedundancyAgent {
     readonly #pairState: PairStateFile;
     /** Programs this agent needs that are not installed */
     #missingPrograms: string[] = [];
+    /** Finds other devices with the addresses of this host */
+    readonly #addressWatcher: AddressWatcher;
     /** The user has ended the pair on this host, which goes on alone */
     #isEnding = false;
     /** Called when the other host has confirmed it */
@@ -138,6 +141,15 @@ export class RedundancyAgent {
     constructor(options: RedundancyAgentOptions) {
         this.#options = options;
         this.#pairState = new PairStateFile(options.dataDir, message => this.#log('error', message), options.owner);
+        const { config, network, logger } = options;
+        this.#addressWatcher = new AddressWatcher({
+            getAddresses: () => [
+                config.main.address,
+                ...(this.#session && this.#isMaster(this.#session) ? [config.sharedAddress] : []),
+            ],
+            findOwners: address => network.findOtherOwners(address),
+            logger,
+        });
     }
 
     /** Wait for the controller */
@@ -165,6 +177,7 @@ export class RedundancyAgent {
         if (config.serial) {
             this.#openSerial(config.serial);
         }
+        this.#addressWatcher.start();
         this.#stopWatching = network.watchRouter(() => this.#session?.election.routerSeen(performance.now()));
 
         await fs.promises.mkdir(path.dirname(socketPath), { recursive: true });
@@ -222,6 +235,7 @@ export class RedundancyAgent {
     async stop(): Promise<void> {
         this.#disconnect('The agent stops');
         this.#stopWatching?.();
+        this.#addressWatcher.stop();
         // the last heartbeat goes out meanwhile
         await wait(STOP_DELAY);
         Object.values(this.#sockets).forEach(socket => socket.close());
@@ -732,6 +746,7 @@ export class RedundancyAgent {
             canPartnerTakeOver: session.election.canPartnerTakeOver,
             isRouterVisible: this.#isRouterVisible,
             missingPrograms: this.#missingPrograms,
+            addressConflicts: this.#addressWatcher.conflicts,
             paths,
         };
         if (this.#partner && (paths.main || paths.direct)) {

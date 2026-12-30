@@ -248,8 +248,12 @@ export class Pair {
      */
     async getRole(host: HostName): Promise<'master' | 'slave' | null> {
         const log = await docker('logs', '--tail', '200', container(host)).catch(() => '');
-        // what it says about the other host does not change its role
-        const roles = [...log.matchAll(/\[agent\] (This host is the (master|slave)|(?!The other host ).*)/g)];
+        // what it says about others does not change its role
+        const roles = [
+            ...log.matchAll(
+                /\[agent\] (This host is the (master|slave)|(?!The other host |Another device |No other device ).*)/g,
+            ),
+        ];
         return (roles.at(-1)?.[2] as 'master' | 'slave' | undefined) ?? null;
     }
 

@@ -194,7 +194,7 @@ export function createRedundancyCommands(deps: RedundancyCommandsDeps): Record<s
             answerWith(deps, msg, async () => {
                 const { addresses } = (msg.message ?? {}) as unknown as { addresses?: unknown };
                 const list = Array.isArray(addresses) ? addresses.filter(address => typeof address === 'string') : [];
-                return { answers: await checkPairAddresses(list.slice(0, MAX_ADDRESSES)) };
+                return checkPairAddresses(list.slice(0, MAX_ADDRESSES));
             }),
         // writes the settings, they are used after the next start
         redundancySetup: msg =>

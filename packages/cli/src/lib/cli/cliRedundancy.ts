@@ -1,9 +1,10 @@
-import net from 'node:net';
+import net, { isIPv4 } from 'node:net';
 import fs from 'fs-extra';
 import { EXIT_CODES, tools } from '@iobroker/js-controller-common';
 import { REDUNDANCY_AGENT_SOCKET } from '@iobroker/js-controller-common-db/constants';
 import { isAddressAnswering } from '@/lib/setup/pairNetwork.js';
 import {
+    checkPairAddresses,
     checkPairSetup,
     endPair,
     getJoinCommand,
@@ -175,6 +176,13 @@ export class CLIRedundancy extends CLICommand {
                 `WARNING: The router ${router} does not answer. No host can take over if it does not see the router, so please check the address (--router).`,
             );
         }
+        const { conflicts } = await checkPairAddresses([main.address, main.partner]);
+        for (const [address, devices] of Object.entries(conflicts).filter(([, { length }]) => length)) {
+            const whose = address === main.address ? 'this host' : 'the other host';
+            console.warn(
+                `WARNING: Another device uses the address ${address} of ${whose} too: ${devices.join(', ')}. Please give it another address, otherwise the hosts do not find each other reliably.`,
+            );
+        }
         if (direct && !getLocalNetwork().addresses.some(({ address }) => address === direct.address)) {
             console.warn(
                 `WARNING: This host does not have the address ${direct.address} yet. The direct line works as soon as you have given it to a network card.`,
@@ -323,7 +331,8 @@ export class CLIRedundancy extends CLICommand {
 
                 console.log(`Shared address:              ${settings.sharedAddress}`);
                 console.log(`Master:                      ${master}`);
-                console.log(`Slave:                       ${master === address ? partner : address}`);
+                const slave = master === address ? partner : address;
+                console.log(`Slave:                       ${slave}`);
                 console.log(`This host:                   ${address}, ${master === address ? 'master' : 'slave'}`);
                 console.log(`The slave can take over:     ${yesNo(await get('synchronized'))}`);
                 console.log(`The slave answers:           ${yesNo(await get('partner'))}`);
@@ -340,7 +349,10 @@ export class CLIRedundancy extends CLICommand {
                 console.log(`Changes still to copy:       ${(await get('behind')) ?? 'everything'}`);
                 const problems = Object.entries(JSON.parse(((await get('problems')) as string) || '{}'));
                 for (const [id, reason] of problems) {
-                    console.log(`Problem on the slave:        ${id}: ${reason as string}`);
+                    // an address that is used twice is the only problem of the master
+                    const isOnMaster = isIPv4(id) && id !== slave;
+                    const label = isOnMaster ? 'Problem on the master:      ' : 'Problem on the slave:       ';
+                    console.log(`${label} ${id}: ${reason as string}`);
                 }
                 for (const folder of JSON.parse(((await get('notCopied')) as string) || '[]') as string[]) {
                     console.log(`Not copied to the slave:     ${folder}`);

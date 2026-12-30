@@ -14,6 +14,7 @@ import {
     type AgentMessage,
     type PairStatus,
 } from './agent/messages.js';
+import { getConflictProblems } from './agent/addressWatcher.js';
 import type { RedundancyConfig } from './config.js';
 import { REASON_OUTDATED } from './election.js';
 import { isAllowedOnThisHost } from './instanceMode.js';
@@ -257,11 +258,13 @@ export class RedundancyManager {
         const own = this.#databases.objects
             .getInstances()
             .filter(instance => tools.isInstanceAssignedToHost(instance, tools.getHostName()));
-        const missingPrograms = this.status?.missingPrograms ?? [];
+        const { missingPrograms = [], addressConflicts = [] } = this.status ?? {};
         return {
             version: this.#options.version,
             missingPrograms,
+            addressConflicts,
             problems: {
+                ...getConflictProblems(addressConflicts),
                 ...Object.fromEntries(missingPrograms.map(name => [name, 'is not installed'])),
                 ...(await findMissingDevices(own, this.#options.iobJson.redundancy!)),
                 ...this.#standby.errors,

@@ -445,19 +445,58 @@ export async function getPairSetupInfo(): Promise<PairSetupInfo> {
     };
 }
 
+/** What was found out about addresses */
+export interface PairAddressCheck {
+    /** Whether each one answers */
+    answers: Record<string, boolean>;
+    /**
+     * Hardware addresses of the devices that share an address: the other ones for an address of this host, otherwise all.
+     * Empty if there is no conflict, and missing if this host could not find it out
+     */
+    conflicts: Record<string, string[]>;
+}
+
 /**
- * Find out which addresses exist
+ * Find out which addresses exist, and whether two devices have the same
  *
  * @param addresses the addresses
- * @returns whether each one answers
  */
-export async function checkPairAddresses(addresses: string[]): Promise<Record<string, boolean>> {
+export async function checkPairAddresses(addresses: string[]): Promise<PairAddressCheck> {
     const known = [...new Set(addresses)].filter(address => isIPv4(address));
-    return Object.fromEntries(
-        await Promise.all(
-            known.map(async (address): Promise<[string, boolean]> => [address, await isAddressAnswering(address)]),
-        ),
+    const [answers, conflicts] = await Promise.all([
+        Promise.all(known.map(async address => [address, await isAddressAnswering(address)] as const)),
+        Promise.all(known.map(async address => [address, await findAddressConflict(address)] as const)),
+    ]);
+    return {
+        answers: Object.fromEntries(answers),
+        conflicts: Object.fromEntries(conflicts.filter((entry): entry is [string, string[]] => !!entry[1])),
+    };
+}
+
+/**
+ * Find out whether two devices have the same address
+ *
+ * @param address the address
+ * @returns see {@link PairAddressCheck.conflicts}, null if it is not known
+ */
+async function findAddressConflict(address: string): Promise<string[] | null> {
+    const cards = Object.entries(os.networkInterfaces()).flatMap(([name, entries = []]) =>
+        entries
+            .filter(({ family }) => family === 'IPv4')
+            .map(({ address, cidr }) => ({ name, address, prefixLength: Number(cidr?.split('/')[1] ?? 32) })),
     );
+    const own = cards.find(card => card.address === address);
+    const card = own ?? cards.find(entry => isInSubnet(address, entry));
+    if (!card) {
+        return null;
+    }
+    try {
+        const owners = await tools.findAddressOwners(address, card.name, own ? undefined : card.address);
+        return own || owners.length > 1 ? owners : [];
+    } catch {
+        // without `arping` or without the right to ask
+        return null;
+    }
 }
 
 /**

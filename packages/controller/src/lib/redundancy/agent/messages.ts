@@ -1,5 +1,6 @@
 import type { Socket } from 'node:net';
 import type { Heartbeat, HeartbeatPath, RedundancyRole } from '@/lib/redundancy/election.js';
+import type { AddressConflict } from './addressWatcher.js';
 import type { PairPosition } from '@/lib/redundancy/position.js';
 
 /** The controller reports at least this often, in ms */
@@ -34,6 +35,8 @@ export interface PairStatus {
     isRouterVisible: boolean;
     /** Programs the agent needs that are not installed on this host. Missing if the agent is from an older version */
     missingPrograms?: string[];
+    /** Other devices that use an address of this host. Missing if the agent is from an older version */
+    addressConflicts?: AddressConflict[];
     /** The other host, missing as long as it was not heard */
     partner?: {
         /** Role of the other host */

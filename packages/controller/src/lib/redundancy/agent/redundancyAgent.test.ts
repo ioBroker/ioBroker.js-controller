@@ -77,6 +77,7 @@ describe('Heartbeat', () => {
             findMissingPrograms: () => Promise.resolve([]),
             isAddressInUse: () => Promise.resolve(owner !== null && owner !== address),
             isAddressPermanent: () => Promise.resolve(permanent.has(address)),
+            findOtherOwners: () => Promise.resolve([]),
             watchRouter: onAnswer => {
                 const timer = setInterval(onAnswer, 100);
                 return () => clearInterval(timer);

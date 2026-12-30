@@ -4449,6 +4449,37 @@ export function findMissingPrograms(): string[] {
 }
 
 /**
+ * Ask a network which devices have an address. Every device has to answer to this, also if it ignores a ping
+ *
+ * @param address the address
+ * @param card name of the network card
+ * @param source address of this host on this card, if it does not have the asked address itself. Without it the question
+ * has no sender, as other devices would believe that the asked address is here now. It ends with the first answer then
+ * @returns the hardware addresses of all other devices with this address
+ * @throws {Error} if this host cannot ask, e.g. as it is not permitted
+ */
+export async function findAddressOwners(address: string, card: string, source?: string): Promise<string[]> {
+    // `-b`: after the first answer it would only go on with that device. A phone that sleeps may need a second question
+    const mode = source ? ['-b', '-s', source] : ['-D'];
+    const stdout = await execFileAsync('arping', [...mode, '-c', '3', '-w', '3', '-I', card, address], {
+        timeout: 10_000,
+    }).then(
+        result => `${result.stdout}`,
+        (e: Error & { code?: unknown; stdout?: string }) => {
+            // depending on the mode, it ends with 1 if someone or if nobody answers
+            if (e.code === 1 && e.stdout?.includes('Sent ')) {
+                return e.stdout;
+            }
+            throw e;
+        },
+    );
+    // Linux also answers with a second card in the same network
+    const own = Object.values(os.networkInterfaces()).flatMap(list => (list ?? []).map(({ mac }) => mac.toLowerCase()));
+    const owners = [...stdout.matchAll(/ reply from .*?\[([0-9a-f:]{17})\]/gi)].map(([, mac]) => mac.toLowerCase());
+    return [...new Set(owners)].filter(mac => !own.includes(mac));
+}
+
+/**
  * Checks if the given ip address is matching ipv4 or ipv6 "listen all" address
  *
  * @param ip ipv4 or ipv6 address

@@ -2,6 +2,7 @@ import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { NotificationHandler } from '@iobroker/js-controller-common';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { TaskObject } from '@/lib/objects.js';
+import { getConflictProblems } from './agent/addressWatcher.js';
 import type { PairStatus } from './agent/messages.js';
 import { listDevices } from './deviceCheck.js';
 import type { Channel } from './position.js';
@@ -407,6 +408,7 @@ export class PairStatusReporter {
                     `only works on ${partner}, so it does not run while that is the slave`,
                 ]),
             ),
+            ...getConflictProblems(status?.addressConflicts),
             ...(slaveInfo && this.#getProblems()),
         };
         this.#write('master', address);
@@ -446,6 +448,11 @@ export class PairStatusReporter {
         const { pair, settings } = this.#options;
         const { partner } = settings.main;
         const { status, slaveInfo } = pair;
+        // it can be the reason for everything else
+        const [conflict] = [...(status?.addressConflicts ?? []), ...(slaveInfo?.addressConflicts ?? [])];
+        const conflictWarning =
+            conflict &&
+            `Another device with the hardware address ${conflict.device} uses the address ${conflict.address} of the pair too. Please give it another one`;
         if (this.#canMove && !status!.partner!.isRouterVisible && !status!.isRouterVisible) {
             return `No host sees the router ${settings.router}, so ${partner} cannot take over if this one fails. Please check the address`;
         }
@@ -457,7 +464,11 @@ export class PairStatusReporter {
                   : slaveInfo?.missingPrograms?.length
                     ? `Please install ${slaveInfo.missingPrograms.join(', ')} there`
                     : 'It does not have all data';
-            return `The other host ${partner} cannot take over if this one fails: ${reason}`;
+            const warning = `The other host ${partner} cannot take over if this one fails: ${reason}`;
+            return conflictWarning ? `${warning}. ${conflictWarning}` : warning;
+        }
+        if (conflictWarning) {
+            return conflictWarning;
         }
         if (!status?.paths.main) {
             return `The other host ${partner} does not answer in the main network, only on the direct line`;

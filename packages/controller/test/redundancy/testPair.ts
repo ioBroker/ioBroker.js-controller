@@ -253,6 +253,33 @@ describe('Redundant pair in containers', function () {
     );
 
     check(
+        'another device has the address of the slave',
+        async () => {
+            const address = slave === 'a' ? '172.30.0.11' : '172.30.0.12';
+            const change = async (command: 'add' | 'del'): Promise<void> => {
+                const card = /^\d+: (\S+) .*172\.30\.0\.254/m.exec(
+                    await pair.exec('router', 'ip', '-o', '-4', 'addr'),
+                )![1];
+                await pair.exec('router', 'ip', 'addr', command, `${address}/24`, 'dev', card);
+            };
+            await pair.powerOff(slave);
+            await change('add');
+            try {
+                await pair.powerOn(slave);
+                const problem = `Problem on the slave: +${address}: another device with the hardware address [0-9a-f:]{17} uses`;
+                await pair.waitUntil(
+                    'the user can see it',
+                    async () => new RegExp(problem).test(await pair.runCli(master, 'redundancy', 'status')),
+                    90_000,
+                );
+            } finally {
+                await change('del');
+            }
+        },
+        'same',
+    );
+
+    check(
         'router does not answer to ping, and the master fails',
         async () => {
             const rule = 'pref 1 ipproto 1 to 172.30.0.254 prohibit'.split(' ');

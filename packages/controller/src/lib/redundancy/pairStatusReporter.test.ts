@@ -198,8 +198,32 @@ describe('Status of a redundant pair', () => {
         ]);
     });
 
+    it('explains a host that cannot be found, as another device has its address', () => {
+        const conflict = { address: '192.168.1.12', device: '24:24:b7:2f:5a:f0' };
+        pair.slaveInfo!.addressConflicts = [conflict];
+        pair.status!.paths.main = false;
+        reporter.start();
+        clock.tick(6 * MINUTE);
+        assert.equal(messages.length, 1);
+        assert.match(
+            messages[0],
+            /^Another device .* 24:24:b7:2f:5a:f0 uses the address 192\.168\.1\.12 of the pair too/,
+        );
+
+        pair.slaveInfo!.addressConflicts = [];
+        pair.status!.addressConflicts = [{ ...conflict, address: '192.168.1.10' }];
+        pair.status!.partner = undefined;
+        clock.tick(6 * MINUTE);
+        assert.match(
+            messages[1],
+            /cannot take over .* It does not answer\. Another device .* 192\.168\.1\.10 of the pair/,
+        );
+        assert.match(JSON.parse(states.problems as string)['192.168.1.10'], /uses this address too/);
+    });
+
     it('works with an agent of an older version, and shows what is not copied', () => {
         delete pair.status!.missingPrograms;
+        delete pair.status!.addressConflicts;
         pair.foldersNotCopied = ['/mnt/disk/history, it is not in the data directory'];
         reporter.start();
         clock.tick(6 * MINUTE);

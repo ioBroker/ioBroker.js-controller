@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import type { Socket } from 'node:net';
 import type { ChangePosition, ChangeRecord, EpochEnd } from '@iobroker/db-base';
+import type { AddressConflict } from '@/lib/redundancy/agent/addressWatcher.js';
 import type { PackageList } from '@/lib/redundancy/packages/packageList.js';
 import type { Channel } from '@/lib/redundancy/position.js';
 import type { HostDetails, SlaveProgress } from '@/lib/redundancy/progress.js';
@@ -25,6 +26,8 @@ export interface SlaveInfo {
     problems: Record<string, string>;
     /** Programs it needs to take over that are not installed there */
     missingPrograms?: string[];
+    /** Other devices that use its address */
+    addressConflicts?: AddressConflict[];
     /** Serial ports and sticks that are connected there */
     devices: string[];
     /** The host itself */
