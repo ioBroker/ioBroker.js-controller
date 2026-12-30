@@ -349,6 +349,10 @@ export class CLIRedundancy extends CLICommand {
                 console.log(`Changes still to copy:       ${(await get('behind')) ?? 'everything'}`);
                 const problems = Object.entries(JSON.parse(((await get('problems')) as string) || '{}'));
                 for (const [id, reason] of problems) {
+                    if (id === 'clock') {
+                        console.log(`Problem of both hosts:       ${reason as string}`);
+                        continue;
+                    }
                     // an address that is used twice is the only problem of the master
                     const isOnMaster = isIPv4(id) && id !== slave;
                     const label = isOnMaster ? 'Problem on the master:      ' : 'Problem on the slave:       ';

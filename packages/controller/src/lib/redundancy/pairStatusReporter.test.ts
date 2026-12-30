@@ -221,8 +221,30 @@ describe('Status of a redundant pair', () => {
         assert.match(JSON.parse(states.problems as string)['192.168.1.10'], /uses this address too/);
     });
 
+    it('warns once if the clocks differ, also while one of them is corrected slowly', () => {
+        pair.status!.clockDifference = -26_000;
+        reporter.start();
+        assert.equal(states.synchronized, true);
+        assert.deepEqual(JSON.parse(states.problems as string), {
+            clock: 'the clock of the slave is 26 s behind the one of the master',
+        });
+        clock.tick(4 * MINUTE);
+        assert.deepEqual(messages, []);
+        clock.tick(2 * MINUTE);
+        pair.status!.clockDifference = -20_000;
+        clock.tick(6 * MINUTE);
+        assert.match(JSON.parse(states.problems as string).clock, /20 s behind/);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], /^The clocks of 192\.168\.1\.11 and 192\.168\.1\.12 show a different time/);
+
+        pair.status!.clockDifference = null;
+        clock.tick(2_000);
+        assert.equal(states.problems, '{}');
+    });
+
     it('works with an agent of an older version, and shows what is not copied', () => {
         delete pair.status!.missingPrograms;
+        delete pair.status!.clockDifference;
         delete pair.status!.addressConflicts;
         pair.foldersNotCopied = ['/mnt/disk/history, it is not in the data directory'];
         reporter.start();

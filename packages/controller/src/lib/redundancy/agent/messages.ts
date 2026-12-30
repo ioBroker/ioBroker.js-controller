@@ -37,6 +37,11 @@ export interface PairStatus {
     missingPrograms?: string[];
     /** Other devices that use an address of this host. Missing if the agent is from an older version */
     addressConflicts?: AddressConflict[];
+    /**
+     * How many milliseconds the clock of the other host is ahead. Null if it is fine or not known, missing if the agent is
+     * from an older version
+     */
+    clockDifference?: number | null;
     /** The other host, missing as long as it was not heard */
     partner?: {
         /** Role of the other host */

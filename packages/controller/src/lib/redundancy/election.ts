@@ -70,6 +70,11 @@ export interface Heartbeat {
     /** Whether the sender had everything until a moment ago. It can take over if the last changes cannot be copied */
     hasRecentCopy?: boolean;
     /**
+     * Time of day of the sender. Only to compare the clocks: it can jump, so nothing else may depend on it. The agent sets
+     * it, and an older version does not
+     */
+    time?: number;
+    /**
      * Set after the user has ended the pair: `active` if the sender goes on alone, `passive` if it knows that the other
      * host does, and does nothing anymore
      */

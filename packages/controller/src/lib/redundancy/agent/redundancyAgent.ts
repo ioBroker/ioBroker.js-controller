@@ -15,6 +15,7 @@ import {
 import { CHANNELS, NO_DATA_EPOCH, getEpoch, type PairPosition } from '@/lib/redundancy/position.js';
 import { REDUNDANCY_AGENT_SOCKET, REDUNDANCY_LEASE_FILE } from '@iobroker/js-controller-common-db/constants';
 import { AddressWatcher } from './addressWatcher.js';
+import { ClockWatcher } from './clockWatcher.js';
 import { createEndHeartbeat } from './endedPair.js';
 import { HeartbeatSerial } from './heartbeatSerial.js';
 import { HeartbeatSocket, decodeHeartbeat, encodeHeartbeat, type HeartbeatLink } from './heartbeatSocket.js';
@@ -129,6 +130,8 @@ export class RedundancyAgent {
     readonly #pairState: PairStateFile;
     /** Programs this agent needs that are not installed */
     #missingPrograms: string[] = [];
+    /** Compares the time of day of both hosts */
+    readonly #clockWatcher: ClockWatcher;
     /** Finds other devices with the addresses of this host */
     readonly #addressWatcher: AddressWatcher;
     /** The user has ended the pair on this host, which goes on alone */
@@ -145,6 +148,7 @@ export class RedundancyAgent {
         this.#options = options;
         this.#pairState = new PairStateFile(options.dataDir, message => this.#log('error', message), options.owner);
         const { config, network, logger } = options;
+        this.#clockWatcher = new ClockWatcher(logger);
         this.#addressWatcher = new AddressWatcher({
             getAddresses: () => [
                 config.main.address,
@@ -447,7 +451,7 @@ export class RedundancyAgent {
      */
     #send(heartbeat: Heartbeat): void {
         const message = encodeHeartbeat(
-            this.#isEnding ? { ...heartbeat, ended: 'active' } : heartbeat,
+            { ...heartbeat, time: Date.now(), ...(this.#isEnding && { ended: 'active' }) },
             this.#options.config.key,
         );
         Object.values(this.#sockets).forEach(socket => socket.send(message));
@@ -528,6 +532,7 @@ export class RedundancyAgent {
         const isMasterToo = heartbeat.role === 'master' && this.#partner?.role !== 'master';
         this.#heardAt[name] = now;
         this.#partner = heartbeat;
+        this.#clockWatcher.receive(heartbeat.time);
         const session = this.#session;
         session?.election.receive(now, heartbeat, name === 'main');
         if (session && (isBack || isMasterToo) && this.#isMaster(session)) {
@@ -767,6 +772,7 @@ export class RedundancyAgent {
             isRouterVisible: this.#isRouterVisible,
             missingPrograms: this.#missingPrograms,
             addressConflicts: this.#addressWatcher.conflicts,
+            clockDifference: this.#clockWatcher.difference,
             paths,
         };
         if (this.#partner && (paths.main || paths.direct)) {

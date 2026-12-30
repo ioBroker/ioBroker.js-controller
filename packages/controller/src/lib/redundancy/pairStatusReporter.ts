@@ -3,6 +3,7 @@ import type { NotificationHandler } from '@iobroker/js-controller-common';
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { TaskObject } from '@/lib/objects.js';
 import { getConflictProblems } from './agent/addressWatcher.js';
+import { getClockProblems } from './agent/clockWatcher.js';
 import type { PairStatus } from './agent/messages.js';
 import { listDevices } from './deviceCheck.js';
 import type { Channel } from './position.js';
@@ -409,6 +410,7 @@ export class PairStatusReporter {
                 ]),
             ),
             ...getConflictProblems(status?.addressConflicts),
+            ...getClockProblems(status?.clockDifference),
             ...(slaveInfo && this.#getProblems()),
         };
         this.#write('master', address);
@@ -478,6 +480,10 @@ export class PairStatusReporter {
         }
         if (status.missingPrograms?.length) {
             return `Please install ${status.missingPrograms.join(', ')} on ${settings.main.address}, the pair needs it`;
+        }
+        if (status.clockDifference) {
+            // without the number: while a clock is corrected slowly, it would be another message again and again
+            return `The clocks of ${settings.main.address} and ${partner} show a different time, so the time of all new values jumps if the role moves. Please check the time synchronization (NTP) of both hosts`;
         }
         const [problem] = Object.entries(slaveInfo ? this.#getProblems() : {});
         return problem ? `Not everything works on the other host ${partner}: ${problem[0]}: ${problem[1]}` : null;
