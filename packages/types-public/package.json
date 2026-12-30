@@ -1,6 +1,6 @@
 {
     "name": "@iobroker/types",
-    "version": "8.0.4",
+    "version": "8.0.5-alpha.0-20261230-2951b6ad0",
     "engines": {
         "node": ">=22.22.2"
     },
