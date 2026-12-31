@@ -83,6 +83,17 @@ export interface ChannelInfo {
     sentAt: number | null;
 }
 
+/** Handles the messages of a connection */
+interface MessageReceiver {
+    /**
+     * Handle a message of the slave
+     *
+     * @param message the message
+     * @param body binary data that belongs to it
+     */
+    receive: (message: SlaveMessage, body: Buffer) => Promise<void>;
+}
+
 /** A connection of the slave for one channel */
 class Sender {
     readonly channel: ReplicationChannel;
@@ -421,7 +432,7 @@ export class ReplicationServer {
         socket.setNoDelay(true);
         const keepAlive = new KeepAlive(socket);
 
-        let sender: Sender | FolderSender | PackageSender | RedisPipe | null = null;
+        let sender: MessageReceiver | null = null;
         let isRefused = false;
         for await (const [message, body] of readFrames<SlaveMessage>(socket)) {
             if (message.type === 'info') {
