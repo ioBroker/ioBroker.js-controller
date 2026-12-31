@@ -335,6 +335,13 @@ describe('RecordSync', () => {
         assert.ok(gap.start < until && gap.end >= now);
         assert.ok(partial.isPartial && partial.end === now + HOUR);
         assert.deepEqual(others, []);
+        a.database.values = { x: createValues(3) };
+        a.start();
+        await b.sync!.run();
+        // it can remove what it has written with the wrong time
+        const [[, start, end], ...normal] = b.database.filled;
+        assert.ok(start < now - 3 * HOUR && end >= now - 3 * HOUR && end < now - 3 * HOUR + 60_000);
+        assert.deepEqual(normal, [['x', gap.start, gap.end]]);
     });
 
     it('gets more values at the same time than fit in one part', async () => {

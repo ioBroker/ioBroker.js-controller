@@ -100,8 +100,8 @@ export class RecordSync {
     #savedAt = performance.now();
     /** Start of the instance, it does not depend on the clock */
     readonly #startedAt = performance.now();
-    /** The same by the clock of this host, and by the one of both that is the furthest */
-    #startTime = { own: Date.now(), best: Date.now() };
+    /** The same by the clock of this host at the start, by its clock now, and by the one of both that is the furthest */
+    #startTime = { first: Date.now(), own: Date.now(), best: Date.now() };
     /** The time that ends with this start */
     #current: Gap | null = null;
     /** The time with the intervals this host does not know from the beginning, as it was started in them */
@@ -303,6 +303,11 @@ export class RecordSync {
             this.#abort.signal.throwIfAborted();
             if (values.length) {
                 if (isFirst) {
+                    const { first } = this.#startTime;
+                    if (first < start) {
+                        // what the instance has written at its start has the time of the wrong clock
+                        await this.#store.beforeFill?.(series, first - CLOCK_TOLERANCE, first);
+                    }
                     await this.#store.beforeFill?.(series, start, end);
                 }
                 isFirst = false;
