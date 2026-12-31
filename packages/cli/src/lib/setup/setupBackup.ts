@@ -272,7 +272,7 @@ export class BackupRestore {
     }
 
     /**
-     * Recursively copy a folder synchronously
+     * Recursively copy a folder synchronously, without special files such as sockets
      *
      * @param source The source folder path
      * @param target The target folder path
@@ -298,11 +298,13 @@ export class BackupRestore {
                 if (!fs.existsSync(curSource)) {
                     return;
                 }
-                if (fs.statSync(curSource).isDirectory()) {
+                const stats = fs.statSync(curSource);
+                if (stats.isDirectory()) {
                     this.copyFolderRecursiveSync(curSource, targetFolder);
-                } else {
+                } else if (stats.isFile()) {
                     this.copyFileSync(curSource, targetFolder);
                 }
+                // sockets, FIFOs and devices have no content to back up, and reading a FIFO would block
             });
         }
     }

@@ -6,7 +6,7 @@
 
 # Interface: VisWidget
 
-Defined in: [types-dev/objects.d.ts:697](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L697)
+Defined in: [types-dev/objects.d.ts:702](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L702)
 
 ## Properties
 
@@ -14,7 +14,7 @@ Defined in: [types-dev/objects.d.ts:697](https://github.com/ioBroker/ioBroker.js
 
 > `optional` **bundlerType?**: `"module"`
 
-Defined in: [types-dev/objects.d.ts:703](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L703)
+Defined in: [types-dev/objects.d.ts:708](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L708)
 
 If the widget was written with TypeScript
 
@@ -24,7 +24,7 @@ If the widget was written with TypeScript
 
 > **components**: `string`[]
 
-Defined in: [types-dev/objects.d.ts:701](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L701)
+Defined in: [types-dev/objects.d.ts:706](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L706)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [types-dev/objects.d.ts:701](https://github.com/ioBroker/ioBroker.js
 
 > **i18n**: `true` \| [`Translated`](../type-aliases/Translated.md) \| `"component"`
 
-Defined in: [types-dev/objects.d.ts:698](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L698)
+Defined in: [types-dev/objects.d.ts:703](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L703)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [types-dev/objects.d.ts:698](https://github.com/ioBroker/ioBroker.js
 
 > `optional` **ignoreInVersions?**: `number`[]
 
-Defined in: [types-dev/objects.d.ts:705](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L705)
+Defined in: [types-dev/objects.d.ts:710](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L710)
 
 The vis widget does not support the listed major versions of vis
 
@@ -50,7 +50,7 @@ The vis widget does not support the listed major versions of vis
 
 > **name**: `string`
 
-Defined in: [types-dev/objects.d.ts:699](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L699)
+Defined in: [types-dev/objects.d.ts:704](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L704)
 
 ***
 
@@ -58,7 +58,7 @@ Defined in: [types-dev/objects.d.ts:699](https://github.com/ioBroker/ioBroker.js
 
 > `optional` **services?**: `string`[]
 
-Defined in: [types-dev/objects.d.ts:711](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L711)
+Defined in: [types-dev/objects.d.ts:716](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L716)
 
 Background components of the set, exposed by its module federation like the `components`. vis-2 renders each of them once
 in the runtime, next to the views and whichever view is shown, with the widgets of the set in all views of the project that
@@ -70,4 +70,4 @@ the user may see. For what must not stop with its view, e.g. a phone that has to
 
 > **url**: `string`
 
-Defined in: [types-dev/objects.d.ts:700](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/objects.d.ts#L700)
+Defined in: [types-dev/objects.d.ts:705](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/objects.d.ts#L705)

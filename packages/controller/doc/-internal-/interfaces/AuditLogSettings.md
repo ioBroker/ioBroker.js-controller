@@ -6,7 +6,7 @@
 
 # Interface: AuditLogSettings
 
-Defined in: [types-dev/config.d.ts:232](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/config.d.ts#L232)
+Defined in: [types-dev/config.d.ts:232](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/config.d.ts#L232)
 
 Settings of the audit log, which records the installations, updates and deletions of adapters and instances
 
@@ -16,7 +16,7 @@ Settings of the audit log, which records the installations, updates and deletion
 
 > `optional` **enabled?**: `boolean`
 
-Defined in: [types-dev/config.d.ts:234](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/config.d.ts#L234)
+Defined in: [types-dev/config.d.ts:234](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/config.d.ts#L234)
 
 Log anything at all. Absent: true
 
@@ -26,7 +26,7 @@ Log anything at all. Absent: true
 
 > `optional` **retentionDays?**: `number`
 
-Defined in: [types-dev/config.d.ts:238](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/config.d.ts#L238)
+Defined in: [types-dev/config.d.ts:238](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/config.d.ts#L238)
 
 Delete the entries of days older than this. Absent: 365
 
@@ -36,6 +36,6 @@ Delete the entries of days older than this. Absent: 365
 
 > `optional` **settings?**: `boolean`
 
-Defined in: [types-dev/config.d.ts:236](https://github.com/ioBroker/ioBroker.js-controller/blob/72ee6db54da446432e67d855a858cf054b122f8f/packages/types-dev/config.d.ts#L236)
+Defined in: [types-dev/config.d.ts:236](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/config.d.ts#L236)
 
 Also log the changed settings of instances (`native` and the settings of `common`), secrets masked. Absent: true

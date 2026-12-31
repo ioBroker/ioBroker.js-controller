@@ -1418,6 +1418,11 @@ export async function getRepositoryFile(): Promise<ioBroker.RepositoryJson> {
     throw error;
 }
 
+/** How often the hash of a repository is requested if the server cannot be reached */
+const REPOSITORY_HASH_ATTEMPTS = 3;
+/** Pause between these requests in milliseconds */
+const REPOSITORY_HASH_RETRY_DELAY = 500;
+
 /** Result of getRepositoryFileAsync */
 export interface RepositoryFile {
     /** The repository JSON content, `null` if it was not downloaded because the hash is the given one */
@@ -1429,10 +1434,41 @@ export interface RepositoryFile {
 }
 
 /**
+ * Read the small file with the hash of a repository
+ *
+ * Repeated if the server cannot be reached, but not after a timeout, as the caller waits for the answer.
+ *
+ * @param url URL of the repository
+ * @returns the response, or `undefined` if the server has no such file. It throws if the server cannot be reached.
+ */
+async function readRepositoryHash(url: string): Promise<AxiosResponse<{ hash: string }> | undefined> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await axios<{ hash: string }>({
+                url: url.replace(/\.json$/, `-${HASH_TEXT}.json`),
+                timeout: 10_000,
+            });
+        } catch (e) {
+            const status: number | undefined = e.response?.status;
+            if (status && status < 500 && status !== 429) {
+                // the hash file is optional
+                return undefined;
+            }
+            if (attempt >= REPOSITORY_HASH_ATTEMPTS || e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') {
+                throw e;
+            }
+        }
+        await new Promise<void>(resolve => setTimeout(resolve, REPOSITORY_HASH_RETRY_DELAY));
+    }
+}
+
+/**
  * Read a repository
  *
  * A repository on a server announces the hash of its content in a small file next to it. If that is the
  * given hash, the content is the one the caller has and is not downloaded again: `json` is `null` then.
+ *
+ * If the server cannot be asked for the hash, it throws instead of downloading a content that the caller has.
  *
  * @param url URL starting with http:// or https:// or local file link
  * @param hash the hash of the content the caller has, if it has the content
@@ -1444,12 +1480,13 @@ export async function getRepositoryFileAsync(url: string, hash?: string, force?:
 
     if (url.startsWith('http://') || url.startsWith('https://')) {
         try {
-            hashResponse = await axios<{ hash: string }>({
-                url: url.replace(/\.json$/, `-${HASH_TEXT}.json`),
-                timeout: 10_000,
-            });
-        } catch {
-            // ignore missing hash file
+            hashResponse = await readRepositoryHash(url);
+        } catch (e) {
+            // The caller has the content, and it is probably still the actual one. Downloading the whole file instead
+            // would put load on a server that has problems already
+            if (!force && hash) {
+                throw new Error(`Cannot check repository "${url}" for changes: ${e.message}`);
+            }
         }
 
         // The caller has this content already
@@ -1479,6 +1516,11 @@ export async function getRepositoryFileAsync(url: string, hash?: string, force?:
         } else {
             throw new Error(`Error: Cannot find file "${url}"`);
         }
+    }
+
+    // axios gives invalid JSON back as text and without an error, e.g. if only a part of the file was on the server
+    if (!isObject(data)) {
+        throw new Error(`Repository file from "${url}" is damaged: it is not a valid JSON object`);
     }
 
     return {

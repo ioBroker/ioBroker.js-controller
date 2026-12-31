@@ -26,6 +26,7 @@ import {
     isInstalledFromNpm,
     logger,
     password,
+    reenterWorkingDir,
     tools,
 } from '@iobroker/js-controller-common';
 import {
@@ -12288,6 +12289,8 @@ export class AdapterClass extends EventEmitter {
     }
 
     private _reportStatus(): void {
+        reenterWorkingDir();
+
         if (!this.#states || this.#redundancy.isSlave) {
             return;
         }

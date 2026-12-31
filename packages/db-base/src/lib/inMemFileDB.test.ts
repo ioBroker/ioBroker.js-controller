@@ -240,3 +240,40 @@ describe('SubscriptionList', () => {
         }
     });
 });
+
+describe('InMemoryFileDB backup options', () => {
+    let dataDir: string;
+
+    beforeEach(async () => {
+        dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'inMemFileDB-'));
+    });
+
+    afterEach(async () => {
+        await fs.rm(dataDir, { recursive: true, force: true });
+    });
+
+    it('does not change the configuration of the caller, so it can be used again', () => {
+        const warnings: string[] = [];
+        const backup = { disabled: false, files: 24, hours: 48, period: 60, path: '' };
+        const connection = { host: '127.0.0.1', port: 0, options: {} as any, dataDir, backup };
+
+        for (let i = 0; i < 2; i++) {
+            const db = new TestDB({
+                connection,
+                fileDB: { fileName: 'test.json', backupDirName: 'backup' },
+                logger: {
+                    silly: () => {},
+                    debug: () => {},
+                    info: () => {},
+                    warn: (msg: string) => warnings.push(msg),
+                    error: () => {},
+                },
+                connected: () => {},
+            });
+            assert.equal((db as any).settings.backup.period, 60 * 60_000);
+        }
+
+        assert.deepEqual(backup, { disabled: false, files: 24, hours: 48, period: 60, path: '' });
+        assert.deepEqual(warnings, []);
+    });
+});

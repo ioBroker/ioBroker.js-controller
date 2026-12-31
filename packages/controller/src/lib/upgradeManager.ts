@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { Socket } from 'node:net';
+import type { Server, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import url from 'node:url';
 import process from 'node:process';
@@ -10,10 +10,14 @@ import { valid } from 'semver';
 import type { Logger } from 'winston';
 import fs from 'fs-extra';
 
-import { tools, logger } from '@iobroker/js-controller-common';
+import { EXIT_CODES, tools, logger } from '@iobroker/js-controller-common';
 import { dbConnectAsync } from '@iobroker/js-controller-cli';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import { execAsync, execFileAsync } from '@iobroker/js-controller-common-db/tools';
+import { getUsableCertificates, type Certificates } from '@/lib/certificates.js';
+
+/** Wait ms before the process ends after a failed upgrade, because the logger writes its files asynchronously */
+const LOG_FLUSH_TIMEOUT_MS = 500;
 
 /**
  * Remove certificate contents and private keys from command output before it is logged or sent to Admin.
@@ -47,13 +51,6 @@ export interface UpgradeArguments {
     gid: number;
 }
 
-interface Certificates {
-    /** Public certificate */
-    certPublic: string;
-    /** Private certificate */
-    certPrivate: string;
-}
-
 interface InsecureWebServerParameters {
     /** if https should be used for the webserver */
     useHttps: false;
@@ -63,15 +60,6 @@ interface InsecureWebServerParameters {
 
 type SecureWebServerParameters = Omit<InsecureWebServerParameters, 'useHttps'> & { useHttps: true } & Certificates;
 type WebServerParameters = InsecureWebServerParameters | SecureWebServerParameters;
-
-interface GetCertificatesParams {
-    /** The objects DB */
-    objects: ObjectsClient;
-    /** Name of the public certificate */
-    certPublicName: string;
-    /** Name of the private certificate */
-    certPrivateName: string;
-}
 
 /** Status returned to Admin while the controller upgrade is running. */
 export interface ServerResponse {
@@ -191,7 +179,10 @@ export async function restartControllerAndCleanup(
     }
 }
 
-class UpgradeManager {
+/**
+ * Manages the upgrade of the js-controller, including stopping it and serving the upgrade progress for Admin
+ */
+export class UpgradeManager {
     /** Wait ms until controller is stopped */
     private readonly STOP_TIMEOUT_MS = 5_000;
     /** Wait ms for delivery of final response */
@@ -224,10 +215,14 @@ class UpgradeManager {
     /** Name of the host for logging purposes */
     private readonly hostname = tools.getHostName();
 
-    constructor(args: UpgradeArguments) {
+    /**
+     * @param args Version to upgrade to, admin instance and the user to run as
+     * @param customLogger Logger to use instead of the one configured in `iobroker.json`
+     */
+    constructor(args: UpgradeArguments, customLogger?: Logger) {
         this.adminInstance = args.adminInstance;
         this.version = args.version;
-        this.logger = this.setupLogger();
+        this.logger = customLogger ?? this.setupLogger();
         this.gid = args.gid;
         this.uid = args.uid;
     }
@@ -386,6 +381,38 @@ class UpgradeManager {
     }
 
     /**
+     * Clean up if the upgrade is aborted before the controller was stopped
+     */
+    async cleanupAfterAbort(): Promise<void> {
+        try {
+            await this.cleanupWindowsUpgradeHelper();
+        } catch (e) {
+            this.log(`Could not clean up Windows upgrade helper: ${e.message}`, true);
+        }
+    }
+
+    /**
+     * Start the controller again if the upgrade failed after it was stopped
+     */
+    async restoreController(): Promise<void> {
+        const server = this.server;
+
+        // admin needs the port
+        if (server?.listening) {
+            this.destroySockets();
+            await new Promise<void>(resolve => {
+                server.close(() => resolve());
+            });
+        }
+
+        await restartControllerAndCleanup(
+            async () => this.startController(),
+            async () => this.cleanupWindowsUpgradeHelper(),
+            (message, error) => this.log(message, error),
+        );
+    }
+
+    /**
      * Print how the module should be used
      */
     static printUsage(): void {
@@ -525,11 +552,7 @@ class UpgradeManager {
 
         this.monitorSockets(this.server);
 
-        await new Promise<void>(resolve => {
-            this.server!.listen(port, () => {
-                resolve();
-            });
-        });
+        await this.listen(this.server, port);
 
         this.log(`Server is running on http://localhost:${port}`);
     }
@@ -548,13 +571,25 @@ class UpgradeManager {
 
         this.monitorSockets(this.server);
 
-        await new Promise<void>(resolve => {
-            this.server!.listen(port, () => {
+        await this.listen(this.server, port);
+
+        this.log(`Server is running on https://localhost:${port}`);
+    }
+
+    /**
+     * Wait until the server listens on the port, rejects if this is not possible, e.g. because the port is in use
+     *
+     * @param server the webserver
+     * @param port port of the web server
+     */
+    private listen(server: Server, port: number): Promise<void> {
+        return new Promise<void>((resolve, reject) => {
+            server.once('error', reject);
+            server.listen(port, () => {
+                server.off('error', reject);
                 resolve();
             });
         });
-
-        this.log(`Server is running on https://localhost:${port}`);
     }
 
     /**
@@ -573,29 +608,18 @@ class UpgradeManager {
     }
 
     /**
-     * Get certificates from the DB
-     *
-     * @param params certificate information
+     * Connect to the objects DB
      */
-    async getCertificates(params: GetCertificatesParams): Promise<Certificates> {
-        const { objects, certPublicName, certPrivateName } = params;
-
-        const obj = await objects.getObjectAsync('system.certificates');
-
-        if (!obj) {
-            throw new Error('No certificates found');
-        }
-
-        const certs = obj.native.certificates;
-
-        return { certPrivate: certs[certPrivateName], certPublic: certs[certPublicName] };
+    async connectObjects(): Promise<ObjectsClient> {
+        const { objects } = await dbConnectAsync(false);
+        return objects;
     }
 
     /**
      * Collect parameters for a webserver from an admin instance
      */
     async collectWebServerParameters(): Promise<WebServerParameters> {
-        const { objects } = await dbConnectAsync(false);
+        const objects = await this.connectObjects();
 
         const obj = await objects.getObjectAsync(`system.adapter.admin.${this.adminInstance}`);
 
@@ -606,7 +630,7 @@ class UpgradeManager {
 
         if (obj.native.secure) {
             const { certPublic: certPublicName, certPrivate: certPrivateName } = obj.native;
-            const { certPublic, certPrivate } = await this.getCertificates({
+            const { certPublic, certPrivate } = await getUsableCertificates({
                 objects,
                 certPublicName,
                 certPrivateName,
@@ -654,22 +678,35 @@ class UpgradeManager {
 }
 
 /**
- * Main logic
+ * Perform the upgrade, the controller keeps running or is started again if the installation cannot be started
+ *
+ * @param upgradeManager the instance of Upgrade Manager
+ * @returns false if the installation was not started, the caller has to end the process then
  */
-async function main(): Promise<void> {
-    const upgradeArguments = UpgradeManager.parseCliCommands();
-    const upgradeManager = new UpgradeManager(upgradeArguments);
-    registerErrorHandlers(upgradeManager);
+export async function runUpgrade(upgradeManager: UpgradeManager): Promise<boolean> {
+    let webServerParameters: WebServerParameters;
 
-    const webServerParameters = await upgradeManager.collectWebServerParameters();
+    try {
+        webServerParameters = await upgradeManager.collectWebServerParameters();
+    } catch (e) {
+        upgradeManager.log(`Upgrade aborted, the controller was not stopped: ${e.message}`, true);
+        await upgradeManager.cleanupAfterAbort();
+        return false;
+    }
 
-    upgradeManager.log('Stopping controller');
-    await upgradeManager.stopController();
-    upgradeManager.log('Successfully stopped js-controller');
+    try {
+        upgradeManager.log('Stopping controller');
+        await upgradeManager.stopController();
+        upgradeManager.log('Successfully stopped js-controller');
 
-    await upgradeManager.startWebServer(webServerParameters);
-    // do this after web server is started, else we cannot bind on privileged ports after using setgid
-    upgradeManager.applyUser();
+        await upgradeManager.startWebServer(webServerParameters);
+        // do this after web server is started, else we cannot bind on privileged ports after using setgid
+        upgradeManager.applyUser();
+    } catch (e) {
+        upgradeManager.log(`Upgrade failed, starting the controller again: ${e.message}`, true);
+        await upgradeManager.restoreController();
+        return false;
+    }
 
     try {
         await upgradeManager.npmInstall();
@@ -678,6 +715,21 @@ async function main(): Promise<void> {
     }
 
     await upgradeManager.setFinished();
+    return true;
+}
+
+/**
+ * Main logic
+ */
+async function main(): Promise<void> {
+    const upgradeArguments = UpgradeManager.parseCliCommands();
+    const upgradeManager = new UpgradeManager(upgradeArguments);
+    registerErrorHandlers(upgradeManager);
+
+    if (!(await runUpgrade(upgradeManager))) {
+        await wait(LOG_FLUSH_TIMEOUT_MS);
+        process.exit(EXIT_CODES.UNKNOWN_ERROR);
+    }
 }
 
 /**

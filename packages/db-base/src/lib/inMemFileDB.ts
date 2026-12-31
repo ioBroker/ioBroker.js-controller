@@ -270,12 +270,16 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
 
         this.namespace = this.settings.namespace || '';
 
-        this.settings.backup = this.settings.connection.backup || {
-            disabled: false, // deactivates
-            files: 24, // minimum number of files
-            hours: 48, // hours
-            period: 120, // minutes
-            path: '', // use default path
+        // A copy, because the options are normalized (e.g. the period is converted to milliseconds), and
+        // `connection` belongs to the caller: it is a part of the configuration from iobroker.json
+        this.settings.backup = {
+            ...(this.settings.connection.backup || {
+                disabled: false, // deactivates
+                files: 24, // minimum number of files
+                hours: 48, // hours
+                period: 120, // minutes
+                path: '', // use default path
+            }),
         };
         const backup: BackupOptions = this.settings.backup;
 

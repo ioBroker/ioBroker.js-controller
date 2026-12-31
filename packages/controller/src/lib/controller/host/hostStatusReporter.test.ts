@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import sinon from 'sinon';
 import { HostStatusReporter } from '@/lib/controller/host/hostStatusReporter.js';
 import { testConfig, testIdentity, testState, testStatistics } from '@/lib/controller/testing.test-utils.js';
@@ -59,6 +63,31 @@ describe('lib/controller/host/hostStatusReporter', () => {
         const cpuTime = store.get('system.host.testhost.cputime')?.val as number;
         assert.ok(cpu >= 0, `cpu is ${cpu}`);
         assert.ok(cpuTime > 0 && cpuTime <= process.cpuUsage().user / 1e6 + process.cpuUsage().system / 1e6 + 0.001);
+    });
+
+    it('enters its working directory again after npm has replaced it', async function () {
+        if (process.platform === 'win32') {
+            // Windows does not allow to delete the working directory of a process
+            this.skip();
+        }
+        const reporter = createReporter(fakeStates().client, () => {});
+        const originalDir = process.cwd();
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'host-status-')));
+
+        try {
+            process.chdir(dir);
+            await reporter.reportStatus();
+            fs.rmSync(dir, { recursive: true });
+            fs.mkdirSync(dir);
+            await reporter.reportStatus();
+
+            const env = { ...process.env, NODE_OPTIONS: '' };
+            const cwd = execFileSync(process.execPath, ['-p', 'process.cwd()'], { encoding: 'utf8', env });
+            assert.equal(cwd.trim(), dir);
+        } finally {
+            process.chdir(originalDir);
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it('does not check the alive on the first renewal', async () => {

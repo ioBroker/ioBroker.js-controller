@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
 
+import { tools } from '@iobroker/js-controller-common';
 import { AdapterUpgradeManager } from '@/lib/adapterUpgradeManager.js';
 import { silentLogger } from '@/lib/controller/testing.test-utils.js';
 
@@ -130,5 +131,44 @@ describe('lib/adapterUpgradeManager: certificates', () => {
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
+    });
+});
+
+describe('lib/adapterUpgradeManager: stop of the adapter', () => {
+    it('waits until the process of the instance has ended (#3511)', async function () {
+        this.timeout(10_000);
+        const hostname = tools.getHostName();
+        const id = 'system.adapter.admin.0';
+        const instance = { _id: id, common: { enabled: true, host: hostname, stopTimeout: 30_000 } };
+        let readsLeft = 3;
+        const manager = new AdapterUpgradeManager({
+            adapterName: 'admin',
+            version: '8.3.29',
+            logger: silentLogger(),
+            objects: {
+                getObjectListAsync: () => Promise.resolve({ rows: [{ id, value: instance }] }),
+                extendObject: (_id: string, obj: { common: { enabled: boolean } }) => {
+                    instance.common.enabled = obj.common.enabled;
+                    return Promise.resolve();
+                },
+            } as any,
+            states: {
+                getState: (stateId: string) => {
+                    if (stateId === `${id}.alive` && --readsLeft > 0) {
+                        return Promise.resolve({ val: true, from: id });
+                    }
+                    return Promise.resolve({ val: stateId !== `${id}.alive`, from: `system.host.${hostname}` });
+                },
+            } as any,
+            useHttps: false,
+            port: 0,
+        });
+
+        await manager.stopAdapter();
+        assert.equal(instance.common.enabled, false);
+        assert.equal(readsLeft, 0);
+
+        await manager.startAdapter();
+        assert.equal(instance.common.enabled, true);
     });
 });

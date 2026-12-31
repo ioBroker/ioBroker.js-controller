@@ -797,7 +797,6 @@
         "name",
         "version",
         "platform",
-        "tier",
         "titleLang",
         "news",
         "desc",
@@ -2102,6 +2101,23 @@
           },
           "then": {
             "$ref": "#/definitions/pythonRestrictions"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "onlyWWW": {
+                "const": true
+              }
+            },
+            "required": [
+              "onlyWWW"
+            ]
+          },
+          "else": {
+            "required": [
+              "tier"
+            ]
           }
         }
       ]
