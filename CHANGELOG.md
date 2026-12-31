@@ -9,6 +9,7 @@
 * (@GermanBluefox) An adapter repository that was not downloaded completely is no longer stored, and one that was stored damaged is downloaded again
 * (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy`, so adapters can already say how they work in a redundant pair of hosts. js-controller does not use it yet
 * (@GermanBluefox) If the server of an adapter repository cannot be asked whether the repository changed, the stored one is kept. Before, the whole file was downloaded then, and once more at the next check
+* (@1Diti1) The schema of `io-package.json` no longer requires `common.tier` for adapters with `common.onlyWWW`, as they have no process to start (#3215)
 * (@GermanBluefox) If the CLI could not connect to the databases in time, because the controller was busy, it ended with `States DB is not allowed to start in the current Multihost environment`. The connection that the CLI closes itself is no longer reported as a problem of the multihost environment
 * (@GermanBluefox) The end of the temporarily activated multihost discovery no longer writes a wrong backup period (7200000 instead of 120) to `iobroker.json`, which led to the warning `Configured backup period 7200000 is larger than the supported maximum`
 * (@Aarpit688) A backup skips sockets and other special files in the data directories of adapters instead of reporting that they could not be copied (#3808)
