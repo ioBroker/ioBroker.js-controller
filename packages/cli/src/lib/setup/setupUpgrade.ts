@@ -614,11 +614,13 @@ export class Upgrade {
             }
             console.log(`Update ${adapter} from @${installedVersion} to @${targetVersion}`);
             const npmPacketName = `${tools.appNameLowerCase}.${adapter}`;
+            let reinstall = false;
 
             try {
                 if (!semver.diff(installedVersion, targetVersion)) {
                     console.log(`Uninstall npm packet "${npmPacketName}" for a clean re-installation`);
-                    await tools.uninstallNodeModule(npmPacketName, { debug: process.argv.includes('--debug') });
+                    // done by downloadPacket, because the instances may have to be stopped before
+                    reinstall = true;
                 }
             } catch (e) {
                 console.warn(`Could not uninstall npm packet "${npmPacketName}": ${e.message}`);
@@ -628,6 +630,7 @@ export class Upgrade {
             const { packetName, stoppedList } = await this.install.downloadPacket(
                 sources,
                 `${adapter}@${targetVersion}`,
+                { reinstall },
             );
             await finishUpgrade(packetName);
             await this.install.enableInstances(stoppedList, true);

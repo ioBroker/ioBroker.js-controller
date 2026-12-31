@@ -9,7 +9,7 @@ import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
-import { Install, Upgrade, type ProcessExitCallback } from '@iobroker/js-controller-cli';
+import { Install, Upgrade, waitForInstancesToStop, type ProcessExitCallback } from '@iobroker/js-controller-cli';
 
 interface Certificates {
     /** Public certificate */
@@ -67,8 +67,6 @@ interface ServerResponse {
  * Manages the upgrade of a single adapter, including stopping it and serving a web UI for the upgrade progress
  */
 export class AdapterUpgradeManager {
-    /** Wait ms until adapter is stopped */
-    private readonly STOP_TIMEOUT_MS = 3_000;
     /** Wait ms for delivery of final response */
     private readonly SHUTDOWN_TIMEOUT = 10_000;
     /** Name of the adapter to upgrade */
@@ -129,12 +127,16 @@ export class AdapterUpgradeManager {
     }
 
     /**
-     * Stops the adapter and returns ids of stopped instances
+     * Stops the enabled instances of the adapter and waits until they have ended
      */
     async stopAdapter(): Promise<void> {
-        this.stoppedInstances = await this.getAllEnabledInstances();
+        const instances = await this.getAllEnabledInstances();
+        this.stoppedInstances = instances.map(instance => instance._id);
         await this.enableInstances(this.stoppedInstances, false);
-        await wait(this.STOP_TIMEOUT_MS);
+
+        for (const id of await waitForInstancesToStop(this.states, instances)) {
+            this.logger.warn(`host.${this.hostname} "${id}" is still running, it did not stop in time`);
+        }
     }
 
     /**
@@ -281,21 +283,17 @@ export class AdapterUpgradeManager {
     }
 
     /**
-     * Get all instances of the adapter
+     * Get all enabled instances of the adapter on this host
      */
-    async getAllEnabledInstances(): Promise<string[]> {
+    async getAllEnabledInstances(): Promise<ioBroker.InstanceObject[]> {
         const res = await this.objects.getObjectListAsync({
             startkey: `system.adapter.${this.adapterName}.`,
             endkey: `system.adapter.${this.adapterName}.\u9999`,
         });
 
-        let enabledInstances: string[] = [];
-
-        enabledInstances = res.rows
-            .filter(row => row.value.common.enabled && this.hostname === row.value.common.host)
-            .map(row => row.value._id);
-
-        return enabledInstances;
+        return res.rows
+            .map(row => row.value as ioBroker.InstanceObject)
+            .filter(instance => instance.common.enabled && this.hostname === instance.common.host);
     }
 
     /**
