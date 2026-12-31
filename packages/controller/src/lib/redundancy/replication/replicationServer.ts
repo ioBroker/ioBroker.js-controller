@@ -7,6 +7,7 @@ import type { PackageSource } from '@/lib/redundancy/packages/packageReader.js';
 import { PackageSender } from '@/lib/redundancy/packages/packageSender.js';
 import { isConflict, type Channel } from '@/lib/redundancy/position.js';
 import type { SlaveProgress } from '@/lib/redundancy/progress.js';
+import type { BackupSource } from './backupFiles.js';
 import type { ReplicationChannel } from './channels.js';
 import { FolderSender, type FolderSource } from './folderSender.js';
 import {
@@ -47,6 +48,8 @@ export interface ReplicationServerOptions {
     channels: Partial<Record<Channel, ReplicationChannel>>;
     /** The directories of the instances */
     folders?: FolderSource;
+    /** The backups. They are copied together with `folders` */
+    backups?: BackupSource;
     /** The installed adapters */
     packages?: PackageSource;
     /** The Redis servers of this host */
@@ -472,7 +475,7 @@ export class ReplicationServer {
             }
 
             if (message.type === 'helloFolders') {
-                const folderSender = new FolderSender(socket, folders!);
+                const folderSender = new FolderSender(socket, folders!, this.#options.backups);
                 sender = folderSender;
                 this.#folderSender = folderSender;
                 socket.on('close', () => {
@@ -484,6 +487,7 @@ export class ReplicationServer {
                     folderSender.close();
                 });
                 folderSender.run().catch(e => socket.destroy(e));
+                folderSender.runBackups().catch(e => socket.destroy(e));
                 continue;
             }
 

@@ -7,6 +7,7 @@ import { PackageSession } from '@/lib/redundancy/packages/packageSession.js';
 import type { Channel } from '@/lib/redundancy/position.js';
 import type { CopyProgress, SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
+import type { BackupReceiver } from './backupFiles.js';
 import type { FolderReceiver } from './folders.js';
 import { FolderSession } from './folderSession.js';
 import {
@@ -31,6 +32,8 @@ export interface ReplicationClientOptions {
     channels: Partial<Record<Channel, ReplicationChannel>>;
     /** Writes the directories of the instances */
     folders?: FolderReceiver;
+    /** Writes the backups. They are copied together with `folders` */
+    backups?: BackupReceiver;
     /** Writes the installed adapters */
     packages?: PackageReceiver;
     /** Addresses of the partner, the best one first */
@@ -242,7 +245,7 @@ export class ReplicationClient {
 
     /** Start to copy all channels */
     start(): void {
-        const { channels, folders, packages, getInfo, getProgress } = this.#options;
+        const { channels, folders, backups, packages, getInfo, getProgress } = this.#options;
         this.#running ??= Promise.all([
             ...Object.values(channels).map(channel =>
                 this.#copy(channel.name, socket => {
@@ -252,7 +255,12 @@ export class ReplicationClient {
                 }),
             ),
             ...(folders
-                ? [this.#copy('folders', socket => new FolderSession(socket, folders, getInfo, getProgress))]
+                ? [
+                      this.#copy(
+                          'folders',
+                          socket => new FolderSession(socket, { folders, backups, getInfo, getProgress }),
+                      ),
+                  ]
                 : []),
             ...(packages ? [this.#copy('packages', socket => new PackageSession(socket, packages))] : []),
         ]);

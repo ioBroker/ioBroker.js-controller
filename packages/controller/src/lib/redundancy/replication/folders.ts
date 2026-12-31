@@ -165,7 +165,7 @@ export async function listFolders(dataDir: string, folders: string[]): Promise<F
  *
  * @param e the error
  */
-function isMissing(e: NodeJS.ErrnoException): boolean {
+export function isMissing(e: NodeJS.ErrnoException): boolean {
     return e.code === 'ENOENT' || e.code === 'ENOTDIR';
 }
 

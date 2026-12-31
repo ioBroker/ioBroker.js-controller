@@ -105,6 +105,7 @@ describe('Heartbeat', () => {
             direct: null,
             serial: null,
             isCopy: false,
+            hasBackups: true,
             port,
             priority: 0,
             startWaitTime: 1_000,

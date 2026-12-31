@@ -9,6 +9,7 @@
 * (@GermanBluefox) A redundant pair can be ended with admin or `iobroker redundancy disable` on the master: it goes on alone with the shared address, and the other host does not start anymore, also if it was off at this time
 * (@GermanBluefox) The slave of a redundant pair answers at the port of admin with a small page: it says what this host does, what it waits for if there is no master, and has a button to admin on the other host
 * (@GermanBluefox) A redundant pair finds other devices that use an address of its hosts too, during the setup and later
+* (@GermanBluefox) The slave of a redundant pair copies the backups of the master from the directory `backups`, also large ones. Admin shows how far it is
 * (@GermanBluefox) A redundant pair says if the clocks of its hosts differ by more than 2 seconds, e.g. after a virtual machine was paused
 * (@GermanBluefox) The hosts of a redundant pair can be connected with a serial line instead of a second network cable, e.g. two Raspberry Pi with three wires: `iobroker redundancy setup --serial /dev/serial0`. It only transports heartbeats. The host commands `redundancySetupInfo`, `redundancyCheckAddresses` and `redundancySetup` let admin set up a pair
 * (@Schimi1983/@GermanBluefox) A change in a transaction (`MULTI`) of a jsonl or file database gets an answer too if the database refuses it, the client waited forever before

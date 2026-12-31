@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { Pair, type Command, type HostName } from './pair.js';
 
 /** Every test is repeated, e.g. for a whole night on a host of its own */
@@ -622,6 +623,46 @@ describe('Redundant pair in containers', function () {
             await pair.waitUntil('the slave has it again', async () => (await read(slave)) === expected, 60_000);
         },
         'same',
+    );
+
+    check(
+        'master loses power while the slave copies a large backup',
+        async () => {
+            const dir = '/opt/iobroker/backups';
+            const list = async (host: HostName): Promise<string[]> => {
+                const text = await pair.exec(
+                    host,
+                    'sh',
+                    '-c',
+                    `[ ! -d ${dir} ] || (cd ${dir} && ls -A | xargs -r sha1sum)`,
+                );
+                return text.split('\n').filter(Boolean).sort();
+            };
+            const before = await list(master);
+            await pair.runCli(master, 'backup', `test_${Date.now()}`);
+            const after = await list(master);
+            assert.equal(after.length, before.length + 1);
+            // it has to be old enough to be complete
+            await pair.waitUntil(
+                'the slave has the backup',
+                async () => isDeepStrictEqual(await list(slave), after),
+                100_000,
+            );
+
+            const large = `large_${Date.now()}.tar.gz`;
+            const create = `head -c 2G /dev/zero > ${large} && touch -d '1 hour ago' ${large}`;
+            await pair.exec(master, 'sh', '-c', `cd ${dir} && ${create}`);
+            const getNames = (): Promise<string> => pair.exec(slave, 'ls', '-A', dir);
+            await pair.waitUntil('it is being copied', async () => (await getNames()).includes('.redundancy'), 40_000);
+            await pair.powerOff(master);
+            await waitForSlave();
+            assert.deepEqual(await list(slave), after, 'nothing is left of the incomplete one');
+            await pair.powerOn(master);
+            await pair.waitUntilHealthy();
+            // both hosts would need a lot of space
+            await pair.exec(master, 'rm', `${dir}/${large}`);
+        },
+        'other',
     );
 
     check(

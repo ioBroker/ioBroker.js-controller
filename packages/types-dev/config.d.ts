@@ -268,6 +268,11 @@ export interface RedundancySettings {
      */
     copy?: boolean;
     /**
+     * Whether the slave copies the backups of the master from the directory `backups`. Has to be the same on both hosts.
+     * Absent: true
+     */
+    copyBackups?: boolean;
+    /**
      * Milliseconds between the starts of two instances after this host has become the master. A host that works alone
      * starts one every 4 seconds, which would take minutes. Absent: 500
      */

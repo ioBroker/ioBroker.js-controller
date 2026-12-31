@@ -433,6 +433,8 @@ describe('Status of a redundant pair', () => {
                 null,
             ],
             [{}, '', null],
+            [{ backups: { files: 2, size: 200, missingFiles: 1, missingSize: 100 } }, 'backups', 50],
+            [{ backups: { files: 2, size: 200, missingFiles: 0, missingSize: 0 } }, '', null],
         ];
         for (const [change, copying, percent] of expected) {
             pair.progress = { ...progress, ...change };

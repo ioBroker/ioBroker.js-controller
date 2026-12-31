@@ -1,6 +1,7 @@
 import type { Socket } from 'node:net';
 import { isDeepStrictEqual } from 'node:util';
 import type { SlaveProgress } from '@/lib/redundancy/progress.js';
+import type { BackupFile, BackupReceiver } from './backupFiles.js';
 import type { FolderFile, FolderReceiver } from './folders.js';
 import { PROTOCOL_VERSION, writeFrame, type MasterMessage, type SlaveInfo } from './frames.js';
 
@@ -9,13 +10,30 @@ const INFO_INTERVAL = 5_000;
 /** Milliseconds between two looks at what this host does. The user can see it while something is copied */
 const PROGRESS_INTERVAL = 500;
 
-/** What happens on the slave during one connection for the directories of the instances */
+/** Options of the {@link FolderSession} */
+export interface FolderSessionOptions {
+    /** Writes the directories of the instances */
+    folders: FolderReceiver;
+    /** Writes the backups, if they are copied too */
+    backups?: BackupReceiver;
+    /** Get what the master shows about this host */
+    getInfo?: () => Promise<SlaveInfo>;
+    /** Get what this host does right now */
+    getProgress?: () => SlaveProgress;
+}
+
+/** What happens on the slave during one connection for the directories of the instances and the backups */
 export class FolderSession {
     readonly #socket: Socket;
     readonly #receiver: FolderReceiver;
+    readonly #backups: BackupReceiver | null;
     /** Called with the content of the file that was requested */
     #onContent: ((content: Buffer | null) => void) | null = null;
     #copying: Promise<void> = Promise.resolve();
+    /** Called with the part of the backup that was requested */
+    #onPart: ((part: Buffer | null) => void) | null = null;
+    /** Number of the last list of the backups */
+    #lastBackups = 0;
     /** ID of the last list. An older one is not worth to be finished */
     #lastId = 0;
     #isClosed = false;
@@ -23,18 +41,12 @@ export class FolderSession {
 
     /**
      * @param socket the connection
-     * @param receiver writes the files
-     * @param getInfo get what the master shows about this host
-     * @param getProgress get what this host does right now
+     * @param options what is copied, and what the master is told
      */
-    constructor(
-        socket: Socket,
-        receiver: FolderReceiver,
-        getInfo?: () => Promise<SlaveInfo>,
-        getProgress?: () => SlaveProgress,
-    ) {
+    constructor(socket: Socket, { folders, backups, getInfo, getProgress }: FolderSessionOptions) {
         this.#socket = socket;
-        this.#receiver = receiver;
+        this.#receiver = folders;
+        this.#backups = backups ?? null;
         writeFrame(socket, { type: 'helloFolders', version: PROTOCOL_VERSION });
         if (getInfo) {
             const send = (): Promise<void> =>
@@ -79,6 +91,13 @@ export class FolderSession {
                 .catch(e => void this.#socket.destroy(e));
         } else if (message.type === 'folderFile') {
             this.#onContent?.(message.hasContent ? body : null);
+        } else if (message.type === 'backups' && this.#backups) {
+            const number = ++this.#lastBackups;
+            const isOutdated = (): boolean => number !== this.#lastBackups || this.#isClosed;
+            // it can take an hour, everything else goes on meanwhile
+            void this.#backups.apply(message.list, (file, offset) => this.#fetchPart(file, offset), isOutdated);
+        } else if (message.type === 'backupPart') {
+            this.#onPart?.(message.hasContent ? body : null);
         }
         return Promise.resolve();
     }
@@ -88,7 +107,28 @@ export class FolderSession {
         this.#isClosed = true;
         this.#timers.forEach(timer => clearInterval(timer));
         this.#onContent?.(null);
+        // This host may be the new master, and nobody needs an incomplete backup. So nothing waits for its end
+        this.#onPart?.(null);
         await this.#copying;
+    }
+
+    /**
+     * Get a part of a backup from the master
+     *
+     * @param file the backup
+     * @param offset where the part begins
+     */
+    #fetchPart(file: BackupFile, offset: number): Promise<Buffer | null> {
+        if (this.#isClosed) {
+            return Promise.resolve(null);
+        }
+        return new Promise(resolve => {
+            this.#onPart = part => {
+                this.#onPart = null;
+                resolve(part);
+            };
+            writeFrame(this.#socket, { type: 'getBackup', file, offset });
+        });
     }
 
     /**

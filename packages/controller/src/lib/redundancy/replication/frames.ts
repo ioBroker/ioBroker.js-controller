@@ -5,6 +5,7 @@ import type { AddressConflict } from '@/lib/redundancy/agent/addressWatcher.js';
 import type { PackageList } from '@/lib/redundancy/packages/packageList.js';
 import type { Channel } from '@/lib/redundancy/position.js';
 import type { HostDetails, SlaveProgress } from '@/lib/redundancy/progress.js';
+import type { BackupFile, BackupList } from './backupFiles.js';
 import type { FolderFile, FolderList } from './folders.js';
 
 /** Rises with every change of the protocol which an older host does not understand */
@@ -51,6 +52,8 @@ export type SlaveMessage =
      * took too long or another list has arrived, so it needs a new one
      */
     | { type: 'foldersCopied'; id: number; hasMore?: boolean }
+    /** The slave needs a part of a backup. Sent on the connection for the directories of the instances */
+    | { type: 'getBackup'; file: BackupFile; offset: number }
     /** The slave has everything up to this position */
     | { type: 'ack'; position: ChangePosition }
     /** The slave needs the content of a file for its whole copy */
@@ -90,6 +93,13 @@ export type MasterMessage =
     | { type: 'folders'; id: number; list: FolderList }
     /** Answer to `getFolderFile`, the content is the body. It is missing if the file has changed meanwhile */
     | { type: 'folderFile'; hasContent: boolean }
+    /**
+     * The backups of the master, sent regularly on the same connection. The slave requests what it is missing. A slave
+     * that does not know this message ignores it
+     */
+    | { type: 'backups'; list: BackupList }
+    /** Answer to `getBackup`, the part is the body. It is missing if the backup has changed meanwhile */
+    | { type: 'backupPart'; hasContent: boolean }
     /** What npm has installed on the master, null if it is not known. The slave requests what is different */
     | { type: 'packages'; id: string; list: PackageList | null }
     /** All packages that were requested together have this size */

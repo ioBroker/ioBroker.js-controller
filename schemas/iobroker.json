@@ -777,6 +777,10 @@
           "type": "boolean",
           "description": "The databases of this host are worthless until it has got the ones of the other host, so it cannot become the master before. For a host that joins an existing system. Has no effect afterwards. Absent: false"
         },
+        "copyBackups": {
+          "type": "boolean",
+          "description": "Whether the slave copies the backups of the master from the directory `backups`. Has to be the same on both hosts. Absent: true"
+        },
         "instanceStartInterval": {
           "type": "number",
           "description": "Milliseconds between the starts of two instances after this host has become the master. A host that works alone starts one every 4 seconds, which would take minutes. Absent: 500"

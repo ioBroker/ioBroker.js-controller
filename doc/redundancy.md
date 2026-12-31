@@ -241,7 +241,7 @@ A click opens everything about the pair:
 ![Admin shows both hosts, their connections and what is being copied](img/redundancy-admin.png)
 
 - **The two hosts** with their role, versions, load, memory and disk, the connections between them, the router, and how much the master sends
-- **Synchronization**: objects, states, files, the directories of the instances and the adapters. Each one shows whether both hosts have the same, and if not, what is being copied, how much is missing and how long it takes. The directories and the adapters can be opened to see every single one
+- **Synchronization**: objects, states, files, the directories of the instances, the adapters and the backups. Each one shows whether both hosts have the same, and if not, what is being copied, how much is missing and how long it takes. The directories and the adapters can be opened to see every single one
 - **Instances**: what each instance does on the slave, whether it runs there already, settings that are different on both hosts, and what does not work
 - **Events**: the last 100 changes, e.g. who was the master, when a connection was interrupted and what was copied
 
@@ -321,6 +321,19 @@ These adapters are prepared for `warm`. The times are from the moment the master
 
 The time of `zigbee` ends when it connects to the coordinator, the ones of `iot` and `cloud` before they connect to the cloud, as there were no real ones in the test. The one of `hm-rega` ends with its first question to the CCU, and the one of `scenes` when a scene has switched its members. `discovery` and `backitup` stay `cold`, nobody waits for them.
 
+### Recorded values
+
+`history`, `sql` and `influxdb` work in a pair, but they do not have the same values on both hosts in every case:
+
+| Where the values are                            | After a takeover                                                                                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Database server on a third computer, e.g. a NAS | Everything is there, both hosts use the same database. This is the best solution at the moment                                                                                 |
+| Files of `history`                              | The slave has a copy that is not older than about 10 seconds. The values `history` has only in its memory are lost if the master fails: up to 10 minutes, or 960 of each state |
+| SQLite of `sql`                                 | The slave has a copy as long as the file is smaller than 64 MB, that are about 1.4 million values. Admin shows if it is larger                                                 |
+| Database server on each host                    | Every host only has the values of the time it was the master, js-controller does not copy the databases                                                                        |
+
+If the role is moved, the adapters write everything before. With a smaller **maximal number of stored in RAM values** in the settings of `history` fewer values get lost, but it writes more often to the disk.
+
 ### Devices at one host
 
 A USB stick is only connected to one host. There are three ways:
@@ -363,6 +376,15 @@ If the new js-controller is a later version, it runs its setup on the first star
 ## Backups
 
 Make backups as always, on the master. `backitup` runs there only.
+
+The slave copies them, so they are not lost with the master: everything that `backitup` or `iobroker backup` has stored in `/opt/iobroker/backups`. Admin shows it below **Synchronization**.
+
+- A new backup is on the slave after one or two minutes, a large one needs the time of its copy. The last one is copied first. Nothing waits for it, and the slave can take over meanwhile
+- If `backitup` removes old backups on the master, the slave removes them too. Backups that only the slave has are never removed, e.g. the ones from the time before the pair. If the master has no backup at all anymore, the slave keeps its ones
+- At least 512 MB stay free on the disk of the slave. If a backup does not fit, admin shows it as a problem
+- If the directory is on a network drive, nothing is copied, as the backups are not on the master then. `backitup` connects a network drive only while it makes a backup, this works too
+
+With `"copyBackups": false` in the [settings](#settings) of both hosts, the slave does not copy them.
 
 To **restore** one, the other host must not replace the restored data by its own:
 
@@ -431,6 +453,7 @@ journalctl -u iobroker-redundancy -n 100
 | `the device /dev/... is not connected`                                     | The slave does not have the stick of this instance, see [Devices at one host](#devices-at-one-host)                                                                                                                                                                              |
 | `the clock of the slave is ... behind the one of the master` (or ahead of) | The clocks differ by more than 2 seconds. `timedatectl` on both hosts shows which one is wrong. A virtual machine that was paused can need more than half an hour until it asks for the time again, `sudo systemctl restart systemd-timesyncd` does it at once                   |
 | `the file is too large to be copied`                                       | Files larger than 64 MB in the directories of the instances are not copied. The adapter has to work without it, or needs another place, e.g. a database server                                                                                                                   |
+| `there is not enough space for the backup`                                 | At least 512 MB have to stay free on the slave. Remove files there, let `backitup` keep fewer backups, or store them on a network drive                                                                                                                                          |
 | `it is not in the data directory` or `it is a link`                        | Only directories in `iobroker-data` are copied. The directory itself can be a link to another disk on both hosts, but not one inside of it                                                                                                                                       |
 | `another device with the hardware address ... uses this address too`       | Two devices have the same address, so the network finds only one of them. The first half of the hardware address often tells the manufacturer, and the list of devices in the router the name. Give that device another address. The message disappears about five minutes later |
 | Admin does not open anymore after the role has moved                       | You have used the address of a host. Use the shared address                                                                                                                                                                                                                      |
@@ -454,6 +477,7 @@ They are in `redundancy` of `iobroker-data/iobroker.json`. `iobroker redundancy 
 | `outdatedWaitTime`      | 600     | the same if the other host can have newer data, as it was the master or could have become it. With 0 the host never starts alone then, only with `iobroker redundancy takeover`. A master that lost the router and the other host at the same moment waits only 60 seconds, if the router is back within 10 minutes |
 | `instanceStartInterval` | 500     | milliseconds between the starts of two instances after a takeover                                                                                                                                                                                                                                                   |
 | `copy`                  | false   | this host has no data of its own and cannot become the master before it has got it                                                                                                                                                                                                                                  |
+| `copyBackups`           | true    | the slave copies the backups of the master. It has to be the same on both hosts                                                                                                                                                                                                                                     |
 
 `system.hostname` has to be the same on both hosts, so the instances belong to both.
 
@@ -461,22 +485,22 @@ They are in `redundancy` of `iobroker-data/iobroker.json`. `iobroker redundancy 
 
 The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualization or a script:
 
-| State                       | Type    | Meaning                                                              |
-| --------------------------- | ------- | -------------------------------------------------------------------- |
-| `master`, `slave`           | string  | Addresses of the hosts                                               |
-| `sharedAddress`             | string  | Address the devices use                                              |
-| `synchronized`              | boolean | The slave can take over right now. This is the one to watch          |
-| `partner`                   | boolean | The slave answers                                                    |
-| `mainNetwork`, `directLine` | boolean | It answers there. `directLine` is `null` if there is none            |
-| `router`, `partnerRouter`   | boolean | The master and the slave see the router                              |
-| `behind`                    | number  | Changes the slave does not have yet, `null` if it needs a whole copy |
-| `copying`                   | string  | `objects`, `states`, `files`, `folders`, `adapters`, or empty        |
-| `progress`                  | number  | How much of it is copied in percent, `null` if this is not known     |
-| `problems`                  | JSON    | What does not work, with the reason                                  |
-| `notCopied`                 | JSON    | Directories the slave does not get, with the reason                  |
-| `devices`                   | JSON    | Serial ports and sticks of both hosts                                |
-| `events`                    | JSON    | The last 100 events, the newest one first                            |
-| `move`                      | button  | Write `true` to make the other host the master                       |
+| State                       | Type    | Meaning                                                                  |
+| --------------------------- | ------- | ------------------------------------------------------------------------ |
+| `master`, `slave`           | string  | Addresses of the hosts                                                   |
+| `sharedAddress`             | string  | Address the devices use                                                  |
+| `synchronized`              | boolean | The slave can take over right now. This is the one to watch              |
+| `partner`                   | boolean | The slave answers                                                        |
+| `mainNetwork`, `directLine` | boolean | It answers there. `directLine` is `null` if there is none                |
+| `router`, `partnerRouter`   | boolean | The master and the slave see the router                                  |
+| `behind`                    | number  | Changes the slave does not have yet, `null` if it needs a whole copy     |
+| `copying`                   | string  | `objects`, `states`, `files`, `folders`, `adapters`, `backups`, or empty |
+| `progress`                  | number  | How much of it is copied in percent, `null` if this is not known         |
+| `problems`                  | JSON    | What does not work, with the reason                                      |
+| `notCopied`                 | JSON    | Directories the slave does not get, with the reason                      |
+| `devices`                   | JSON    | Serial ports and sticks of both hosts                                    |
+| `events`                    | JSON    | The last 100 events, the newest one first                                |
+| `move`                      | button  | Write `true` to make the other host the master                           |
 
 ## Limits
 
@@ -486,7 +510,7 @@ The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualiz
 - Containers an adapter starts (Docker plugin) have their data on one host only
 - Python adapters always work as `cold`, and their environment is created on the host that starts them
 - Programs a package stores outside of the directory of ioBroker are not copied, e.g. the browser of `puppeteer`
-- Files outside of the data directory are not copied, e.g. the ones of `backitup` in `/opt/iobroker/backups`
+- Files outside of the data directory are not copied, except [backups](#backups) and adapters
 
 ## Try the branch
 

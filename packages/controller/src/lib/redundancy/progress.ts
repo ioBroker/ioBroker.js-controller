@@ -76,6 +76,10 @@ export interface SlaveProgress {
     folders: Record<string, FolderProgress> | null;
     /** The file that is copied right now */
     currentFile?: string;
+    /** The backups, null as long as they have not been compared or if they are not copied */
+    backups?: FolderProgress | null;
+    /** The backup that is copied right now */
+    currentBackup?: string;
     /** The adapters */
     packages: PackagesProgress | null;
     /** IDs of the instances that already run on the slave */
@@ -145,6 +149,17 @@ export interface PairDetails {
         current?: string;
         /** Directories the slave does not get, with the reason */
         notCopied: string[];
+    };
+    /** The backups. Missing if they are not copied */
+    backups?: {
+        /** The directory */
+        dir: string;
+        /** Whether it is on a network drive, so there is nothing to copy */
+        isOnNetworkDrive: boolean;
+        /** What the slave has, null as long as it has not compared them */
+        progress: FolderProgress | null;
+        /** The backup that is copied right now */
+        current?: string;
     };
     /** The adapters, null as long as the slave has not said anything about them */
     packages: PackagesProgress | null;

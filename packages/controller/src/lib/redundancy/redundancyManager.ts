@@ -32,6 +32,7 @@ import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/
 import { RedisNode } from './databases/redisNode.js';
 import type { DatabaseName, SlaveInfo } from './replication/frames.js';
 import { createBackupDir } from './replication/backups.js';
+import { BackupReader, BackupReceiver } from './replication/backupFiles.js';
 import { FolderReader, FolderReceiver, getInstanceFolders } from './replication/folders.js';
 import type { PartnerAddress } from './replication/partner.js';
 import { RedisLink } from './replication/redisLink.js';
@@ -149,6 +150,14 @@ export class RedundancyManager {
     readonly #folders = new FolderReceiver(this.#dataDir);
     /** The directories of the instances, if this host is the master */
     readonly #ownFolders = new FolderReader(this.#dataDir, () => this.#instanceFolders.folders);
+    /** Where js-controller and the adapter backitup store the backups */
+    readonly #backupDir = path.join(tools.getRootDir(), 'backups');
+    readonly #backups = new BackupReceiver({
+        dir: this.#backupDir,
+        recordFile: path.join(this.#dataDir, 'redundancy-backups.json'),
+    });
+    /** The backups, if this host is the master */
+    readonly #ownBackups = new BackupReader(this.#backupDir);
     #takeoverReason: string | null = null;
     /** The user has ended the pair, so nobody takes over when this host stops */
     #hasEnded = false;
@@ -248,9 +257,9 @@ export class RedundancyManager {
         ];
     }
 
-    /** What this host cannot read in the directories of the instances, with the reason */
+    /** What this host cannot read in the directories of the instances and of the backups, with the reason */
     get folderProblems(): Record<string, string> {
-        return this.#ownFolders.problems;
+        return { ...this.#ownFolders.problems, ...this.#ownBackups.problems };
     }
 
     /** What the master shows about this host while it is the slave */
@@ -272,6 +281,7 @@ export class RedundancyManager {
                 ...this.#osPackages.problems,
                 ...this.#receiver.problems,
                 ...this.#folders.problems,
+                ...this.#backups.problems,
             },
             devices: await listDevices(),
             host: await this.#getHostDetails(),
@@ -286,6 +296,7 @@ export class RedundancyManager {
     #getProgress(): SlaveProgress {
         const { objects, states } = this.#databases;
         const { currentFile } = this.#folders;
+        const { currentFile: currentBackup } = this.#backups;
         const packages = this.#receiver.progress;
         return {
             copies: {
@@ -296,6 +307,8 @@ export class RedundancyManager {
             },
             folders: this.#folders.progress,
             ...(currentFile && { currentFile }),
+            backups: this.#backups.progress,
+            ...(currentBackup && { currentBackup }),
             packages: this.#receiver.needsNpm
                 ? { ...packages, adapters: { ...packages.adapters, ...this.#packages.adapters } }
                 : packages,
@@ -389,6 +402,14 @@ export class RedundancyManager {
                 ...(progress?.currentFile && { current: progress.currentFile }),
                 notCopied: this.foldersNotCopied,
             },
+            ...(config.hasBackups && {
+                backups: {
+                    dir: this.#backupDir,
+                    isOnNetworkDrive: this.#ownBackups.isOnNetworkDrive,
+                    progress: progress?.backups ?? null,
+                    ...(progress?.currentBackup && { current: progress.currentBackup }),
+                },
+            }),
             packages: progress?.packages ?? null,
             running: progress?.running ?? [],
         };
@@ -461,6 +482,7 @@ export class RedundancyManager {
             },
             onCopied: (name, time) => void this.#copies.push({ name, time, ts: Date.now() }),
             folders: this.#ownFolders,
+            ...(config.hasBackups && { backups: this.#ownBackups }),
             packages: new PackageReader(tools.getRootDir(), this.#options.version),
             isSource: () => this.isMaster || !!this.#role?.yields,
             // until the agent has said something about it, everything waits
@@ -898,6 +920,7 @@ export class RedundancyManager {
             this.#client = new ReplicationClient({
                 channels: { ...objects.channels, ...states.channels },
                 folders: this.#folders,
+                ...(config.hasBackups && { backups: this.#backups }),
                 packages: this.#receiver,
                 addresses: this.#partnerAddresses,
                 key: config.key,

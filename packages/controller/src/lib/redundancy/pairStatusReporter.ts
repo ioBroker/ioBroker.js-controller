@@ -116,7 +116,7 @@ export function getPairObjects(id: string): TaskObject[] {
         }),
         create('copying', {
             name: 'What the other host is copying',
-            desc: 'objects, states, files, folders, adapters or empty',
+            desc: 'objects, states, files, folders, adapters, backups or empty',
             type: 'string',
             role: 'text',
         }),
@@ -340,13 +340,16 @@ export class PairStatusReporter {
         const missing = Object.values(progress?.folders ?? {}).reduce((sum, { missingSize }) => sum + missingSize, 0);
         const size = Object.values(progress?.folders ?? {}).reduce((sum, folder) => sum + folder.size, 0);
         const packages = progress?.packages?.copy;
+        const { backups } = progress ?? {};
         const [name, done, total] = copy
             ? [copy[0], copy[1].done, copy[1].total]
             : packages
               ? ['adapters', packages.done, packages.total]
               : missing > MIN_FOLDER_COPY || (missing > 0 && this.#reported.get('copying') === 'folders')
                 ? ['folders', size - missing, size]
-                : ['', 0, null];
+                : backups?.missingSize
+                  ? ['backups', backups.size - backups.missingSize, backups.size]
+                  : ['', 0, null];
         this.#write('copying', name);
         this.#write('progress', name && total ? Math.floor((100 * done) / total) : null);
     }

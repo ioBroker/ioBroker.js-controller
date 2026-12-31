@@ -1,4 +1,6 @@
 import type net from 'node:net';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { BackupSource } from './backupFiles.js';
 import type { FolderFile, FolderList } from './folders.js';
 import { writeFrame, type SlaveMessage } from './frames.js';
 
@@ -6,6 +8,8 @@ import { writeFrame, type SlaveMessage } from './frames.js';
 const FOLDERS_INTERVAL = 10_000;
 /** With many files, e.g. of the adapter history, the pause is this much longer than the time to list them */
 const PAUSE_FACTOR = 20;
+/** Milliseconds between two looks at the backups */
+const BACKUPS_INTERVAL = 30_000;
 
 /** Access to the directories of the instances on the master */
 export interface FolderSource {
@@ -20,10 +24,11 @@ export interface FolderSource {
     read: (file: FolderFile) => Promise<Buffer | null>;
 }
 
-/** The connection of the slave for the directories of the instances */
+/** The connection of the slave for the directories of the instances and the backups */
 export class FolderSender {
     readonly #socket: net.Socket;
     readonly #source: FolderSource;
+    readonly #backups: BackupSource | null;
     #timer: NodeJS.Timeout | null = null;
     #wakeUp: (() => void) | null = null;
     #lastId = 0;
@@ -38,10 +43,12 @@ export class FolderSender {
     /**
      * @param socket the connection
      * @param source the directories
+     * @param backups the backups, if they are copied too
      */
-    constructor(socket: net.Socket, source: FolderSource) {
+    constructor(socket: net.Socket, source: FolderSource, backups?: BackupSource) {
         this.#socket = socket;
         this.#source = source;
+        this.#backups = backups ?? null;
     }
 
     /** When the slave had everything the last time, null if it had not yet */
@@ -59,6 +66,17 @@ export class FolderSender {
                 this.#wakeUp = resolve;
                 this.#timer = setTimeout(resolve, Math.max(FOLDERS_INTERVAL, PAUSE_FACTOR * this.#listTime));
             });
+        }
+    }
+
+    /** Tell the slave again and again which backups there are, until the connection ends. Nothing waits for them */
+    async runBackups(): Promise<void> {
+        while (this.#backups && !this.#socket.destroyed) {
+            const list = await this.#backups.list();
+            if (list && !this.#socket.destroyed) {
+                writeFrame(this.#socket, { type: 'backups', list });
+            }
+            await wait(BACKUPS_INTERVAL, undefined, { ref: false });
         }
     }
 
@@ -114,6 +132,9 @@ export class FolderSender {
         if (message.type === 'getFolderFile') {
             const content = await this.#source.read(message.file);
             writeFrame(this.#socket, { type: 'folderFile', hasContent: !!content }, content ?? undefined);
+        } else if (message.type === 'getBackup') {
+            const part = (await this.#backups?.read(message.file, message.offset)) ?? null;
+            writeFrame(this.#socket, { type: 'backupPart', hasContent: !!part }, part ?? undefined);
         } else if (message.type === 'foldersCopied') {
             if (!message.hasMore) {
                 this.#copiedAt = Date.now();

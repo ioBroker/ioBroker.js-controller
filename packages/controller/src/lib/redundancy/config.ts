@@ -33,6 +33,8 @@ export interface RedundancyConfig {
     outdatedWaitTime: number;
     /** This host cannot become the master before it has the data of the other one */
     isCopy: boolean;
+    /** Whether the backups are copied too */
+    hasBackups: boolean;
 }
 
 /** Port if none is configured */
@@ -116,6 +118,7 @@ export function getRedundancyConfig(
         startWaitTime: (redundancy.startWaitTime ?? DEFAULT_START_WAIT_TIME) * 1_000,
         outdatedWaitTime: (redundancy.outdatedWaitTime ?? DEFAULT_OUTDATED_WAIT_TIME) * 1_000 || Infinity,
         isCopy: !!redundancy.copy,
+        hasBackups: redundancy.copyBackups !== false,
     };
 }
 

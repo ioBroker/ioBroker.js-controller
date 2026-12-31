@@ -36,6 +36,7 @@ describe('Settings of a redundant pair', () => {
             startWaitTime: 30_000,
             outdatedWaitTime: 600_000,
             isCopy: false,
+            hasBackups: true,
         });
         assert.equal(get({ direct: undefined })?.direct, null);
         assert.equal(get({ startWaitTime: 5 })?.startWaitTime, 5_000);
