@@ -3,6 +3,9 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@GermanBluefox) Fixed the upgrade of the js-controller from admin failing with `PEM routines::no start line` and leaving ioBroker stopped if the certificates in `system.certificates` are file paths. The certificates are checked before the controller is stopped, and the controller is started again if the upgrade fails after that (#3825)
+
 ## 8.0.5 (2026-12-31)
 * (@azkhh) An adapter with `stopBeforeUpdate` has really ended before its files are replaced: the update waits for the end of its processes (at most `stopTimeout` and 5 seconds) instead of only disabling the instances. This also applies to the installation from a URL or GitHub, to the same version again, and to the upgrade with web server. If the installation fails, the instances are started again (#3511)
 * (@Voodoo2man) Added optional expected object types to the StateUsage interface for Health checks (#3816)
