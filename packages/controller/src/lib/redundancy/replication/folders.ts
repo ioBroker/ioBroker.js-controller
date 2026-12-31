@@ -86,9 +86,13 @@ export function getInstanceFolders(
     instances: ioBroker.InstanceObject[],
     hostname: string,
     dataDir: string,
-): { folders: string[]; skipped: string[] } {
+): { folders: string[]; skipped: string[]; shared: string[] } {
     const folders = new Set<string>();
     const skipped = new Set<string>();
+    const shared = new Set<string>();
+    /** The ones every host writes by itself */
+    const own = new Set<string>();
+    const needed = new Set<string>();
     for (const instance of instances) {
         if (!instance.common || !tools.isInstanceAssignedToHost(instance, hostname)) {
             continue;
@@ -99,22 +103,32 @@ export function getInstanceFolders(
         // the settings can have the whole path
         const locate = (folder: string): string => path.resolve(dataDir, folder.replace(/%INSTANCE%/g, number));
         const isOnBoth = ['warm', 'hot'].includes(getRedundancyMode(instance.common));
-        const own = new Set(isOnBoth ? (redundancy?.ownFiles ?? []).map(locate) : []);
+        const ownOnes = new Set(isOnBoth ? (redundancy?.ownFiles ?? []).map(locate) : []);
+        if (known && ownOnes.has(locate(KNOWN_FOLDERS[name]({})))) {
+            // the one of the settings takes the place of the usual one
+            ownOnes.add(locate(known));
+        }
         for (const folder of [`${name}.${number}`, dataFolder, known, ...(redundancy?.files ?? [])]) {
             const location = folder && locate(folder);
-            if (!location || own.has(location)) {
-                continue;
-            }
-            const relative = path.relative(dataDir, location).split(path.sep).join('/');
-            const normalized = normalizeFolder(relative);
-            if (normalized) {
-                folders.add(normalized);
-            } else if (/^\.\.(\/|$)/.test(relative)) {
-                skipped.add(location);
+            if (location && !ownOnes.has(location)) {
+                needed.add(location);
             }
         }
+        ownOnes.forEach(location => own.add(location));
     }
-    return { folders: [...folders].sort(), skipped: [...skipped].sort() };
+    for (const location of needed) {
+        const relative = path.relative(dataDir, location).split(path.sep).join('/');
+        const normalized = normalizeFolder(relative);
+        if (own.has(location)) {
+            // an instance with the mode `cold` uses the same one, but nobody may change it below the other instance
+            shared.add(location);
+        } else if (normalized) {
+            folders.add(normalized);
+        } else if (/^\.\.(\/|$)/.test(relative)) {
+            skipped.add(location);
+        }
+    }
+    return { folders: [...folders].sort(), skipped: [...skipped].sort(), shared: [...shared].sort() };
 }
 
 /**

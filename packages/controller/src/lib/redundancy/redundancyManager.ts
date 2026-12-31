@@ -254,8 +254,10 @@ export class RedundancyManager {
 
     /** Directories of the instances that the other host does not get, with the reason */
     get foldersNotCopied(): string[] {
+        const { skipped, shared } = this.#instanceFolders;
         return [
-            ...this.#instanceFolders.skipped.map(folder => `${folder}, it is not in the data directory`),
+            ...skipped.map(folder => `${folder}, it is not in the data directory`),
+            ...shared.map(folder => `${folder}, another instance writes into it on both hosts`),
             ...this.#ownFolders.links.map(link => `${link}, it is a link`),
         ];
     }

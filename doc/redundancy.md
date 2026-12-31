@@ -351,26 +351,28 @@ Here the host `192.168.1.11` uses the database at `192.168.1.51`, and the host `
 
 `history`, `sql`, `influxdb` and `recorder` record on both hosts. There are two kinds:
 
-**Every host has a database of its own.** The instance on the slave writes into it all the time, so nothing is missing after a takeover. If a host was off, its instance gets the values of this time from the instance on the other host, in both directions. The first time the slave gets everything, and so does a host whose database is new, e.g. after its disk was replaced.
+**Every host has files or a database of its own.** The instance on the slave writes into them all the time, so nothing is missing after a takeover. If a host was off, its instance gets the values of this time from the instance on the other host, in both directions. The first time the slave gets everything, and so does a host whose database or directory is new, e.g. after its disk was replaced.
 
-| Adapter    | When every host has its own database                                                                                                                                                                                            |
+| Adapter    | When every host has its own ones                                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sql`      | SQLite (not on a network drive), MySQL in Docker that the adapter starts, the address is `localhost` or a socket, or address, port, socket or name of the database are different in the [settings per host](#settings-per-host) |
 | `influxdb` | InfluxDB in Docker that the adapter starts, the address is `localhost`, or address, port, path, database or organization are different in the settings per host                                                                 |
+| `history`  | The storage directory is not on a network drive, or it is another one in the settings per host                                                                                                                                  |
 | `recorder` | Always                                                                                                                                                                                                                          |
 
 - The values go through the connection of the pair. The databases do not have to be reachable for the other host, and can have different types, e.g. SQLite and MySQL
-- What scripts or users store, change or delete with messages (`storeState`, `update`, `delete`, ...) is done in both databases. If the other host is off, up to 10 000 of these changes wait for it
-- Changes other programs make in one of the databases are not copied
+- What scripts or users store, change or delete with messages (`storeState`, `update`, `delete`, ...) is done on both hosts. If the other host is off, up to 10 000 of these changes wait for it
+- Changes other programs make in one of the databases, or in the files of `history`, are not copied
+- The storage directory of `history` can be anywhere, also on another disk. js-controller does not copy it anymore, as both instances write into their own one
 - Admin shows for each instance and host whether something is missing, and how far the copy is: tab **Synchronization**, **Recorded values**
 - Containers the adapter starts run on both hosts then
 
 **There is only one.** Only the master writes. The slave remembers the changes of the last 20 minutes, and adds what the former master had only in its memory:
 
-| Where the values are                              | What the slave has                                              |
-| ------------------------------------------------- | --------------------------------------------------------------- |
-| A database server on a third computer, e.g. a NAS | The remembered changes                                          |
-| Files of `history`                                | The remembered changes, and the files that js-controller copies |
+- A database server on a third computer, e.g. a NAS
+- The files of `history` or SQLite in the same directory of a network drive
+
+The limits of this way:
 
 - If the master fails in the first minutes after the start of the slave, the slave does not know all changes. `history` and `sql` close the time before with `null` then, as after a restart
 - Not more than 100 000 changes are remembered per instance. With more, the time is shorter than 20 minutes

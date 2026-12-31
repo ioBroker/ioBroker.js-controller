@@ -76,6 +76,7 @@ describe('Directories of the instances', function () {
             {
                 folders: ['a/1/b', 'history', 'history.0', 'zigbee.1', 'zigbee_1'],
                 skipped: ['/opt/iobroker/x', '/var/history'],
+                shared: [],
             },
         );
         // every host has its own ones, but only if the instance runs on both
@@ -94,7 +95,34 @@ describe('Directories of the instances', function () {
             ['/mnt/disk/values/', ['history.0'], ['/mnt/disk/values']],
         ]) {
             history.native = { storeDir };
-            assert.deepEqual(getInstanceFolders([history], 'pair', '/data'), { folders, skipped });
+            assert.deepEqual(getInstanceFolders([history], 'pair', '/data'), { folders, skipped, shared: [] });
+            // the directory of the settings is an own one too
+            const own = create('history.0', {
+                mode: 'daemon',
+                redundancy: { mode: 'warm', supportedModes: ['warm'], ownFiles: ['history'] },
+            });
+            own.native = { storeDir };
+            assert.deepEqual(getInstanceFolders([own], 'pair', '/data'), {
+                folders: ['history.0'],
+                skipped: [],
+                shared: [],
+            });
+            // another instance does not change it below this one
+            const cold = create('history.1', {
+                mode: 'daemon',
+                redundancy: { mode: 'cold', supportedModes: ['warm'], ownFiles: ['history'] },
+            });
+            cold.native = { storeDir };
+            for (const instances of [
+                [own, cold],
+                [cold, own],
+            ]) {
+                assert.deepEqual(getInstanceFolders(instances, 'pair', '/data'), {
+                    folders: ['history.0', 'history.1'],
+                    skipped: [],
+                    shared: [`/${storeDir.includes('mnt') ? 'mnt/disk' : 'data'}/values`],
+                });
+            }
         }
     });
 
