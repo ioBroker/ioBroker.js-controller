@@ -8,7 +8,7 @@
 
 > **ValidateId** = (`id`, `isForeignId`, `options?`) => `void`
 
-Defined in: [adapter/src/lib/adapter/managers/AliasManager.ts:10](https://github.com/ioBroker/ioBroker.js-controller/blob/2951b6ad0e2ac127e809af13a9fb2176b1a22b6a/packages/adapter/src/lib/adapter/managers/AliasManager.ts#L10)
+Defined in: [adapter/src/lib/adapter/managers/AliasManager.ts:10](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/adapter/src/lib/adapter/managers/AliasManager.ts#L10)
 
 Validates a (possibly foreign) id; throws on invalid. Bound to the adapter's Validator.
 

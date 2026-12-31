@@ -8,7 +8,7 @@
 
 > **MessageCallback** = (`response?`) => `void`
 
-Defined in: [types-dev/index.d.ts:724](https://github.com/ioBroker/ioBroker.js-controller/blob/2951b6ad0e2ac127e809af13a9fb2176b1a22b6a/packages/types-dev/index.d.ts#L724)
+Defined in: [types-dev/index.d.ts:724](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/types-dev/index.d.ts#L724)
 
 Due to backward compatibility first param can be result or error
 
