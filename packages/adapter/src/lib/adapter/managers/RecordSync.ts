@@ -217,7 +217,7 @@ export class RecordSync {
         const total = all.length;
         const before = this.#progress.values;
         const period = `${start ? new Date(start).toISOString() : 'the beginning'} to ${new Date(end).toISOString()}`;
-        this.#options.log('info', `Getting the values from ${period} from the other host of the pair`);
+        this.#options.log('debug', `Getting the values from ${period} from the other host of the pair`);
 
         for (const [index, series] of missing.entries()) {
             this.#update({ state: 'copying', done: total - missing.length + index, total, current: series.id });
@@ -225,7 +225,10 @@ export class RecordSync {
             gap.done.push(series.id);
         }
         const count = this.#progress.values - before;
-        this.#options.log('info', `Got ${count} values from the other host of the pair`);
+        this.#options.log(
+            count ? 'info' : 'debug',
+            `Got ${count} values from the other host of the pair, from ${period}`,
+        );
     }
 
     /**
@@ -270,8 +273,9 @@ export class RecordSync {
     /** Find out what this host is missing since its last end */
     #load(): SyncState {
         const { file, pair, isSlave } = this.#options;
+        // it is often the current time
+        const completeFrom = this.#store.getCompleteFrom?.() ?? 0;
         const now = Date.now();
-        const completeFrom = this.#store.getCompleteFrom?.() ?? now;
         const later = completeFrom > now ? [{ start: now, end: completeFrom, done: [] }] : [];
         let state: Partial<SyncState> = {};
         try {
