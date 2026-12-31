@@ -586,9 +586,15 @@ RuntimeDirectoryPreserve=yes
 # ioBroker gives the file of Node.js rights of its own, and then Linux takes them away from every program Node.js
 # starts, e.g. from "ip". This does not happen if Node.js is started by the loader
 ExecStart=${command}
+# if the host has too little to do its work, this service must be the last one that waits. It starts itself again from
+# the memory, and nothing of it may go back to the disk
+MemorySwapMax=0
+OOMScoreAdjust=-900
+Nice=-10
+# not every kernel allows it
+ExecStartPost=+-/usr/bin/chrt --all-tasks --rr --pid 1 $MAINPID
 Restart=always
 RestartSec=1
-Nice=-10
 
 [Install]
 WantedBy=multi-user.target

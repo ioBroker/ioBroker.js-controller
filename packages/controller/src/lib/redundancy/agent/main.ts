@@ -8,6 +8,7 @@ import { tools } from '@iobroker/js-controller-common';
 import { getConfig } from '@/lib/controller/config.js';
 import { getEndedPairConfig, getRedundancyConfig } from '@/lib/redundancy/config.js';
 import { EndedPair } from './endedPair.js';
+import { isInMemory, removeOldCopies, restartInMemory } from './memoryPrograms.js';
 import { LinuxNetwork } from './network.js';
 import { RedundancyAgent, getHostId, type AgentLogger } from './redundancyAgent.js';
 
@@ -58,6 +59,10 @@ async function main(): Promise<void> {
         logger.info('This host does not belong to a redundant pair');
         return;
     }
+    if (pair) {
+        // a process that is replaced has no event `exit`
+        restartInMemory(logger.info);
+    }
     const { sharedAddress, prefixLength, router, main: addresses } = config;
     const network = new LinuxNetwork({ sharedAddress, prefixLength, router, ownAddress: addresses.address });
     if (!pair) {
@@ -92,6 +97,12 @@ async function main(): Promise<void> {
     await agent.start();
     stopWithProcess(agent);
 }
+
+if (!isInMemory()) {
+    // a killed process could not do it
+    removeOldCopies();
+}
+process.once('exit', () => removeOldCopies());
 
 process.title = `${tools.appNameLowerCase}.redundancy-agent`;
 main().catch(e => {

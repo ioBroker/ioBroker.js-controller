@@ -199,6 +199,9 @@ describe('Setup of a redundant pair', () => {
         assert.ok(lines.includes(`ExecStart="/lib/ld-linux-aarch64.so.1" ${agent}`));
         assert.ok(lines.includes('User=iobroker'));
         assert.ok(lines.includes('AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW'));
+        // it must not wait for the disk if the host has too little memory
+        assert.ok(lines.includes('MemorySwapMax=0'));
+        assert.ok(lines.some(line => line.startsWith('ExecStartPost=+-') && line.includes('--rr')));
         assert.ok(
             getAgentService({ ...options, loader: null })
                 .split('\n')

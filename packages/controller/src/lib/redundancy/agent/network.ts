@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
 import { execFileAsync, findAddressOwners, findMissingPrograms } from '@iobroker/js-controller-common-db/tools';
+import { getProgramCall } from './memoryPrograms.js';
 
 /** What the agent does in the network */
 export interface Network {
@@ -115,7 +116,8 @@ export class LinuxNetwork implements Network {
 
     /** Whether this host has the shared address by its own settings, and not by {@link holdAddress} */
     async isAddressPermanent(): Promise<boolean> {
-        const { stdout } = await execFileAsync('ip', ['-j', '-4', 'addr', 'show'], { timeout: 2_000 });
+        const [program, ...args] = getProgramCall('ip');
+        const { stdout } = await execFileAsync(program, [...args, '-j', '-4', 'addr', 'show'], { timeout: 2_000 });
         const cards: { addr_info?: { local?: string; valid_life_time?: number }[] }[] = JSON.parse(`${stdout}`);
         return cards
             .flatMap(({ addr_info: addresses }) => addresses ?? [])
@@ -128,14 +130,13 @@ export class LinuxNetwork implements Network {
     /** Tell all devices that the shared address is here now */
     async announceAddress(): Promise<void> {
         const { sharedAddress } = this.#options;
+        const [program, ...start] = getProgramCall('arping');
         // as a question and as an answer, some devices only accept one of them
         for (const mode of ['-U', '-A']) {
             await execFileAsync(
-                'arping',
-                [mode, '-q', '-c', '1', '-I', this.#interface, '-s', sharedAddress, sharedAddress],
-                {
-                    timeout: 2_000,
-                },
+                program,
+                [...start, mode, '-q', '-c', '1', '-I', this.#interface, '-s', sharedAddress, sharedAddress],
+                { timeout: 2_000 },
             ).catch(() => {
                 // nobody has to answer
             });
@@ -171,11 +172,11 @@ export class LinuxNetwork implements Network {
         return new Promise((resolve, reject) => {
             // Ends as soon as someone answers. It asks with the address of this host and not without one (`-D`): if this
             // host has a second card in the same network, Linux would answer there, as if another host had the address
-            const arping = spawn(
-                'arping',
-                ['-q', '-f', '-c', '1', '-w', '1', '-I', this.#interface, '-s', this.#options.ownAddress, address],
-                { stdio: 'ignore' },
-            );
+            const question = ['-q', '-f', '-c', '1', '-w', '1', '-I', this.#interface];
+            const [program, ...start] = getProgramCall('arping');
+            const arping = spawn(program, [...start, ...question, '-s', this.#options.ownAddress, address], {
+                stdio: 'ignore',
+            });
             const timer = setTimeout(() => {
                 arping.kill();
                 resolve(false);
@@ -229,7 +230,8 @@ export class LinuxNetwork implements Network {
         let isStopped = false;
         let answeredAt = performance.now();
         const start = (): void => {
-            ping = spawn('ping', ['-n', '-i', `${PING_INTERVAL}`, '-I', ownAddress, router], {
+            const [program, ...args] = getProgramCall('ping');
+            ping = spawn(program, [...args, '-n', '-i', `${PING_INTERVAL}`, '-I', ownAddress, router], {
                 stdio: ['ignore', 'pipe', 'ignore'],
                 env: { ...process.env, LC_ALL: 'C' },
             });
@@ -275,9 +277,10 @@ export class LinuxNetwork implements Network {
 
     async #ip(command: string, ...args: string[]): Promise<void> {
         const { sharedAddress, prefixLength } = this.#options;
+        const [program, ...start] = getProgramCall('ip');
         await execFileAsync(
-            'ip',
-            ['addr', command, `${sharedAddress}/${prefixLength}`, 'dev', this.#interface, ...args],
+            program,
+            [...start, 'addr', command, `${sharedAddress}/${prefixLength}`, 'dev', this.#interface, ...args],
             { timeout: 2_000 },
         );
     }

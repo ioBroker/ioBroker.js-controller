@@ -96,6 +96,7 @@ If the router only does not answer host A, both hosts still hear each other in t
 
 - Two hosts with **Linux and systemd**. They do not have to be the same, but if they have the same processor, the same major version of Node.js and the same system, the slave can copy the adapters instead of installing them
 - The **same version of js-controller** on both, except during an update
+- Recommended: **2 GB of memory** or more. The service of the pair then runs from a copy in the memory (about 130 MB), so a host that has no memory left for some time, e.g. while an adapter is installed, does not lose its role
 - The databases `jsonl`, `file` or `redis`, also mixed (e.g. only the states in Redis). Both hosts need the same type. With Redis every host has its own server, and both have the same password
 - The packages `iproute2`, `iputils-ping` and `iputils-arping`: `sudo apt install iproute2 iputils-ping iputils-arping`
 - **Fixed addresses**, and a router that answers in the network. It decides which host is cut off if both do not hear each other
@@ -416,6 +417,8 @@ The devices are without a master only for the seconds of the move. As long as th
 
 If the new js-controller is a later version, it runs its setup on the first start. So this host gets a whole copy of the data once more, and again as soon as its host is the master. The agent starts again by itself when the new js-controller connects to it.
 
+If `iobroker redundancy status` or admin say that the service was made for another version, install it again on this host, see [the first host](#2-the-first-host). The host does not have to be the slave for this, but the role moves if it is the master.
+
 ## Backups
 
 Make backups as always, on the master. `backitup` runs there only.
@@ -499,6 +502,7 @@ journalctl -u iobroker-redundancy -n 100
 | `there is not enough space for the backup`                                 | At least 512 MB have to stay free on the slave. Remove files there, let `backitup` keep fewer backups, or store them on a network drive                                                                                                                                          |
 | `it is not in the data directory` or `it is a link`                        | Only directories in `iobroker-data` are copied. The directory itself can be a link to another disk on both hosts, but not one inside of it                                                                                                                                       |
 | `another device with the hardware address ... uses this address too`       | Two devices have the same address, so the network finds only one of them. The first half of the hardware address often tells the manufacturer, and the list of devices in the router the name. Give that device another address. The message disappears about five minutes later |
+| `The programs of this service stay on the disk` in the log                 | The host has less than 2 GB of memory, or no directory in the memory from which programs may be started. The pair works, but if the host runs out of memory, its service can hang for more than a second, and the role moves                                                     |
 | Admin does not open anymore after the role has moved                       | You have used the address of a host. Use the shared address                                                                                                                                                                                                                      |
 | Both hosts say that they are the master                                    | They do not hear each other. As soon as they do, the one with the older role stops. Check the cables, and that both hosts have the same key                                                                                                                                      |
 
