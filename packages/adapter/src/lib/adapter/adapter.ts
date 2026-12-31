@@ -137,6 +137,7 @@ import { AsyncAdapter } from '@/lib/adapter/asyncAdapter.js';
 import { CERTIFICATES_OBJECT_ID } from '@/lib/adapter/managers/CertificateManager.js';
 import { AliasManager } from '@/lib/adapter/managers/AliasManager.js';
 import { SubscriptionManager } from '@/lib/adapter/managers/SubscriptionManager.js';
+import type { ChangeMemory } from '@/lib/adapter/managers/ChangeMemory.js';
 import { RedundancyRoleManager } from '@/lib/adapter/managers/RedundancyRoleManager.js';
 import type { AdapterContext } from '@/lib/adapter/context.js';
 import { SYSTEM_ADAPTER_PREFIX, DEFAULT_OBJECTS_WARN_LIMIT } from '@iobroker/js-controller-common-db/constants';
@@ -154,6 +155,8 @@ const { FORBIDDEN_CHARS } = tools;
 
 /** The plugin that starts containers, see `@iobroker/plugin-docker` */
 const DOCKER_PLUGIN = 'docker';
+/** With more states it is faster to get the changes of all of them, and to ignore the others */
+const MAX_SINGLE_SUBSCRIPTIONS = 200;
 // eslint-disable-next-line unicorn/prefer-module
 const thisDir = url.fileURLToPath(new URL('.', import.meta.url || `file://${__filename}`));
 tools.ensureDNSOrder();
@@ -1303,6 +1306,8 @@ export class AdapterClass extends EventEmitter {
             isCompact: this.startedInCompactMode,
             onIgnored: (method, id) => this.#logIgnoredChange(method, id),
             onChange: role => this.#handleRedundancyChange(role),
+            getNamespace: () => this.namespace,
+            onRemember: memory => this.#subscribeToRemember(memory),
             onOrphaned: () => void this._stop(),
         });
 
@@ -12899,7 +12904,10 @@ export class AdapterClass extends EventEmitter {
                     }
                 } else if (!this._stopInProgress && this.adapterReady && this.#alias.hasSource(id)) {
                     for (const { targetId, state: aState } of this.#alias.resolveSourceChange(id, state)) {
-                        if (this.#isCommandForMaster(aState)) {
+                        if (
+                            this.#redundancy.memory?.add(targetId, aState) ||
+                            this.#redundancy.isCommandForMaster(aState)
+                        ) {
                             continue;
                         }
                         if (typeof this._options.stateChange === 'function') {
@@ -12929,7 +12937,12 @@ export class AdapterClass extends EventEmitter {
                         }
                     }
 
-                    if (!this._stopInProgress && !this.#isCommandForMaster(state)) {
+                    if (this.#redundancy.memory?.add(id, state)) {
+                        // the instance gets it later, together with the ones before
+                        return;
+                    }
+
+                    if (!this._stopInProgress && !this.#redundancy.isCommandForMaster(state)) {
                         if (typeof this._options.stateChange === 'function') {
                             setImmediate(() => this._options.stateChange!(id, state));
                         } else {
@@ -13139,6 +13152,15 @@ export class AdapterClass extends EventEmitter {
                         } else {
                             delete this.oObjects[id];
                         }
+                    }
+
+                    const { memory, isSlave } = this.#redundancy;
+                    if (memory && isSlave) {
+                        // the adapter has not subscribed to anything yet
+                        if (memory.update(id, obj?.common?.custom as any)) {
+                            this.subscribeForeignStates(id);
+                        }
+                        return;
                     }
 
                     if (!this._stopInProgress) {
@@ -13638,12 +13660,18 @@ export class AdapterClass extends EventEmitter {
     }
 
     /**
-     * Whether a changed state is a command, and this instance must not execute it as it runs on the slave
+     * Subscribe to the states whose changes this instance has to remember on the slave, and to their objects
      *
-     * @param state the new state
+     * @param memory remembers the changes
      */
-    #isCommandForMaster(state: ioBroker.State | null | undefined): boolean {
-        return this.#redundancy.isSlave && !!state && !state.ack;
+    async #subscribeToRemember(memory: ChangeMemory): Promise<void> {
+        // first the changes of the objects, so nothing is missing that is changed meanwhile
+        await this.subscribeForeignObjectsAsync('*');
+        const { rows } = await this.getObjectViewAsync('system', 'custom', {});
+        const ids = rows.filter(({ id, value }) => memory.update(id, value as any)).map(({ id }) => id);
+        if (ids.length) {
+            await this.subscribeForeignStatesAsync(ids.length > MAX_SINGLE_SUBSCRIPTIONS ? '*' : ids);
+        }
     }
 
     /**

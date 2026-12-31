@@ -42,6 +42,11 @@ describe('RedundancyRoleManager', () => {
             onIgnored: (method, id) => events.push(`${method} ${id as string}`),
             onChange: role => events.push(role),
             onOrphaned: () => events.push('orphaned'),
+            getNamespace: () => 'history.0',
+            onRemember: memory => {
+                memory.update('a', { 'history.0': { enabled: true } });
+                return Promise.resolve();
+            },
         });
     }
 
@@ -195,6 +200,46 @@ describe('RedundancyRoleManager', () => {
         assert.equal(manager.mustWrite(id), false);
         assert.deepEqual(manager.takeConnections(), [[id, { val: true, ack: true }]]);
         assert.deepEqual(manager.takeConnections(), []);
+    });
+
+    it('keeps commands away from the slave until the instance wants to record them', () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        const [command, value] = [false, true].map(ack => ({ val: 1, ack }) as ioBroker.State);
+        assert.deepEqual(
+            [command, value, null].map(state => manager.isCommandForMaster(state)),
+            [true, false, false],
+        );
+        manager.receiveCommands();
+        assert.equal(manager.isCommandForMaster(command), false);
+
+        assert.equal(create({ redundancy }).isCommandForMaster(command), false, 'the master executes them');
+        assert.equal(create({}).isCommandForMaster(command), false);
+    });
+
+    it('remembers changes on the slave until the instance takes them', async () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        await manager.rememberChanges();
+        const state = { val: 1, ack: false, ts: Date.now() } as ioBroker.State;
+        assert.equal(manager.memory?.add('a', state), true);
+        assert.equal(manager.memory?.add('b', state), false);
+        // the instance needs some time until it is ready
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        manager.memory?.add('a', { ...state, val: 2 });
+        assert.deepEqual(
+            manager.takeChanges().a.states.map(({ val }) => val),
+            [1, 2],
+        );
+        assert.equal(manager.memory, null);
+        assert.deepEqual(manager.takeChanges(), {});
+
+        for (const config of [{}, { redundancy }]) {
+            const other = create(config);
+            await other.rememberChanges();
+            assert.equal(other.memory, null, 'there is nothing to remember');
+            assert.deepEqual(other.takeChanges(), {});
+        }
     });
 
     it('uses the settings of this host', () => {

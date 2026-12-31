@@ -1,6 +1,16 @@
 /** Role of the host an instance runs on. `single` is a host that does not belong to a redundant pair */
 export type RedundancyRole = 'single' | 'master' | 'slave';
 
+/** The last changes of a state, see `adapter.redundancy.rememberChanges()` */
+export interface RememberedChanges {
+    /** Since when there are all changes, in ms. Older ones are missing */
+    since: number;
+    /** The changes, the oldest one first */
+    states: ioBroker.State[];
+    /** The last change before `since`. Missing if this host has not seen one */
+    before?: ioBroker.State;
+}
+
 /** What an adapter can know about the redundant pair its host belongs to */
 export interface AdapterRedundancyInfo {
     /** Role of the host this instance runs on */
@@ -20,6 +30,26 @@ export interface AdapterRedundancyInfo {
      * the slave too, and everything that opens a port or a connection comes after it
      */
     whenActive(): Promise<void>;
+    /**
+     * Get the changes with `ack: false` on the slave too, e.g. for an instance that records them into a database of its
+     * own host. Without it `stateChange` is not called for them, as they are commands, and only the master executes them
+     */
+    receiveCommands(): void;
+    /**
+     * Remember the changes of all states that have settings for this instance (`common.custom`), as long as this host is
+     * the slave. This is for adapters that record values: what the instance on the master has only in its memory would
+     * be lost if it fails. Until {@link takeChanges} the event `stateChange` is not called for these states. On the
+     * master and on a host that does not belong to a redundant pair it does nothing
+     */
+    rememberChanges(): Promise<void>;
+    /**
+     * Get the changes since {@link rememberChanges}, also the ones with `ack: false`, but not more than the last 20
+     * minutes. The instance calls it once, as soon as it is ready for the event `stateChange`. The master has already
+     * stored most of them
+     *
+     * @returns the changes per state. It is empty if this instance has not been on the slave
+     */
+    takeChanges(): Record<string, RememberedChanges>;
 }
 
 /** Options passed to the adapter constructor */

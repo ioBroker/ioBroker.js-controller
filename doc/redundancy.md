@@ -323,16 +323,22 @@ The time of `zigbee` ends when it connects to the coordinator, the ones of `iot`
 
 ### Recorded values
 
-`history`, `sql` and `influxdb` work in a pair, but they do not have the same values on both hosts in every case:
+`history`, `sql` and `influxdb` record on both hosts, as far as it is possible. What the second host does depends on where the values are:
 
-| Where the values are                            | After a takeover                                                                                                                                                               |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Database server on a third computer, e.g. a NAS | Everything is there, both hosts use the same database. This is the best solution at the moment                                                                                 |
-| Files of `history`                              | The slave has a copy that is not older than about 10 seconds. The values `history` has only in its memory are lost if the master fails: up to 10 minutes, or 960 of each state |
-| SQLite of `sql`                                 | The slave has a copy as long as the file is smaller than 64 MB, that are about 1.4 million values. Admin shows if it is larger                                                 |
-| Database server on each host                    | Every host only has the values of the time it was the master, js-controller does not copy the databases                                                                        |
+| Where the values are                                       | What the slave does                                                              | After a takeover                                                                                                      |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| A database server on each host, the address is `localhost` | The instance writes into its own database all the time                           | Nothing is missing                                                                                                    |
+| One database server on a third computer, e.g. a NAS        | The instance remembers the changes of the last 20 minutes                        | It adds the values the former master had only in its memory. Nothing is missing                                       |
+| Files of `history`                                         | js-controller copies the files, and the instance remembers the changes           | It adds the values that are not in the files. Nothing is missing                                                      |
+| SQLite of `sql`                                            | The same. The file is only copied up to 64 MB, that are about 1.4 million values | It adds the values that are not in the file. If the file is larger, the slave has an old copy or none: admin shows it |
+| A database in Docker that the adapter starts               | The instance remembers the changes. The container only runs on the master        | The database has the values of the last 20 minutes and the ones of the time this host was the master                  |
 
-If the role is moved, the adapters write everything before. With a smaller **maximal number of stored in RAM values** in the settings of `history` fewer values get lost, but it writes more often to the disk.
+What remains:
+
+- If every host has a database of its own, a host does not get the values of the time it was switched off, and not the ones of about 15 seconds when its role changes to slave, as its instances start again. With a buffer (`influxdb`, 10 minutes by default) a host that fails also misses the last ones before the failure. The other host has all of them
+- If the master fails in the first minutes after the start of the slave, the slave does not know all changes. `history` and `sql` close the time before with `null` then, as after a restart
+- Values a script writes with `storeState` only reach the instance on the master
+- Not more than 100 000 changes are remembered per instance. With more, the time is shorter than 20 minutes
 
 ### Devices at one host
 
@@ -506,7 +512,7 @@ The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualiz
 
 - Linux only, and no Docker container as a host of the pair yet
 - With Redis or for states the last milliseconds before a failure can get lost. Objects in `jsonl` databases are only confirmed when the slave has them
-- Values an adapter has only in its memory are lost if the master fails, e.g. the ones `history` has not written yet. If the role is moved, nothing is lost
+- Values an adapter has only in its memory are lost if the master fails. `history`, `sql` and `influxdb` are prepared for this, see [Recorded values](#recorded-values). If the role is moved, nothing is lost
 - Containers an adapter starts (Docker plugin) have their data on one host only
 - Python adapters always work as `cold`, and their environment is created on the host that starts them
 - Programs a package stores outside of the directory of ioBroker are not copied, e.g. the browser of `puppeteer`

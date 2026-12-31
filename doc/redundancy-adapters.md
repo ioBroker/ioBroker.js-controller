@@ -108,6 +108,44 @@ send(command) {
 
 Do not remember the value. `active` also gets `false` if the host was hanging and the other one has taken over meanwhile, before anybody could have told it to the adapter.
 
+## Adapters that record values
+
+An adapter that collects values before it writes them loses them if the master fails. There are two ways to avoid it:
+
+**Every host has a database of its own.** The instance on the slave does not wait and writes into it like the one on the master. By default it does not get changes with `ack: false`, so it asks for them:
+
+```js
+async onReady() {
+    if (this.redundancy?.role === 'slave') {
+        this.redundancy.receiveCommands();
+    }
+    await this.main();
+}
+```
+
+**There is one database, or js-controller copies the files.** js-controller remembers the changes of all states with `common.custom['<adapter>.<instance>'].enabled` as long as the instance is on the slave, but not more than the last 20 minutes:
+
+```js
+async onReady() {
+    await this.redundancy?.rememberChanges();
+    await this.redundancy?.whenActive();
+    await this.connect();
+    const changes = this.redundancy?.takeChanges() ?? {};
+    for (const [id, { since, states, before }] of Object.entries(changes)) {
+        const last = await this.readTimeOfLastValue(id);
+        for (const state of states.filter(({ ts }) => !last || ts > last)) {
+            await this.store(id, state);
+        }
+    }
+}
+```
+
+- `since` is the time from which on all changes are known. If the last stored value is older, there may be a gap
+- `before` is the last change before `since`, e.g. to find out whether a value has changed
+- Until `takeChanges()` the event `stateChange` is not called for these states. The changes are in the list, so none is missing or there twice
+- The former master has stored most of the changes. Compare the time of the last value, or write in a way that the same value at the same time replaces the first one
+- On the master and on a host without a pair `takeChanges()` returns an empty object
+
 ## The API
 
 | `adapter.redundancy` | Meaning                                                                                                                                                          |
@@ -115,6 +153,9 @@ Do not remember the value. `active` also gets `false` if the host was hanging an
 | `whenActive()`       | Resolves as soon as the instance may control its devices. On the master and on a host without a pair at once                                                     |
 | `active`             | Whether the instance may control its devices right now. Always `true` on a host without a pair                                                                   |
 | `role`               | `single` (no pair), `master` or `slave`                                                                                                                          |
+| `receiveCommands()`  | From now on `stateChange` is also called on the slave for changes with `ack: false`                                                                              |
+| `rememberChanges()`  | On the slave: remember the changes of all states with settings for this instance, see [below](#adapters-that-record-values)                                      |
+| `takeChanges()`      | Get the remembered changes                                                                                                                                       |
 | `sharedAddress`      | The address the devices have to use, `null` without a pair. Use it where an adapter tells a device its own address, e.g. as callback address or in a certificate |
 
 The event `redundancyChange` tells every change of the role: `adapter.on('redundancyChange', role => ...)`.
@@ -122,7 +163,7 @@ The event `redundancyChange` tells every change of the role: `adapter.on('redund
 ## What an instance can do on the slave
 
 - **It reads** all objects, states and files. They are the ones of the master
-- **It gets** all changes of states and objects it has subscribed to, but no commands (`ack: false`) and no messages (`sendTo`)
+- **It gets** all changes of states and objects it has subscribed to, but no commands (`ack: false`, except after `receiveCommands()`) and no messages (`sendTo`)
 - **It writes nothing.** Everything is ignored without an error, as the master writes the same. Only `info.connection` is remembered and written as soon as the instance becomes active. Everything else the former master may have reset at its end has to be written again after `whenActive()`
 - Messages to the own host (`sendToHost`) wait after a takeover until js-controller has taken the instance over. `registerUsedResource` and the other functions for used resources do not wait, they are sent later
 - Containers of the Docker plugin start when the host is the master

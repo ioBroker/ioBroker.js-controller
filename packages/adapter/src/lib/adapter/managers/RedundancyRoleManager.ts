@@ -6,7 +6,8 @@ import {
     REDUNDANCY_ROLE_ENV,
     REDUNDANCY_ROLE_MESSAGE,
 } from '@iobroker/js-controller-common-db/constants';
-import type { AdapterRedundancyInfo, RedundancyRole } from '@/lib/_Types.js';
+import type { AdapterRedundancyInfo, RedundancyRole, RememberedChanges } from '@/lib/_Types.js';
+import { ChangeMemory } from './ChangeMemory.js';
 
 /** How long the content of the lease file is used before it is read again, in ms */
 const LEASE_CACHE_TIME = 100;
@@ -47,6 +48,10 @@ export interface RedundancyRoleManagerOptions {
     onIgnored: (method: string, id: unknown) => void;
     /** Called after the role has changed */
     onChange: (role: RedundancyRole) => void;
+    /** Name and number of the instance */
+    getNamespace: () => string;
+    /** Subscribe to everything the memory needs. The changes have to be given to it, see `memory` */
+    onRemember: (memory: ChangeMemory) => Promise<void>;
     /** Called if the controller has ended while this host is the slave */
     onOrphaned: () => void;
     /** Path of the lease file, only for tests */
@@ -67,6 +72,8 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     #active = Promise.resolve();
     #hostReady: Promise<void> | null = null;
     #setHostReady = (): void => {};
+    #receivesCommands = false;
+    #memory: ChangeMemory | null = null;
 
     /**
      * @param options the options
@@ -112,6 +119,40 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     /** Wait until the host of this instance is the master */
     whenActive(): Promise<void> {
         return this.isSlave ? new Promise(resolve => this.#waiting.push(resolve)) : this.#active;
+    }
+
+    /** Get the changes with `ack: false` on the slave too */
+    receiveCommands(): void {
+        this.#receivesCommands = true;
+    }
+
+    /** Remember the changes of the states that have settings for this instance as long as this host is the slave */
+    async rememberChanges(): Promise<void> {
+        if (this.isSlave && !this.#memory) {
+            this.#memory = new ChangeMemory(this.#options.getNamespace());
+            await this.#options.onRemember(this.#memory);
+        }
+    }
+
+    /** Get the changes that were remembered, and do not remember more */
+    takeChanges(): Record<string, RememberedChanges> {
+        const changes = this.#memory?.take() ?? {};
+        this.#memory = null;
+        return changes;
+    }
+
+    /** Remembers the changes of some states until the instance takes them, null if it does not */
+    get memory(): ChangeMemory | null {
+        return this.#memory;
+    }
+
+    /**
+     * Whether a changed state is a command, and this instance must not execute it as it runs on the slave
+     *
+     * @param state the new state
+     */
+    isCommandForMaster(state: ioBroker.State | null | undefined): boolean {
+        return this.isSlave && !this.#receivesCommands && !!state && !state.ack;
     }
 
     /**
