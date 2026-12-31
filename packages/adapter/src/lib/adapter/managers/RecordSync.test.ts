@@ -260,6 +260,20 @@ describe('RecordSync', () => {
         assert.deepEqual(readState(b).gaps, []);
     });
 
+    it('keeps its own intervals if the other host was started even later', async () => {
+        writeState(b, now);
+        b.database.completeFrom = now + 300;
+        b.start();
+        await wait(50);
+        a.database.values = { x: [{ ts: now + 200, val: 'less' }] };
+        a.start();
+        await wait(300);
+        await b.sync!.run();
+        assert.deepEqual(b.database.values.x, undefined);
+        assert.deepEqual(readState(b).gaps, []);
+        assert.equal(b.sync!.progress.state, 'same');
+    });
+
     it('gets more values at the same time than fit in one part', async () => {
         a.database.values = { x: createValues(PAGE_SIZE + 5, now, 0).map((value, i) => ({ ...value, val: i })) };
         a.start();

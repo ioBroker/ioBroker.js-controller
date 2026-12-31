@@ -28,6 +28,8 @@ interface Gap {
     end: number;
     /** IDs of the states that are complete already */
     done: string[];
+    /** This host has recorded in this time, but without the beginning of some intervals, see `getCompleteFrom()` */
+    isPartial?: boolean;
 }
 
 /** What is stored on the disk. It belongs to this host, js-controller does not copy it */
@@ -40,6 +42,13 @@ interface SyncState {
     gaps: Gap[];
     /** Changes by hand the other host does not know */
     changes: unknown[];
+}
+
+/** Answer to the request `series` */
+interface SeriesAnswer {
+    series: RecordedSeries[];
+    /** Since when the instance runs */
+    startedAt: number;
 }
 
 /** What the instances of both hosts ask each other */
@@ -77,6 +86,7 @@ export class RecordSync {
     readonly #timer: NodeJS.Timeout;
     readonly #abort = new AbortController();
     #savedAt = performance.now();
+    readonly #startedAt = Date.now();
     #isRunning = false;
     #reportedAt = -Infinity;
     #reportTimer: NodeJS.Timeout | null = null;
@@ -195,7 +205,7 @@ export class RecordSync {
      */
     async #answer(request: Request): Promise<unknown> {
         if (request.type === 'series') {
-            return this.#store.getSeries();
+            return { series: await this.#store.getSeries(), startedAt: this.#startedAt } satisfies SeriesAnswer;
         }
         if (request.type === 'values') {
             const { id, start, end, limit } = request;
@@ -224,7 +234,11 @@ export class RecordSync {
      */
     async #fill(gap: Gap): Promise<void> {
         const { start, end } = gap;
-        const all = await this.#ask<RecordedSeries[]>({ type: 'series' });
+        const { series: all, startedAt } = await this.#ask<SeriesAnswer>({ type: 'series' });
+        if (gap.isPartial && startedAt > start) {
+            // it was started later, so it knows even less of these intervals
+            return;
+        }
         const done = new Set(gap.done);
         const missing = all.filter(({ id }) => !done.has(id));
         const total = all.length;
@@ -289,7 +303,7 @@ export class RecordSync {
         // it is often the current time
         const completeFrom = this.#store.getCompleteFrom?.() ?? 0;
         const now = Date.now();
-        const later = completeFrom > now ? [{ start: now, end: completeFrom, done: [] }] : [];
+        const later = completeFrom > now ? [{ start: now, end: completeFrom, done: [], isPartial: true }] : [];
         let state: Partial<SyncState> = {};
         try {
             state = JSON.parse(fs.readFileSync(file, 'utf8')) ?? {};
@@ -306,7 +320,7 @@ export class RecordSync {
         // one that had not ended yet is not over, but this start is in it
         const gaps = state
             .gaps!.filter(({ start }) => start < now)
-            .map(gap => ({ ...gap, end: Math.min(gap.end, now) }));
+            .map(({ isPartial: _isPartial, ...gap }) => ({ ...gap, end: Math.min(gap.end, now) }));
         const last = gaps.at(-1);
         const start = Math.min(state.until!, now) - MARGIN;
         if (last && !last.done.length && start <= last.end) {
