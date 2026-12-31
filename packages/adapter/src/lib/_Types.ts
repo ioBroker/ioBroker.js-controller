@@ -53,7 +53,7 @@ export interface RecordStore {
     /**
      * From when on this host has all values after its start, in ms. Absent: from the call of `syncRecords()`. E.g. an
      * instance that stores mean values does not know the whole interval in which it was started. The values until then
-     * are copied as soon as this time is over
+     * are copied as soon as this time is over. It is called again if the clock was behind at the start
      */
     getCompleteFrom?(): number;
     /**

@@ -72,6 +72,8 @@ class Host {
     partner!: Host;
     progress: RecordsProgress | null = null;
     log: string[] = [];
+    /** How far the clock of this host is ahead */
+    clockOffset = 0;
     /** Called before every request of this host gets to the other one */
     onRequest: (request: any) => void = () => {};
     readonly #listeners = new Set<(message: unknown) => void>();
@@ -87,12 +89,13 @@ class Host {
         this.isSlave = isSlave;
     }
 
-    start(pair = 'pair'): void {
+    start(pair = 'pair', overlap = 0): void {
         this.sync = new RecordSync(this.database, {
             file: this.file,
             pair,
             isSlave: () => this.isSlave,
             log: (level, message) => this.log.push(`${level}: ${message}`),
+            overlap,
             channel: this.channel,
         });
     }
@@ -111,7 +114,11 @@ class Host {
         if (type === REDUNDANCY_RECORDS_MESSAGE) {
             this.progress = message.progress;
         } else if (type === REDUNDANCY_PARTNER_ANSWER) {
-            this.partner.#emit({ ...message });
+            const answer = data && JSON.parse(data);
+            if (answer?.time) {
+                answer.time += this.clockOffset;
+            }
+            this.partner.#emit({ ...message, ...(answer && { data: JSON.stringify(answer) }) });
         } else if (type === REDUNDANCY_PARTNER_REQUEST) {
             this.onRequest(JSON.parse(data));
             if (this.partner.sync) {
@@ -272,6 +279,62 @@ describe('RecordSync', () => {
         assert.deepEqual(b.database.values.x, undefined);
         assert.deepEqual(readState(b).gaps, []);
         assert.equal(b.sync!.progress.state, 'same');
+    });
+
+    it('also gets what was on its way when it was started', async () => {
+        a.database.values = { x: [...createValues(3), { ts: now + 100, val: 'late' }] };
+        a.start();
+        writeState(b, now - HOUR);
+        b.start('pair', 200);
+        await b.sync!.run();
+        assert.equal(b.database.values.x, undefined, 'both hosts have to know the values first');
+        await wait(20);
+        assert.equal(b.progress?.state, 'waiting');
+        await wait(200);
+        await b.sync!.run();
+        assert.deepEqual(b.database.values, a.database.values);
+        assert.equal(b.sync!.progress.state, 'same');
+    });
+
+    it('gets everything if its clock is behind after a power failure, as the other host knows the time', async () => {
+        // it goes on with the time of the failure
+        a.clockOffset = HOUR;
+        a.database.values = { x: createValues(60, now + HOUR, 60_000) };
+        a.start();
+        writeState(b, now);
+        b.start();
+        assert.ok(readState(b).gaps[0].end < now + HOUR / 2);
+        // the first time the connection is interrupted
+        b.onRequest = ({ type }) => type === 'values' && b.stop();
+        await b.sync!.run();
+        assert.ok(readState(b).gaps[0].end >= now + HOUR);
+        b.onRequest = () => {};
+        b.start();
+        await b.sync!.run();
+        assert.deepEqual(b.database.values, a.database.values);
+        assert.deepEqual(readState(b).gaps, []);
+        assert.equal(b.sync!.progress.state, 'same');
+    });
+
+    it('notices that its clock was behind, also without the other host', async () => {
+        const { now: getTime } = Date;
+        const until = now - 2 * HOUR;
+        writeState(b, until);
+        b.database.completeFrom = until + 100;
+        try {
+            // even earlier than at the last end
+            Date.now = () => getTime() - 3 * HOUR;
+            b.start();
+            assert.equal(readState(b).gaps[0].end, until);
+        } finally {
+            Date.now = getTime;
+        }
+        b.database.completeFrom = now + HOUR;
+        await b.sync!.run();
+        const [gap, partial, ...others] = readState(b).gaps;
+        assert.ok(gap.start < until && gap.end >= now);
+        assert.ok(partial.isPartial && partial.end === now + HOUR);
+        assert.deepEqual(others, []);
     });
 
     it('gets more values at the same time than fit in one part', async () => {

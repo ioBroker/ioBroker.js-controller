@@ -11,6 +11,13 @@ const CHECK_INTERVAL = 5_000;
 const SAVE_INTERVAL = 60_000;
 /** The time without values begins this much earlier, as values can be stored a moment later than they arrive, in ms */
 const MARGIN = 10_000;
+/**
+ * The time without values ends this much after the start, in ms. Until then both hosts have them, so none is missing
+ * that was just on its way
+ */
+const OVERLAP = 5_000;
+/** The clock has made a jump if it goes forward more than this, in ms */
+const CLOCK_TOLERANCE = 1_000;
 /** Number of values in one request */
 export const PAGE_SIZE = 2_000;
 /** After each request there is a pause as long as it took, but not longer than this. Both hosts have other things to do */
@@ -47,8 +54,10 @@ interface SyncState {
 /** Answer to the request `series` */
 interface SeriesAnswer {
     series: RecordedSeries[];
-    /** Since when the instance runs */
-    startedAt: number;
+    /** How long the instance runs, in ms. The clocks of both hosts can be different */
+    uptime: number;
+    /** The clock of the host */
+    time: number;
 }
 
 /** What the instances of both hosts ask each other */
@@ -67,6 +76,8 @@ export interface RecordSyncOptions {
     isSlave: () => boolean;
     /** Log a message */
     log: (level: 'debug' | 'info' | 'warn', message: string) => void;
+    /** How long after the start both hosts have the values in ms, only for tests */
+    overlap?: number;
     /** The connection to the controller, only for tests */
     channel?: ControllerChannel;
 }
@@ -85,8 +96,16 @@ export class RecordSync {
     readonly #partner: PartnerInstance;
     readonly #timer: NodeJS.Timeout;
     readonly #abort = new AbortController();
+    readonly #overlap: number;
     #savedAt = performance.now();
-    readonly #startedAt = Date.now();
+    /** Start of the instance, it does not depend on the clock */
+    readonly #startedAt = performance.now();
+    /** The same by the clock of this host, and by the one of both that is the furthest */
+    #startTime = { own: Date.now(), best: Date.now() };
+    /** The time that ends with this start */
+    #current: Gap | null = null;
+    /** The time with the intervals this host does not know from the beginning, as it was started in them */
+    #partial: Gap | null = null;
     #isRunning = false;
     #reportedAt = -Infinity;
     #reportTimer: NodeJS.Timeout | null = null;
@@ -102,6 +121,7 @@ export class RecordSync {
     constructor(store: RecordStore, options: RecordSyncOptions) {
         this.#store = store;
         this.#options = options;
+        this.#overlap = options.overlap ?? OVERLAP;
         this.#state = this.#load();
         this.#save();
         this.#partner = new PartnerInstance(request => this.#answer(request), options.channel);
@@ -141,9 +161,10 @@ export class RecordSync {
         if (performance.now() - this.#savedAt >= SAVE_INTERVAL) {
             this.#save();
         }
+        this.#checkClock();
         const { changes, gaps } = this.#state;
         // the last one can end in the future
-        const findGap = (): Gap | undefined => gaps.find(({ end }) => end <= Date.now());
+        const findGap = (): Gap | undefined => gaps.find(gap => this.#isOver(gap));
         if (this.#isRunning || this.#abort.signal.aborted || (!changes.length && !findGap())) {
             return;
         }
@@ -205,7 +226,8 @@ export class RecordSync {
      */
     async #answer(request: Request): Promise<unknown> {
         if (request.type === 'series') {
-            return { series: await this.#store.getSeries(), startedAt: this.#startedAt } satisfies SeriesAnswer;
+            const series = await this.#store.getSeries();
+            return { series, uptime: performance.now() - this.#startedAt, time: Date.now() } satisfies SeriesAnswer;
         }
         if (request.type === 'values') {
             const { id, start, end, limit } = request;
@@ -233,12 +255,14 @@ export class RecordSync {
      * @param gap the time
      */
     async #fill(gap: Gap): Promise<void> {
-        const { start, end } = gap;
-        const { series: all, startedAt } = await this.#ask<SeriesAnswer>({ type: 'series' });
-        if (gap.isPartial && startedAt > start) {
+        const { series: all, uptime, time } = await this.#ask<SeriesAnswer>({ type: 'series' });
+        if (gap.isPartial && uptime < performance.now() - this.#startedAt) {
             // it was started later, so it knows even less of these intervals
             return;
         }
+        // The other host was there all the time, so its clock is right, or the values have at least the time of it
+        this.#checkClock(time);
+        const { start, end } = gap;
         const done = new Set(gap.done);
         const missing = all.filter(({ id }) => !done.has(id));
         const total = all.length;
@@ -297,13 +321,56 @@ export class RecordSync {
         }
     }
 
+    /**
+     * Whether a time without values has ended, so they can be copied
+     *
+     * @param gap the time
+     */
+    #isOver(gap: Gap): boolean {
+        return gap === this.#current ? performance.now() - this.#startedAt >= this.#overlap : gap.end <= Date.now();
+    }
+
+    /**
+     * Find out whether this host was started later than its clock said. A Raspberry Pi has no battery for it, so after a
+     * power failure it goes on with the time of the failure, until it gets the right one from the network. Without this
+     * the values of the whole time it was off would be missing
+     *
+     * @param partnerTime the clock of the other host
+     */
+    #checkClock(partnerTime = 0): void {
+        const elapsed = performance.now() - this.#startedAt;
+        const own = Date.now() - elapsed;
+        const best = Math.max(own, partnerTime - elapsed);
+        const { gaps } = this.#state;
+        const isOwnLater = own - this.#startTime.own > CLOCK_TOLERANCE;
+        const isLater = best - this.#startTime.best > CLOCK_TOLERANCE;
+        if (isOwnLater) {
+            this.#startTime.own = own;
+            const completeFrom = this.#store.getCompleteFrom?.() ?? 0;
+            if (this.#partial && gaps.includes(this.#partial)) {
+                this.#partial.end = Math.max(this.#partial.end, completeFrom);
+            } else if (completeFrom > own) {
+                this.#partial = { start: own, end: completeFrom, done: [], isPartial: true };
+                gaps.push(this.#partial);
+            }
+        }
+        if (isLater) {
+            this.#startTime.best = best;
+            if (this.#current && gaps.includes(this.#current)) {
+                this.#current.end = Math.ceil(best) + this.#overlap;
+                this.#current.done = [];
+            }
+        }
+        if (isOwnLater || isLater) {
+            this.#save();
+        }
+    }
+
     /** Find out what this host is missing since its last end */
     #load(): SyncState {
         const { file, pair, isSlave } = this.#options;
         // it is often the current time
         const completeFrom = this.#store.getCompleteFrom?.() ?? 0;
-        const now = Date.now();
-        const later = completeFrom > now ? [{ start: now, end: completeFrom, done: [], isPartial: true }] : [];
         let state: Partial<SyncState> = {};
         try {
             state = JSON.parse(fs.readFileSync(file, 'utf8')) ?? {};
@@ -311,23 +378,32 @@ export class RecordSync {
             // the first start
         }
         const isKnown = state.pair === pair && Array.isArray(state.gaps) && typeof state.until === 'number';
+        // the clock can be behind after the start, but it is never earlier than at the last end
+        const known = isKnown ? [state.until!, ...state.gaps!.map(({ start }) => start + 1)] : [];
+        const now = Math.max(Date.now(), ...known);
+        const end = now + this.#overlap;
+        if (completeFrom > now) {
+            this.#partial = { start: now, end: completeFrom, done: [], isPartial: true };
+        }
+        const later = this.#partial ? [this.#partial] : [];
         if (!isKnown || this.#store.isNew?.()) {
             // The master has everything there is. What the slave has recorded before it belonged to the pair does not matter
-            const isIncomplete = isSlave() || isKnown;
-            const first = { start: 0, end: now, done: [] };
-            return { pair, until: now, gaps: isIncomplete ? [first, ...later] : [], changes: [] };
+            this.#current = isSlave() || isKnown ? { start: 0, end, done: [] } : null;
+            return { pair, until: now, gaps: this.#current ? [this.#current, ...later] : [], changes: [] };
         }
         // one that had not ended yet is not over, but this start is in it
-        const gaps = state
+        const gaps: Gap[] = state
             .gaps!.filter(({ start }) => start < now)
             .map(({ isPartial: _isPartial, ...gap }) => ({ ...gap, end: Math.min(gap.end, now) }));
         const last = gaps.at(-1);
-        const start = Math.min(state.until!, now) - MARGIN;
+        const start = state.until! - MARGIN;
         if (last && !last.done.length && start <= last.end) {
             // it was started several times, and the other host was not there
-            last.end = now;
+            last.end = end;
+            this.#current = last;
         } else {
-            gaps.push({ start, end: now, done: [] });
+            this.#current = { start, end, done: [] };
+            gaps.push(this.#current);
         }
         gaps.push(...later);
         return { pair, until: now, gaps, changes: Array.isArray(state.changes) ? state.changes : [] };
@@ -372,7 +448,7 @@ export class RecordSync {
         this.#reportTimer = null;
         this.#reportedAt = performance.now();
         const { gaps, changes } = this.#state;
-        const open = gaps.filter(({ end }) => end <= Date.now());
+        const open = gaps.filter(gap => gap === this.#current || this.#isOver(gap));
         if (open.length && this.#progress.state === 'same') {
             this.#progress.state = 'waiting';
         }
