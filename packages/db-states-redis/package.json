@@ -1,7 +1,7 @@
 {
     "name": "@iobroker/db-states-redis",
     "type": "module",
-    "version": "8.0.5-alpha.0-20261230-2951b6ad0",
+    "version": "8.0.5",
     "engines": {
         "node": ">=22.22.2"
     },

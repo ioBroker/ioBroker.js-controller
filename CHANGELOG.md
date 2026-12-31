@@ -3,7 +3,7 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
-## __WORK IN PROGRESS__
+## 8.0.5 (2026-12-31)
 * (@azkhh) An adapter with `stopBeforeUpdate` has really ended before its files are replaced: the update waits for the end of its processes (at most `stopTimeout` and 5 seconds) instead of only disabling the instances. This also applies to the installation from a URL or GitHub, to the same version again, and to the upgrade with web server. If the installation fails, the instances are started again (#3511)
 * (@Voodoo2man) Added optional expected object types to the StateUsage interface for Health checks (#3816)
 * (@azkhh) Fixed `ENOENT: no such file or directory, uv_cwd` of processes started by an adapter, e.g. the backup of `backitup`, after `npm install` of another adapter had replaced the directory of the running instance: the instances and the controller enter their working directory again with every status report (#3716)
