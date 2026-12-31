@@ -78,6 +78,15 @@ describe('Directories of the instances', function () {
                 skipped: ['/opt/iobroker/x', '/var/history'],
             },
         );
+        // every host has its own ones, but only if the instance runs on both
+        const redundancy = { supportedModes: ['warm'], files: ['sqlite'], ownFiles: ['recorder.%INSTANCE%', 'sqlite'] };
+        for (const [mode, expected] of [
+            ['warm', []],
+            ['cold', ['recorder.0', 'sqlite']],
+        ]) {
+            const recorder = create('recorder.0', { mode: 'daemon', redundancy: { ...redundancy, mode } });
+            assert.deepEqual(getInstanceFolders([recorder], 'pair', '/data').folders, expected);
+        }
         const history = create('history.0', {});
         for (const [storeDir, folders, skipped] of [
             ['values/', ['history.0', 'values'], []],

@@ -1309,6 +1309,7 @@ export class AdapterClass extends EventEmitter {
             getNamespace: () => this.namespace,
             onRemember: memory => this.#subscribeToRemember(memory),
             onOrphaned: () => void this._stop(),
+            log: (level, message) => this._logger[level](`${this.namespaceLog} ${message}`),
         });
 
         // Create dynamic methods
@@ -2833,6 +2834,7 @@ export class AdapterClass extends EventEmitter {
         if (!this._stopInProgress || this._config.isInstall) {
             // when interval is deleted we already had a stop call before
             this._stopInProgress = true;
+            this.#redundancy.close();
             this._reportInterval && clearInterval(this._reportInterval);
             this._reportInterval = null;
             const id = `system.adapter.${this.namespace}`;

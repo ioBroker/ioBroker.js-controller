@@ -321,23 +321,54 @@ These adapters are prepared for `warm`. The times are from the moment the master
 
 The time of `zigbee` ends when it connects to the coordinator, the ones of `iot` and `cloud` before they connect to the cloud, as there were no real ones in the test. The one of `hm-rega` ends with its first question to the CCU, and the one of `scenes` when a scene has switched its members. `discovery` and `backitup` stay `cold`, nobody waits for them.
 
+### Settings per host
+
+There is only one instance with one set of settings, and both hosts use it. What has to be different, e.g. the path of a USB stick or the address of a database, gets a value for each host in admin: **Hosts**, symbol with two arrows, tab **Instances**, column **Settings per host**. The adapter says which settings these are.
+
+The address of the host decides which value is used, not the role. So nothing changes for a host when it becomes the master. js-controller stores the values in the object of the instance, and replaces the normal ones with them before the instance starts:
+
+```json
+{
+    "native": { "host": "192.168.1.51", "port": 3306, "dbname": "iobroker" },
+    "common": {
+        "redundancy": {
+            "mode": "warm",
+            "hosts": {
+                "192.168.1.12": { "host": "192.168.1.52" }
+            }
+        }
+    }
+}
+```
+
+Here the host `192.168.1.11` uses the database at `192.168.1.51`, and the host `192.168.1.12` the one at `192.168.1.52`. Port and name are the same for both.
+
 ### Recorded values
 
-`history`, `sql` and `influxdb` record on both hosts, as far as it is possible. What the second host does depends on where the values are:
+`history`, `sql`, `influxdb` and `recorder` record on both hosts. There are two kinds:
 
-| Where the values are                                       | What the slave does                                                              | After a takeover                                                                                                      |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| A database server on each host, the address is `localhost` | The instance writes into its own database all the time                           | Nothing is missing                                                                                                    |
-| One database server on a third computer, e.g. a NAS        | The instance remembers the changes of the last 20 minutes                        | It adds the values the former master had only in its memory. Nothing is missing                                       |
-| Files of `history`                                         | js-controller copies the files, and the instance remembers the changes           | It adds the values that are not in the files. Nothing is missing                                                      |
-| SQLite of `sql`                                            | The same. The file is only copied up to 64 MB, that are about 1.4 million values | It adds the values that are not in the file. If the file is larger, the slave has an old copy or none: admin shows it |
-| A database in Docker that the adapter starts               | The instance remembers the changes. The container only runs on the master        | The database has the values of the last 20 minutes and the ones of the time this host was the master                  |
+**Every host has a database of its own.** The instance on the slave writes into it all the time, so nothing is missing after a takeover. If a host was off, its instance gets the values of this time from the instance on the other host, in both directions. The first time the slave gets everything, and so does a host whose database is new, e.g. after its disk was replaced.
 
-What remains:
+| Adapter    | When every host has its own database                                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sql`      | SQLite (not on a network drive), MySQL in Docker that the adapter starts, the address is `localhost` or a socket, or address, port, socket or name of the database are different in the [settings per host](#settings-per-host) |
+| `influxdb` | InfluxDB in Docker that the adapter starts, the address is `localhost`, or address, port, path, database or organization are different in the settings per host                                                                 |
+| `recorder` | Always                                                                                                                                                                                                                          |
 
-- If every host has a database of its own, a host does not get the values of the time it was switched off, and not the ones of about 15 seconds when its role changes to slave, as its instances start again. With a buffer (`influxdb`, 10 minutes by default) a host that fails also misses the last ones before the failure. The other host has all of them
+- The values go through the connection of the pair. The databases do not have to be reachable for the other host, and can have different types, e.g. SQLite and MySQL
+- What scripts or users store, change or delete with messages (`storeState`, `update`, `delete`, ...) is done in both databases. If the other host is off, up to 10 000 of these changes wait for it
+- Changes other programs make in one of the databases are not copied
+- Admin shows for each instance and host whether something is missing, and how far the copy is: tab **Synchronization**, **Recorded values**
+- Containers the adapter starts run on both hosts then
+
+**There is only one.** Only the master writes. The slave remembers the changes of the last 20 minutes, and adds what the former master had only in its memory:
+
+| Where the values are                              | What the slave has                                              |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| A database server on a third computer, e.g. a NAS | The remembered changes                                          |
+| Files of `history`                                | The remembered changes, and the files that js-controller copies |
+
 - If the master fails in the first minutes after the start of the slave, the slave does not know all changes. `history` and `sql` close the time before with `null` then, as after a restart
-- Values a script writes with `storeState` only reach the instance on the master
 - Not more than 100 000 changes are remembered per instance. With more, the time is shorter than 20 minutes
 
 ### Devices at one host
@@ -513,7 +544,7 @@ The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualiz
 - Linux only, and no Docker container as a host of the pair yet
 - With Redis or for states the last milliseconds before a failure can get lost. Objects in `jsonl` databases are only confirmed when the slave has them
 - Values an adapter has only in its memory are lost if the master fails. `history`, `sql` and `influxdb` are prepared for this, see [Recorded values](#recorded-values). If the role is moved, nothing is lost
-- Containers an adapter starts (Docker plugin) have their data on one host only
+- Containers an adapter starts (Docker plugin) have their data on one host only, except the databases of `sql` and `influxdb`, see [Recorded values](#recorded-values)
 - Python adapters always work as `cold`, and their environment is created on the host that starts them
 - Programs a package stores outside of the directory of ioBroker are not copied, e.g. the browser of `puppeteer`
 - Files outside of the data directory are not copied, except [backups](#backups) and adapters

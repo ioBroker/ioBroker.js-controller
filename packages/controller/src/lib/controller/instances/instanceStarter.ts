@@ -105,6 +105,7 @@ export type InstanceStarterOptions = Pick<
     | 'uploadAdapter'
     | 'requestRebuild'
     | 'standby'
+    | 'instanceLink'
 > & {
     /** The instances of this host */
     instances: InstanceManager;
@@ -765,6 +766,7 @@ export class InstanceStarter {
                         windowsHide: true,
                         cwd: adapterDir,
                     });
+                    this.#options.instanceLink?.attach(id, proc.process);
                 }
             } catch (err) {
                 logger.error(`${hostLogPrefix} instance ${instance._id} could not be started: ${err}`);

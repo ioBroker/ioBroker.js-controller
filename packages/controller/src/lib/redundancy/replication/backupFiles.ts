@@ -273,6 +273,8 @@ export class BackupReceiver {
      * Remove what the master has removed, and get what is missing
      *
      * @param list the backups of the master
+     * @param list.files
+     * @param list.changing
      * @param fetch get a part of a backup
      * @param isOutdated whether nothing new may be started
      * @returns why something is not copied, null if there is no reason

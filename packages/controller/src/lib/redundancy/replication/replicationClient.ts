@@ -19,6 +19,7 @@ import {
     type MasterMessage,
     type SlaveInfo,
 } from './frames.js';
+import { InstanceSession, type InstanceLink } from './instanceLink.js';
 import { CONNECT_TIMEOUT, connectToPartner, type PartnerAddress } from './partner.js';
 
 /** Pause before the next attempt to connect, in ms */
@@ -36,6 +37,8 @@ export interface ReplicationClientOptions {
     backups?: BackupReceiver;
     /** Writes the installed adapters */
     packages?: PackageReceiver;
+    /** Connects the instances that run on both hosts */
+    instances?: InstanceLink;
     /** Addresses of the partner, the best one first */
     addresses: PartnerAddress[];
     /** Key both hosts know */
@@ -245,7 +248,7 @@ export class ReplicationClient {
 
     /** Start to copy all channels */
     start(): void {
-        const { channels, folders, backups, packages, getInfo, getProgress } = this.#options;
+        const { channels, folders, backups, packages, instances, getInfo, getProgress } = this.#options;
         this.#running ??= Promise.all([
             ...Object.values(channels).map(channel =>
                 this.#copy(channel.name, socket => {
@@ -263,6 +266,7 @@ export class ReplicationClient {
                   ]
                 : []),
             ...(packages ? [this.#copy('packages', socket => new PackageSession(socket, packages))] : []),
+            ...(instances ? [this.#copy('values', socket => new InstanceSession(socket, instances))] : []),
         ]);
     }
 

@@ -1,4 +1,7 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { tools } from '@iobroker/js-controller-common';
 import {
     REDUNDANCY_HOST_READY_MESSAGE,
@@ -6,13 +9,18 @@ import {
     REDUNDANCY_ROLE_ENV,
     REDUNDANCY_ROLE_MESSAGE,
 } from '@iobroker/js-controller-common-db/constants';
-import type { AdapterRedundancyInfo, RedundancyRole, RememberedChanges } from '@/lib/_Types.js';
+import type { AdapterRedundancyInfo, RecordStore, RedundancyRole, RememberedChanges } from '@/lib/_Types.js';
 import { ChangeMemory } from './ChangeMemory.js';
+import type { ControllerChannel } from './PartnerInstance.js';
+import { RecordSync } from './RecordSync.js';
 
 /** How long the content of the lease file is used before it is read again, in ms */
 const LEASE_CACHE_TIME = 100;
 /** How long to wait after the change of the role until the host has taken this instance over, in ms */
 const HOST_READY_TIMEOUT = 30_000;
+
+/** Directory below `iobroker-data` for what the instances remember about their values. It is not copied to the slave */
+const RECORDS_DIR = 'redundancy-records';
 
 /** States of an instance that tell whether it is connected with its devices */
 const CONNECTION_ID = /^[^.]+\.\d+\.info\.connection$/;
@@ -54,8 +62,14 @@ export interface RedundancyRoleManagerOptions {
     onRemember: (memory: ChangeMemory) => Promise<void>;
     /** Called if the controller has ended while this host is the slave */
     onOrphaned: () => void;
+    /** Log a message */
+    log: (level: 'debug' | 'info' | 'warn', message: string) => void;
     /** Path of the lease file, only for tests */
     leaseFile?: string;
+    /** The data directory, only for tests */
+    dataDir?: string;
+    /** The connection to the controller, only for tests */
+    channel?: ControllerChannel;
 }
 
 /** Knows the role of the host in a redundant pair, and keeps an instance on the slave from changing anything */
@@ -74,6 +88,9 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     #setHostReady = (): void => {};
     #receivesCommands = false;
     #memory: ChangeMemory | null = null;
+    /** The object of this instance */
+    #instance: Pick<ioBroker.InstanceObject, 'common' | 'native'> | null = null;
+    #records: RecordSync | null = null;
 
     /**
      * @param options the options
@@ -116,6 +133,12 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
         return redundancy?.enabled ? redundancy.sharedAddress.split('/')[0] : null;
     }
 
+    /** Address of this host */
+    get ownAddress(): string | null {
+        const { redundancy } = this.#options.config;
+        return redundancy?.enabled ? redundancy.main.address : null;
+    }
+
     /** Wait until the host of this instance is the master */
     whenActive(): Promise<void> {
         return this.isSlave ? new Promise(resolve => this.#waiting.push(resolve)) : this.#active;
@@ -139,6 +162,66 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
         const changes = this.#memory?.take() ?? {};
         this.#memory = null;
         return changes;
+    }
+
+    /**
+     * Whether both hosts have another value for a setting
+     *
+     * @param setting name of the attribute of `native`
+     */
+    isHostSpecific(setting: string): boolean {
+        const { redundancy } = this.#options.config;
+        if (!redundancy?.enabled || !this.#instance) {
+            return false;
+        }
+        const { address, partner } = redundancy.main;
+        const [own, other] = [address, partner].map(host => {
+            const native = this.#getNativeOf(host);
+            return setting in native
+                ? native[setting]
+                : setting.split('.').reduce<any>((value, name) => value?.[name], native);
+        });
+        return !isDeepStrictEqual(own, other);
+    }
+
+    /** Start the containers of this instance on the slave too */
+    async startContainers(): Promise<void> {
+        const task = this.#beforeActive;
+        this.#beforeActive = null;
+        await task?.();
+    }
+
+    /**
+     * Keep the values the same that this instance records on both hosts
+     *
+     * @param store access to the values of this host
+     */
+    syncRecords(store: RecordStore): void {
+        const { config, getNamespace, log, dataDir = path.dirname(tools.getConfigFileName()), channel } = this.#options;
+        if (!config.redundancy?.enabled || this.#records) {
+            return;
+        }
+        this.#records = new RecordSync(store, {
+            file: path.join(dataDir, RECORDS_DIR, `${getNamespace()}.json`),
+            pair: crypto.createHash('sha256').update(config.redundancy.key).digest('hex').substring(0, 16),
+            isSlave: () => this.isSlave,
+            log,
+            channel,
+        });
+    }
+
+    /**
+     * Tell the other host that a value was stored, changed or deleted with a message
+     *
+     * @param change the change
+     */
+    changeRecords(change: unknown): void {
+        this.#records?.change(change);
+    }
+
+    /** The instance ends */
+    close(): void {
+        this.#records?.stop();
     }
 
     /** Remembers the changes of some states until the instance takes them, null if it does not */
@@ -241,9 +324,23 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
      */
     getNative(instance: Pick<ioBroker.InstanceObject, 'common' | 'native'>): Record<string, any> {
         const { redundancy } = this.#options.config;
-        const { common, native } = instance;
-        const values = redundancy?.enabled && common?.redundancy?.hosts?.[redundancy.main.address];
-        return values ? tools.applyHostSettings(native, values) : native;
+        if (!redundancy?.enabled) {
+            return instance.native;
+        }
+        // the adapter gets the settings themselves and may change them
+        this.#instance = structuredClone({ common: instance.common, native: instance.native });
+        const isSame = !instance.common?.redundancy?.hosts?.[redundancy.main.address];
+        return isSame ? instance.native : this.#getNativeOf(redundancy.main.address);
+    }
+
+    /**
+     * Get the settings of this instance on one of the hosts
+     *
+     * @param host address of the host
+     */
+    #getNativeOf(host: string): Record<string, any> {
+        const { common, native } = this.#instance!;
+        return tools.applyHostSettings(native ?? {}, common?.redundancy?.hosts?.[host] ?? {});
     }
 
     /**

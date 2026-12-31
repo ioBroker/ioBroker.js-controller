@@ -40,6 +40,8 @@ export interface StandbyInstancesOptions {
      * installed
      */
     isInstalling?: (adapter: string) => boolean;
+    /** Called with every new process */
+    onStarted?: (id: string, process: ChildProcess) => void;
     /** Logger */
     logger: InternalLogger;
     /** Prefix of all log messages */
@@ -277,6 +279,7 @@ export class StandbyInstances {
         }
         entry.process = child;
         entry.error = null;
+        this.#options.onStarted?.(id, child);
         logger.info(
             `${logPrefix} instance ${id} started as ${getRedundancyMode(instance.common)} on the slave with pid ${child.pid}`,
         );

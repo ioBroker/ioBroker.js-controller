@@ -35,6 +35,26 @@ export interface SlaveInfo {
     host?: HostDetails;
 }
 
+/** An instance asks the same one on the other host something, which is the body. Both hosts can send it */
+export interface InstanceRequest {
+    /** Type of the message */
+    type: 'instanceRequest';
+    /** Number of the request, each host has its own ones */
+    id: number;
+    /** ID of the instance */
+    instance: string;
+}
+
+/** The answer to it is the body, or there is an error */
+export interface InstanceAnswer {
+    /** Type of the message */
+    type: 'instanceAnswer';
+    /** Number of the request */
+    id: number;
+    /** Why there is no answer */
+    error?: string;
+}
+
 /** Messages of the slave */
 export type SlaveMessage =
     /** First message of a connection */
@@ -68,6 +88,10 @@ export type SlaveMessage =
     | { type: 'getPackages'; id: string; paths: string[] }
     /** The slave has everything of a list, or it does not copy it for this reason */
     | { type: 'packagesReady'; id: string; error?: string }
+    /** First message of the connection for the instances that run on both hosts */
+    | { type: 'helloInstances'; version: number }
+    | InstanceRequest
+    | InstanceAnswer
     | { type: 'ping' };
 
 /** Messages of the master */
@@ -106,6 +130,8 @@ export type MasterMessage =
     | { type: 'packagesSize'; id: string; size: number }
     /** A part of a package, as body. The last one has the number of files, or none if the package has changed meanwhile */
     | { type: 'package'; id: string; path: string; end?: { files: number | null } }
+    | InstanceRequest
+    | InstanceAnswer
     /** Everything of the whole copy was sent, except the contents that are still requested */
     | { type: 'end' }
     | { type: 'ping' };

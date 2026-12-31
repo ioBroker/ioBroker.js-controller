@@ -66,6 +66,16 @@ The slave connects to the master, encrypted with the key of the pair (TLS with a
 
 - **Backups:** every 30 seconds the master sends a list of `/opt/iobroker/backups` on the connection of the directories (message `backups`, an older slave ignores it). The slave requests what it is missing in parts of 256 KB, one after another, so everything else on the line gets through between them. A backup younger than 30 seconds is not listed yet, as somebody may still write it. The slave writes into `.redundancy-backup.tmp` and renames it at the end, and if it becomes the master meanwhile, it does not wait for it. `iobroker-data/redundancy-backups.json` says which backups both hosts had. Only these are removed on the slave if the master does not have them anymore.
 
+### Recorded values
+
+An instance with a database on each host gives js-controller access to it (`adapter.redundancy.syncRecords()`), and `RecordSync` in the package `adapter` does everything else. Both instances do the same, whoever is the master.
+
+- **What is missing:** `iobroker-data/redundancy-records/<instance>.json` holds until when everything is stored, every minute and at the end. At the start the time from 10 seconds before that until now is missing. The slave needs everything if there is no such file or if it is from another pair, and so does a host with a new database. The file also has the changes by messages the other host does not know yet.
+- **How it gets it:** the list of the states, then their values in parts of 2000, one part after another. It waits as long as the last part has taken, but not more than 200 ms, so the instance on the other host has half of the time for its work. A state that is done is not asked for again if the connection is interrupted. If it does not work, it tries again every 5 seconds.
+- **The way:** the instance sends a request to its js-controller, the channel of the process carries it (`PartnerInstance`). `InstanceLink` sends it on a connection of its own (`helloInstances`) to the other js-controller, which gives it to the same instance there. The slave opens this connection, but both sides can ask. js-controller does not look into the requests.
+- `redundancyDetails` contains the progress of all instances on both hosts (`records`).
+- `ownFiles` of the adapter are not in the directories that are copied, as long as the instance has the mode `warm` or `hot`.
+
 ### Installed adapters
 
 The slave gets the packages of the master, not only the same versions of the adapters: npm resolves the ranges of the dependencies on the day of the installation, so two hosts with the same adapters can have many different packages.

@@ -372,6 +372,13 @@ declare global {
              * `dataFolder` are copied anyway. Supports the placeholder `%INSTANCE%`
              */
             files?: string[];
+            /**
+             * Files and directories below `iobroker-data` every host writes by itself, as the instance keeps them the same
+             * with `adapter.redundancy.syncRecords()`. They are not copied as long as the instance runs on both hosts, so
+             * with the mode `warm` or `hot`. Each one has to be a whole entry that would be copied otherwise, e.g.
+             * `recorder.%INSTANCE%`. Supports the placeholder `%INSTANCE%`
+             */
+            ownFiles?: string[];
         }
 
         /** How an instance works in a redundant pair of hosts. An update of the adapter keeps what the user has set */

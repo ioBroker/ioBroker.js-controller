@@ -42,6 +42,10 @@ export class FolderSession {
     /**
      * @param socket the connection
      * @param options what is copied, and what the master is told
+     * @param options.folders
+     * @param options.backups
+     * @param options.getInfo
+     * @param options.getProgress
      */
     constructor(socket: Socket, { folders, backups, getInfo, getProgress }: FolderSessionOptions) {
         this.#socket = socket;

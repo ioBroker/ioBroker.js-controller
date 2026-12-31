@@ -20,6 +20,7 @@ import {
     type SlaveInfo,
     type SlaveMessage,
 } from './frames.js';
+import type { InstanceLink } from './instanceLink.js';
 import { RedisPipe } from './redisLink.js';
 import { getTlsOptions } from './security.js';
 
@@ -52,6 +53,8 @@ export interface ReplicationServerOptions {
     backups?: BackupSource;
     /** The installed adapters */
     packages?: PackageSource;
+    /** Connects the instances that run on both hosts */
+    instances?: InstanceLink;
     /** The Redis servers of this host */
     redis?: Partial<Record<DatabaseName, RedisSource>>;
     /** Called if data of the slave is replaced that has changes this host does not know */
@@ -462,17 +465,19 @@ export class ReplicationServer {
                 message.type !== 'hello' &&
                 message.type !== 'helloFolders' &&
                 message.type !== 'helloPackages' &&
+                message.type !== 'helloInstances' &&
                 message.type !== 'helloRedis'
             ) {
                 throw new Error(`Unexpected message ${message.type}`);
             }
-            const { channels, folders, packages, redis, isSource } = this.#options;
+            const { channels, folders, packages, instances, redis, isSource } = this.#options;
+            const optional = { helloFolders: folders, helloPackages: packages, helloInstances: instances };
             const isKnown =
                 message.type === 'hello'
                     ? !!channels[message.channel]
                     : message.type === 'helloRedis'
                       ? !!redis?.[message.database]
-                      : !!(message.type === 'helloFolders' ? folders : packages);
+                      : !!optional[message.type];
             const reason = !isSource()
                 ? 'This host is not the master'
                 : message.version !== PROTOCOL_VERSION || !isKnown
@@ -513,6 +518,13 @@ export class ReplicationServer {
                     packageSender.close();
                 });
                 packageSender.run().catch(e => socket.destroy(e));
+                continue;
+            }
+
+            if (message.type === 'helloInstances') {
+                const link = instances!;
+                link.connect(socket);
+                sender = { receive: (request, content) => Promise.resolve(link.handle(request, content)) };
                 continue;
             }
 

@@ -18,6 +18,7 @@ import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { BlocklistManager } from '@/lib/blocklistManager.js';
 import type { MessageBus } from '@/lib/controller/messages/messageBus.js';
 import type { ControllerState } from '@/lib/controller/state.js';
+import type { InstanceLink } from '@/lib/redundancy/replication/instanceLink.js';
 import type { StandbyInstances } from '@/lib/redundancy/standbyInstances.js';
 import type { Statistics } from '@/lib/controller/statistics.js';
 import type {
@@ -79,6 +80,8 @@ export interface InstanceManagerOptions {
     requestRebuild: (msg: ioBroker.SendableMessage) => void;
     /** Instances that are already running, as this host was the slave of a redundant pair until now */
     standby?: Pick<StandbyInstances, 'has' | 'take' | 'discard'>;
+    /** Connects the instances with the same ones on the other host of a redundant pair */
+    instanceLink?: Pick<InstanceLink, 'attach'>;
 }
 
 /**

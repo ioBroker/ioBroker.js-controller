@@ -34,6 +34,7 @@ import type { DatabaseName, SlaveInfo } from './replication/frames.js';
 import { createBackupDir } from './replication/backups.js';
 import { BackupReader, BackupReceiver } from './replication/backupFiles.js';
 import { FolderReader, FolderReceiver, getInstanceFolders } from './replication/folders.js';
+import { InstanceLink } from './replication/instanceLink.js';
 import type { PartnerAddress } from './replication/partner.js';
 import { RedisLink } from './replication/redisLink.js';
 import { ReplicationClient } from './replication/replicationClient.js';
@@ -134,6 +135,8 @@ export class RedundancyManager {
     #agentAliveAt = 0;
     #lostTimer: NodeJS.Timeout | null = null;
     #standby!: StandbyInstances;
+    /** Connects the instances of this host with the same ones on the other host */
+    readonly link = new InstanceLink();
     #packages!: AdapterPackages;
     #osPackages!: OsPackages;
     /** The installed adapters with everything they need, if this host is the slave */
@@ -313,6 +316,7 @@ export class RedundancyManager {
                 ? { ...packages, adapters: { ...packages.adapters, ...this.#packages.adapters } }
                 : packages,
             running: this.#standby.running,
+            records: this.link.progress,
         };
     }
 
@@ -385,6 +389,13 @@ export class RedundancyManager {
                 sentAt: channel?.sentAt ?? null,
             };
         };
+        const records: PairDetails['records'] = {};
+        for (const [host, own] of [
+            [address, this.link.progress],
+            [partner, progress?.records ?? {}],
+        ] as const) {
+            Object.entries(own).forEach(([id, value]) => ((records[id] ??= {})[host] = value));
+        }
         return {
             time: Date.now(),
             master: address,
@@ -412,6 +423,7 @@ export class RedundancyManager {
             }),
             packages: progress?.packages ?? null,
             running: progress?.running ?? [],
+            records,
         };
     }
 
@@ -484,6 +496,7 @@ export class RedundancyManager {
             folders: this.#ownFolders,
             ...(config.hasBackups && { backups: this.#ownBackups }),
             packages: new PackageReader(tools.getRootDir(), this.#options.version),
+            instances: this.link,
             isSource: () => this.isMaster || !!this.#role?.yields,
             // until the agent has said something about it, everything waits
             canSlaveTakeOver: () => this.status?.canPartnerTakeOver ?? true,
@@ -502,6 +515,7 @@ export class RedundancyManager {
         this.#standby = new StandbyInstances({
             ...followerOptions,
             isInstalling: name => this.#receiver.isInstalling(name) || this.#packages.isInstalling,
+            onStarted: (id, process) => this.link.attach(id, process),
         });
         const onInstalled = (names: string[]): void => {
             names.forEach(name => this.#standby.adapterInstalled(name));
@@ -922,6 +936,7 @@ export class RedundancyManager {
                 folders: this.#folders,
                 ...(config.hasBackups && { backups: this.#backups }),
                 packages: this.#receiver,
+                instances: this.link,
                 addresses: this.#partnerAddresses,
                 key: config.key,
                 logger,

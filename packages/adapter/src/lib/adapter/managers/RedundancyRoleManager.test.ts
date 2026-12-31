@@ -12,6 +12,7 @@ import { RedundancyRoleManager } from './RedundancyRoleManager.js';
 
 const redundancy = {
     enabled: true,
+    key: '00',
     sharedAddress: '192.168.1.10/24',
     main: { address: '192.168.1.11', partner: '192.168.1.12' },
 } as ioBroker.IoBrokerJson['redundancy'];
@@ -39,6 +40,8 @@ describe('RedundancyRoleManager', () => {
             config,
             isCompact,
             leaseFile,
+            dataDir: dir,
+            log: (level, message) => events.push(`${level} ${message}`),
             onIgnored: (method, id) => events.push(`${method} ${id as string}`),
             onChange: role => events.push(role),
             onOrphaned: () => events.push('orphaned'),
@@ -64,11 +67,13 @@ describe('RedundancyRoleManager', () => {
     it('is always active on a single host', () => {
         const manager = create({});
         assert.deepEqual([manager.role, manager.active, manager.sharedAddress], ['single', true, null]);
+        assert.equal(manager.ownAddress, null);
     });
 
     it('is only active on the master as long as the agent renews its lease', async () => {
         const manager = create({ redundancy });
         assert.deepEqual([manager.role, manager.active, manager.sharedAddress], ['master', false, '192.168.1.10']);
+        assert.equal(manager.ownAddress, '192.168.1.11');
 
         writeLease(300);
         await wait(110);
@@ -240,6 +245,63 @@ describe('RedundancyRoleManager', () => {
             assert.equal(other.memory, null, 'there is nothing to remember');
             assert.deepEqual(other.takeChanges(), {});
         }
+    });
+
+    it('knows whether both hosts have another value for a setting', () => {
+        const instance = {
+            common: {
+                redundancy: {
+                    hosts: {
+                        '192.168.1.11': { host: '192.168.1.11', port: 3306, 'docker.port': 1 },
+                        '192.168.1.12': { host: '192.168.1.12' },
+                    },
+                },
+            },
+            native: { host: 'localhost', port: 3306, user: 'a', docker: { port: 2 } },
+        } as unknown as ioBroker.InstanceObject;
+        const manager = create({ redundancy });
+        assert.equal(manager.isHostSpecific('host'), false, 'the settings are not there yet');
+        const native = manager.getNative(instance);
+        // what the adapter does with them does not matter
+        native.host = '192.168.1.12';
+        assert.deepEqual(
+            ['host', 'port', 'user', 'docker.port', 'missing'].map(name => manager.isHostSpecific(name)),
+            [true, false, false, true, false],
+        );
+        const single = create({});
+        single.getNative(instance);
+        assert.equal(single.isHostSpecific('host'), false);
+    });
+
+    it('can start the containers on the slave', async () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const manager = create({ redundancy });
+        manager.runBeforeActive(() => Promise.resolve(void events.push('containers')));
+        await manager.startContainers();
+        await manager.startContainers();
+        process.emit('message', { type: REDUNDANCY_ROLE_MESSAGE, role: 'master' }, undefined);
+        await manager.whenActive();
+        assert.deepEqual(events, ['containers', 'master']);
+    });
+
+    it('only remembers what a host has recorded in a pair', () => {
+        const store = {
+            getSeries: () => Promise.resolve([]),
+            read: () => Promise.resolve([]),
+            write: () => Promise.resolve(),
+            getStoredUntil: () => Date.now(),
+        };
+        const file = path.join(dir, 'redundancy-records', 'history.0.json');
+        const single = create({});
+        single.syncRecords(store);
+        single.changeRecords(1);
+        single.close();
+        assert.equal(fs.existsSync(file), false);
+
+        const manager = create({ redundancy });
+        manager.syncRecords(store);
+        manager.close();
+        assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).gaps, []);
     });
 
     it('uses the settings of this host', () => {

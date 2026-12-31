@@ -958,6 +958,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "ownFiles": {
+              "description": "Files and directories below `iobroker-data` every host writes by itself, as the instance keeps them the same with `adapter.redundancy.syncRecords()`. They are not copied as long as the instance runs on both hosts, so with the mode `warm` or `hot`. Each one has to be a whole entry that would be copied otherwise, e.g. `recorder.%INSTANCE%`. Supports the placeholder `%INSTANCE%`",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },

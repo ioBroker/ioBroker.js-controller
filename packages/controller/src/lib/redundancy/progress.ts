@@ -1,3 +1,4 @@
+import type { RecordsProgress } from '@iobroker/js-controller-common-db/constants';
 import type { Channel } from './position.js';
 
 /** How much of something the slave has already */
@@ -84,6 +85,8 @@ export interface SlaveProgress {
     packages: PackagesProgress | null;
     /** IDs of the instances that already run on the slave */
     running: string[];
+    /** The values its instances record into databases of its own, per ID of the instance */
+    records?: Record<string, RecordsProgress>;
 }
 
 /** A host of the pair */
@@ -165,6 +168,8 @@ export interface PairDetails {
     packages: PackagesProgress | null;
     /** IDs of the instances that already run on the slave */
     running: string[];
+    /** The values that are recorded into databases of both hosts, per ID of the instance and address of the host */
+    records: Record<string, Record<string, RecordsProgress>>;
 }
 
 /** Something that has happened to the pair, see the state `redundancy.events` */

@@ -365,6 +365,7 @@ export class Controller {
             uploadAdapter: task => this.#uploadAdapter(task),
             requestRebuild: msg => this.#requestRebuild(msg),
             standby: this.#redundancy?.standby,
+            instanceLink: this.#redundancy?.link,
             ...identity,
         };
 

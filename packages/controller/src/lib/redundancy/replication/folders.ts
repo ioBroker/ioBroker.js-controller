@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import { tools } from '@iobroker/js-controller-common';
+import { getRedundancyMode } from '@/lib/redundancy/instanceMode.js';
 import type { FolderProgress } from '@/lib/redundancy/progress.js';
 import { createBackupDir } from './backups.js';
 import type { FolderSource } from './folderSender.js';
@@ -95,12 +96,15 @@ export function getInstanceFolders(
         const number = instance._id.split('.').at(-1)!;
         const { name, dataFolder, redundancy } = instance.common;
         const known = KNOWN_FOLDERS[name]?.(instance.native ?? {});
+        // the settings can have the whole path
+        const locate = (folder: string): string => path.resolve(dataDir, folder.replace(/%INSTANCE%/g, number));
+        const isOnBoth = ['warm', 'hot'].includes(getRedundancyMode(instance.common));
+        const own = new Set(isOnBoth ? (redundancy?.ownFiles ?? []).map(locate) : []);
         for (const folder of [`${name}.${number}`, dataFolder, known, ...(redundancy?.files ?? [])]) {
-            if (!folder) {
+            const location = folder && locate(folder);
+            if (!location || own.has(location)) {
                 continue;
             }
-            // the settings can have the whole path
-            const location = path.resolve(dataDir, folder.replace(/%INSTANCE%/g, number));
             const relative = path.relative(dataDir, location).split(path.sep).join('/');
             const normalized = normalizeFolder(relative);
             if (normalized) {
