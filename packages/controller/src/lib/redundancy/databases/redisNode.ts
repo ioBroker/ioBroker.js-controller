@@ -96,6 +96,8 @@ export class RedisNode {
     #linkPort = 0;
     #timers: NodeJS.Timeout[] = [];
     #isReading = false;
+    /** The first position of a new epoch is not stored yet */
+    #isStarting = false;
     #workedAt = performance.now();
     #error = '';
     #isClosed = false;
@@ -236,9 +238,15 @@ export class RedisNode {
         this.#hasLostData = false;
         this.#setMode('master');
         this.#position = next;
-        await this.#client.call('REPLICAOF', 'NO', 'ONE');
-        await this.#client.config('SET', 'min-replicas-to-write', 0);
-        await this.#client.set(POSITION_KEY, JSON.stringify(next));
+        // the former position is still in the database, and would look like the last changes were lost
+        this.#isStarting = true;
+        try {
+            await this.#client.call('REPLICAOF', 'NO', 'ONE');
+            await this.#client.config('SET', 'min-replicas-to-write', 0);
+            await this.#client.set(POSITION_KEY, JSON.stringify(next));
+        } finally {
+            this.#isStarting = false;
+        }
         this.#workedAt = performance.now();
         this.#options.onProgress();
     }
@@ -414,7 +422,7 @@ export class RedisNode {
 
     /** Write a new position regularly on the master, and check whether the server still has the last one */
     async #beat(): Promise<void> {
-        if (this.#mode !== 'master' || this.#isReading) {
+        if (this.#mode !== 'master' || this.#isReading || this.#isStarting) {
             return;
         }
         this.#isReading = true;

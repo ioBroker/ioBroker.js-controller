@@ -278,6 +278,27 @@ interface Host {
         assert.ok(!fs.existsSync(a.backup));
     });
 
+    it('has not lost anything if the first position of a new master takes long', async () => {
+        const [a] = await startPair();
+        await a.node.open();
+        await lead(a, 1);
+        await until(() => a.node.position.seq > 3);
+        // meanwhile the position of the former epoch can be read
+        const { set } = Redis.prototype;
+        Redis.prototype.set = async function (this: Redis, ...args: any[]) {
+            await wait(500);
+            return (set as any).apply(this, args);
+        } as typeof set;
+        try {
+            await lead(a, 2);
+        } finally {
+            Redis.prototype.set = set;
+        }
+        await until(() => a.node.position.seq > 10);
+        assert.deepEqual(a.lost, []);
+        assert.equal(await a.node.isIntact(), true);
+    });
+
     it('does not give the slave the old data of a server that has lost the last changes', async () => {
         const [a, b] = await startPair();
         await a.node.open();
