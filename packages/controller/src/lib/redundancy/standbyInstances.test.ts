@@ -103,6 +103,19 @@ describe('Instances on the slave of a redundant pair', function () {
     const getStarted = (): string => started.map(({ id }) => id).join(' ');
     const isRunning = ({ child }: { child: ChildProcess }): boolean => child.exitCode === null && !child.signalCode;
 
+    it('lets others know when a process ends that it does not need anymore', async () => {
+        standby.start();
+        await wait(1_200);
+        const { child } = started[0];
+        let ended = 0;
+        child.on('exit', () => ended++);
+        assert.equal(standby.take('system.adapter.test.0'), child);
+        child.kill('SIGKILL');
+        await once(child, 'exit');
+        assert.equal(ended, 1);
+        assert.deepEqual(warnings, []);
+    });
+
     it('starts only the prepared ones, as soon as all data is there', async () => {
         instances.push(
             createInstance(1, { enabled: false }),

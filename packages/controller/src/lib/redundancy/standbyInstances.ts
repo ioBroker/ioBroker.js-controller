@@ -54,6 +54,8 @@ export interface StandbyInstancesOptions {
 interface StandbyInstance {
     instance: ioBroker.InstanceObject;
     process: ChildProcess | null;
+    /** Called if the process ends by itself. Others listen to it too */
+    onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
     /** Why it does not run */
     error: string | null;
     /** When to try the next start */
@@ -102,7 +104,7 @@ export class StandbyInstances {
         for (const entry of this.#instances.values()) {
             if (entry.instance.common.name === name) {
                 entry.startAt = 0;
-                entry.process?.removeAllListeners('exit');
+                ignoreExit(entry);
                 entry.process?.kill('SIGKILL');
                 entry.process = null;
             }
@@ -137,9 +139,10 @@ export class StandbyInstances {
      * @returns the process, or null if it does not run
      */
     take(id: string): ChildProcess | null {
-        const child = this.#instances.get(id)?.process ?? null;
+        const entry = this.#instances.get(id);
+        const child = entry?.process ?? null;
         this.#instances.delete(id);
-        child?.removeAllListeners('exit');
+        entry && ignoreExit(entry);
         child?.stderr?.removeAllListeners('data');
         return child;
     }
@@ -286,9 +289,20 @@ export class StandbyInstances {
         let output = '';
         child.stderr?.on('data', data => (output = `${output}${data}`.slice(-1_000)));
         child.on('error', () => {});
-        child.on('exit', (code, signal) =>
-            fail(`it has ended with ${signal ?? `code ${code}`}${output ? `: ${output.trim()}` : ''}`),
-        );
+        entry.onExit = (code, signal) =>
+            fail(`it has ended with ${signal ?? `code ${code}`}${output ? `: ${output.trim()}` : ''}`);
+        child.on('exit', entry.onExit);
+    }
+}
+
+/**
+ * Do nothing if the process of an instance ends
+ *
+ * @param entry the instance
+ */
+function ignoreExit({ process, onExit }: StandbyInstance): void {
+    if (onExit) {
+        process?.off('exit', onExit);
     }
 }
 
