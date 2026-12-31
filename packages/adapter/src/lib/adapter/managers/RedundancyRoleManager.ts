@@ -1,11 +1,9 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { tools } from '@iobroker/js-controller-common';
 import {
     REDUNDANCY_HOST_READY_MESSAGE,
-    REDUNDANCY_LEASE_FILE,
     REDUNDANCY_RECORDS_MESSAGE,
     REDUNDANCY_ROLE_ENV,
     REDUNDANCY_ROLE_MESSAGE,
@@ -391,17 +389,8 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
     #hasLease(): boolean {
         const now = performance.now();
         if (now - this.#lease.checkedAt >= LEASE_CACHE_TIME) {
-            this.#lease = { isValid: this.#readLease() > process.hrtime.bigint(), checkedAt: now };
+            this.#lease = { isValid: tools.hasRedundancyLease(this.#options.leaseFile), checkedAt: now };
         }
         return this.#lease.isValid;
-    }
-
-    #readLease(): bigint {
-        try {
-            return fs.readFileSync(this.#options.leaseFile ?? REDUNDANCY_LEASE_FILE).readBigInt64LE();
-        } catch {
-            // the agent does not run
-            return 0n;
-        }
     }
 }

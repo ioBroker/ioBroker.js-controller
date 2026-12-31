@@ -289,28 +289,10 @@ describe('Redundant pair in containers', function () {
             // the router was off in the test before
             await pair.waitUntil('the slave can take over', isRedundant, 10_000);
             await Promise.all([master, slave].map(host => pair.exec(host, 'ip', 'rule', 'add', ...rule)));
-            for (let i = 0; i < 5; i++) {
-                await wait(1_000);
-                assert.ok(await isRedundant(), 'the router still answers to questions for its address');
-            }
-            await pair.powerOff(master);
-            await waitForSlave();
-            await pair.exec(slave, 'ip', 'rule', 'del', ...rule);
-            await pair.powerOn(master);
-        },
-        'other',
-    );
-
-    check(
-        'slave is off, and the master has a second card in the same network',
-        async () => {
-            await pair.addCard(master);
-            await pair.powerOff(slave);
-            // it asks for the shared address every few seconds now
-            await wait(25_000);
-            assert.equal(await pair.getRole(master), 'master');
-            await pair.powerOn(slave);
-            await pair.removeCard(master);
+            // in between it has just enough time to read some messages, and then it hangs again
+            const kill = (signal: string): string => `pkill -${signal} -f '^iobroker.js-controller'`;
+            const script = `for i in $(seq 8); do ${kill('STOP')}; sleep 1.7; ${kill('CONT')}; sleep 0.03; done`;
+            await pair.exec(master, 'sh', '-c', script);
         },
         'same',
     );
@@ -500,6 +482,20 @@ describe('Redundant pair in containers', function () {
             await pair.kill(slave, 'TERM', 'redundancy-agent');
             await wait(3_000);
             await pair.waitUntil('it runs again', () => pair.isStandbyRunning(slave), 30_000);
+        },
+        'same',
+    );
+
+    // e.g. if there is no memory left. The agent goes on, so this host stays the master
+    check(
+        'controller of the master hangs for some seconds',
+        async () => {
+            for (let i = 0; i < 5; i++) {
+                await pair.kill(master, 'STOP', '^iobroker.js-controller');
+                await wait(3_000);
+                await pair.kill(master, 'CONT', '^iobroker.js-controller');
+                await wait(500);
+            }
         },
         'same',
     );

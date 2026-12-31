@@ -987,9 +987,13 @@ export class RedundancyManager {
 
     /** Stop being the master if the agent hangs */
     #checkAgent(): void {
-        const isSilent = (): boolean => this.isMaster && performance.now() - this.#agentAliveAt >= AGENT_TIMEOUT;
+        const isSilent = (): boolean =>
+            this.isMaster &&
+            performance.now() - this.#agentAliveAt >= AGENT_TIMEOUT &&
+            // Maybe only this process was hanging, e.g. as the host had no memory left. Then the messages of the agent
+            // are still waiting to be read, but this file says already that it works
+            !tools.hasRedundancyLease();
         if (isSilent()) {
-            // If this process was busy itself, the messages of the agent are still waiting to be read
             setTimeout(() => isSilent() && this.#lose('The redundancy agent does not answer'), 50);
         }
     }

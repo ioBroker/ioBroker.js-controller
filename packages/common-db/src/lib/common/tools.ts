@@ -32,7 +32,7 @@ import {
     applyAliasTransformer,
 } from '@/lib/common/aliasProcessing.js';
 import type { WithRequired } from '@iobroker/types-dev';
-import { DEFAULT_OBJECTS_WARN_LIMIT } from '@/lib/common/constants.js';
+import { DEFAULT_OBJECTS_WARN_LIMIT, REDUNDANCY_LEASE_FILE } from '@/lib/common/constants.js';
 // Cannot use import here because of cyclical dependency
 // import type { Client as ObjectsRedisClient } from '@iobroker/db-objects-redis';
 type ObjectsRedisClient = any;
@@ -4472,6 +4472,21 @@ export function findPairDatabaseProblems(config: Pick<ioBroker.IoBrokerJson, 'ob
         }
     }
     return problems;
+}
+
+/**
+ * Whether the agent of a redundant pair says right now that this host is the master. This is a file in the memory, so it
+ * is also right if this process was hanging and has not read any messages for some time
+ *
+ * @param file path of the file, only for tests
+ */
+export function hasRedundancyLease(file = REDUNDANCY_LEASE_FILE): boolean {
+    try {
+        return fs.readFileSync(file).readBigInt64LE() > process.hrtime.bigint();
+    } catch {
+        // the agent does not run
+        return false;
+    }
 }
 
 /** What a host of a redundant pair needs besides js-controller, with the text its program shows about itself */
