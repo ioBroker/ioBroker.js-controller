@@ -323,7 +323,11 @@ The time of `zigbee` ends when it connects to the coordinator, the ones of `iot`
 
 ### Settings per host
 
-There is only one instance with one set of settings, and both hosts use it. What has to be different, e.g. the path of a USB stick or the address of a database, gets a value for each host in admin: **Hosts**, symbol with two arrows, tab **Instances**, column **Settings per host**. The adapter says which settings these are.
+There is only one instance with one set of settings, and both hosts use it. What has to be different, e.g. the path of a USB stick or the address of a database, gets a value for each host in admin. The adapter says which settings these are, and admin has a field for each host above the settings of the instance:
+
+![Above the settings of an instance admin says which ones are different, and has a field for each host](img/redundancy-settings.png)
+
+They are also in the overview of the pair: **Hosts**, symbol with two arrows, tab **Instances**, column **Settings per host**. Passwords are stored encrypted, like the normal ones.
 
 The address of the host decides which value is used, not the role. So nothing changes for a host when it becomes the master. js-controller stores the values in the object of the instance, and replaces the normal ones with them before the instance starts:
 
