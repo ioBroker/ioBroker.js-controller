@@ -764,6 +764,7 @@ export class InstanceStarter {
             !proc.startedAsCompactGroup &&
             proc.process?.stderr
         ) {
+            const child = proc.process;
             proc.process.stderr.on('data', data => {
                 const proc = instances.procs[id];
 
@@ -793,7 +794,7 @@ export class InstanceStarter {
                 }
                 proc.errors = proc.errors || [];
                 const now = Date.now();
-                proc.errors.push({ ts: now, text: text });
+                proc.errors.push({ ts: now, text: text, child });
                 // limit output to 300 messages
                 if (proc.errors.length > MAX_STORED_ERRORS) {
                     proc.errors.splice(proc.errors.length - MAX_STORED_ERRORS);

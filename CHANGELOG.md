@@ -3,6 +3,9 @@
 	Placeholder for the next version (at the beginning of the line):
 	## __WORK IN PROGRESS__
 -->
+## __WORK IN PROGRESS__
+* (@azkhh) Warnings of Node.js in the error output of an adapter or compact group, e.g. for `NODE_TLS_REJECT_UNAUTHORIZED`, are logged as `warn` instead of `error` (#3806)
+
 ## 8.0.5 (2026-12-31)
 * (@azkhh) An adapter with `stopBeforeUpdate` has really ended before its files are replaced: the update waits for the end of its processes (at most `stopTimeout` and 5 seconds) instead of only disabling the instances. This also applies to the installation from a URL or GitHub, to the same version again, and to the upgrade with web server. If the installation fails, the instances are started again (#3511)
 * (@Voodoo2man) Added optional expected object types to the StateUsage interface for Health checks (#3816)

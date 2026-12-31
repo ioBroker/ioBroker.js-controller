@@ -82,6 +82,7 @@ export class CompactGroupManager {
 
             if (compactProc.process) {
                 if (compactProc.process.stderr) {
+                    const child = compactProc.process;
                     compactProc.process.stderr.on('data', data => {
                         const compactProc = compactProcs[compactGroup];
                         if (!data || !compactProc || typeof compactProc !== 'object') {
@@ -92,7 +93,7 @@ export class CompactGroupManager {
                         console.error(text);
                         compactProc.errors = compactProc.errors || [];
                         const now = Date.now();
-                        compactProc.errors.push({ ts: now, text: text });
+                        compactProc.errors.push({ ts: now, text: text, child });
                         // limit output to 300 messages
                         if (compactProc.errors.length > 300) {
                             compactProc.errors.splice(compactProc.errors.length - 300);

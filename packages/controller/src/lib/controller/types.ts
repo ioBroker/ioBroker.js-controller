@@ -73,6 +73,16 @@ export interface CodeOnlyInstall {
     onDone: () => void;
 }
 
+/** A part of the stderr output of a process, as it was received */
+export interface ErrorOutput {
+    /** When it was received */
+    ts: number;
+    /** The received text, it can start and end within a line */
+    text: string;
+    /** The process which has written it, a restarted instance has a new one */
+    child: cp.ChildProcess;
+}
+
 /** Everything the controller knows about a single instance */
 export interface Process {
     /** the process itself */
@@ -90,7 +100,9 @@ export interface Process {
     /** If the native modules of the adapter need to be rebuilt */
     needsRebuild?: boolean;
     /** The stderr output of the instance since the last output into the log */
-    errors?: { ts: number; text: string }[];
+    errors?: ErrorOutput[];
+    /** The last process whose hint on `--trace-warnings`, printed once per process, starts in an already removed entry of `errors` */
+    warningHintChild?: cp.ChildProcess;
     /** How often the rebuild of the native modules has been tried */
     rebuildCounter?: number;
     /** Arguments for the rebuild of the native modules */
