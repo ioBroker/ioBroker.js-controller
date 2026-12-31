@@ -86,19 +86,51 @@ export interface PackageDifference {
     removed: string[];
 }
 
+/** What {@link getLibcVersion} needs of `process.report` */
+interface ProcessReport {
+    /** The types of Node.js do not know it yet */
+    excludeNetwork?: boolean;
+    getReport: () => object;
+}
+
+/**
+ * Get the version of the C library
+ *
+ * @param report creates a report about this process
+ * @returns null if it is not known
+ */
+export function getLibcVersion(report: ProcessReport | undefined = process.report): string | null {
+    if (!report) {
+        return null;
+    }
+    const { excludeNetwork } = report;
+    // Else it asks the DNS server for the name of every device this process is connected to, and the whole process waits
+    // for the answers. If the server does not answer, this takes many seconds
+    report.excludeNetwork = true;
+    try {
+        const { header } = report.getReport() as { header?: { glibcVersionRuntime?: string } };
+        return header?.glibcVersionRuntime ?? null;
+    } finally {
+        report.excludeNetwork = excludeNetwork;
+    }
+}
+
+/** It stays the same as long as this process runs */
+let libc: string | null | undefined;
+
 /**
  * Get what decides whether the packages of this host work on another one
  *
  * @param controller version of js-controller
  */
 export function getSystemInfo(controller: string): SystemInfo {
-    const { header } = (process.report?.getReport() ?? {}) as { header?: { glibcVersionRuntime?: string } };
+    libc ??= getLibcVersion();
     return {
         platform: process.platform,
         arch: process.arch,
         abi: process.versions.modules,
         node: process.versions.node,
-        libc: header?.glibcVersionRuntime ?? null,
+        libc,
         controller,
     };
 }

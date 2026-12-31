@@ -595,8 +595,8 @@ ExecStart=${command}
 MemorySwapMax=0
 OOMScoreAdjust=-900
 Nice=-10
-# not every kernel allows it
-ExecStartPost=+-/usr/bin/chrt --all-tasks --rr --pid 1 $MAINPID
+# not every kernel allows it. The copy in the memory and everything it starts gets it too
+ExecStartPost=+-/usr/bin/chrt --rr --pid 1 $MAINPID
 Restart=always
 RestartSec=1
 

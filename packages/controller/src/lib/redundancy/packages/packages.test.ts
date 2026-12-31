@@ -11,6 +11,7 @@ import {
     INSTALLED_LIST,
     comparePackages,
     getAdaptersUsing,
+    getLibcVersion,
     getSystemDifference,
     mergeRootFiles,
     parsePackages,
@@ -379,6 +380,18 @@ describe('Packages of the adapters', function () {
         await receiver.open();
         assert.deepEqual(read(slave), read(master));
         assert(!fs.existsSync(work));
+    });
+
+    it('are compared by the C library, without asking the DNS server for all connections', () => {
+        const report = {
+            excludeNetwork: false,
+            getReport: () => {
+                assert.equal(report.excludeNetwork, true);
+                return { header: { glibcVersionRuntime: '2.41' } };
+            },
+        };
+        assert.equal(getLibcVersion(report), '2.41');
+        assert.equal(report.excludeNetwork, false);
     });
 
     it('are installed by npm if the master has another system', async () => {
