@@ -417,7 +417,7 @@ The devices are without a master only for the seconds of the move. As long as th
 
 If the new js-controller is a later version, it runs its setup on the first start. So this host gets a whole copy of the data once more, and again as soon as its host is the master. The agent starts again by itself when the new js-controller connects to it.
 
-If `iobroker redundancy status` or admin say that the service was made for another version, install it again on this host, see [the first host](#2-the-first-host). The host does not have to be the slave for this, but the role moves if it is the master.
+If `iobroker redundancy status` says that the service was made by another version, install it again with the commands it shows. Do this on the slave first, as the role moves if it is the master.
 
 ## Backups
 

@@ -101,9 +101,10 @@ function getLibraries(loader: string, program: string): [name: string, file: str
  *
  * @param options what is needed
  * @returns the directory with the copy
- * @throws if it is not possible on this host
+ * @throws {Error} if it is not possible on this host
  */
-export function copyPrograms({ loader, programs, locations = LOCATIONS }: CopyOptions): string {
+export function copyPrograms(options: CopyOptions): string {
+    const { loader, programs, locations = LOCATIONS } = options;
     const files = new Map<string, string>([[path.basename(loader), loader]]);
     for (const program of programs) {
         files.set(path.basename(program), program);

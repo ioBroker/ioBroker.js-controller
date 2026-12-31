@@ -363,6 +363,16 @@ export function getServiceCommands(): string[] {
     ];
 }
 
+/** Whether the service of the agent is installed, `outdated` if it was made by another version or for another installation */
+export function getServiceState(): 'missing' | 'outdated' | 'installed' {
+    try {
+        return fs.readFileSync(SERVICE_FILE, 'utf8') === getOwnAgentService() ? 'installed' : 'outdated';
+    } catch {
+        // not there
+        return 'missing';
+    }
+}
+
 /** Get the systemd unit of the agent for this host. It runs as the user the settings belong to */
 export function getOwnAgentService(): string {
     const { uid } = fs.statSync(tools.getConfigFileName());
@@ -400,8 +410,8 @@ export interface PairSetupInfo {
     router: string | null;
     /** What sets up the network */
     networkManager: NetworkManager;
-    /** Whether the service of the agent is installed, `outdated` if it was made for another installation */
-    service: 'missing' | 'outdated' | 'installed';
+    /** Whether the service of the agent is installed */
+    service: ReturnType<typeof getServiceState>;
     /** Settings of the pair this host belongs to, without the key */
     pair: Omit<Settings, 'key'> | null;
     /** The same if the user has ended the pair, and this host goes on alone with the shared address */
@@ -425,12 +435,6 @@ export async function getPairSetupInfo(): Promise<PairSetupInfo> {
     }
     problems.push(...tools.findPairDatabaseProblems(config).map(text => ({ type: 'database', text }) as const));
 
-    let service: PairSetupInfo['service'] = 'missing';
-    try {
-        service = fs.readFileSync(SERVICE_FILE, 'utf8') === getOwnAgentService() ? 'installed' : 'outdated';
-    } catch {
-        // not there
-    }
     const { key: _key, ended, ...pair } = config.redundancy ?? ({} as Partial<Settings>);
     return {
         hostname: tools.getHostName(),
@@ -439,7 +443,7 @@ export async function getPairSetupInfo(): Promise<PairSetupInfo> {
         cards: await getNetworkCards().catch(() => []),
         router: getLocalNetwork().router,
         networkManager: process.platform === 'linux' ? await getNetworkManager() : null,
-        service,
+        service: getServiceState(),
         pair: pair.enabled ? (pair as PairSetupInfo['pair']) : null,
         endedPair: ended && !pair.enabled ? (pair as PairSetupInfo['pair']) : null,
     };

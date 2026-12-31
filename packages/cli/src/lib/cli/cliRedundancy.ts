@@ -11,6 +11,7 @@ import {
     getLocalNetwork,
     getOwnAgentService,
     getServiceCommands,
+    getServiceState,
     readConfig,
     savePairSettings,
     type PairArguments,
@@ -360,6 +361,12 @@ export class CLIRedundancy extends CLICommand {
                 }
                 for (const folder of JSON.parse(((await get('notCopied')) as string) || '[]') as string[]) {
                     console.log(`Not copied to the slave:     ${folder}`);
+                }
+                if (getServiceState() === 'outdated') {
+                    console.log('\nThe service of this host was made by another version. To install it again:');
+                    // js-controller connects to it again
+                    const commands = getServiceCommands().filter(command => command !== 'iobroker restart');
+                    commands.forEach(command => console.log(`    ${command}`));
                 }
                 callback();
             } catch (e) {
