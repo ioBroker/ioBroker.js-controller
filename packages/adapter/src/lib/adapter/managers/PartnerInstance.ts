@@ -9,6 +9,9 @@ import {
 /** Milliseconds the other host has for an answer. Its database may be on an SD card */
 const ANSWER_TIMEOUT = 60_000;
 
+/** What the user sees if this host cannot use its database */
+export const NOT_CONNECTED = 'The database is not connected';
+
 /** The connection of this process to the controller */
 export interface ControllerChannel {
     /** Send a message, missing if this process was not started by the controller */

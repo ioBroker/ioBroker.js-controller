@@ -289,6 +289,16 @@ describe('RecordSync', () => {
         assert.deepEqual(readState(a).gaps, []);
     });
 
+    it('says that the database of the host is not connected', async () => {
+        a.start();
+        a.sync!.setConnected(false);
+        await wait(20);
+        assert.deepEqual(a.progress, { state: 'waiting', values: 0, reason: 'The database is not connected' });
+        a.sync!.setConnected(true);
+        await wait(20);
+        assert.deepEqual(a.progress, { state: 'same', values: 0 });
+    });
+
     it('starts from the beginning in another pair', () => {
         writeState(b, now);
         b.start('other');

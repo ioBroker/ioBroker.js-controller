@@ -6,12 +6,14 @@ import { tools } from '@iobroker/js-controller-common';
 import {
     REDUNDANCY_HOST_READY_MESSAGE,
     REDUNDANCY_LEASE_FILE,
+    REDUNDANCY_RECORDS_MESSAGE,
     REDUNDANCY_ROLE_ENV,
     REDUNDANCY_ROLE_MESSAGE,
+    type RecordsProgress,
 } from '@iobroker/js-controller-common-db/constants';
 import type { AdapterRedundancyInfo, RecordStore, RedundancyRole, RememberedChanges } from '@/lib/_Types.js';
 import { ChangeMemory } from './ChangeMemory.js';
-import type { ControllerChannel } from './PartnerInstance.js';
+import { NOT_CONNECTED, type ControllerChannel } from './PartnerInstance.js';
 import { RecordSync } from './RecordSync.js';
 
 /** How long the content of the lease file is used before it is read again, in ms */
@@ -300,6 +302,7 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
                 const [id, value] = args;
                 if (name === 'setState' && CONNECTION_ID.test(id)) {
                     this.#connections.set(id, value);
+                    this.#showConnection(value);
                 } else {
                     this.#options.onIgnored(name, id);
                 }
@@ -314,6 +317,26 @@ export class RedundancyRoleManager implements AdapterRedundancyInfo {
                 const callback = args.findLast(arg => typeof arg === 'function');
                 return tools.maybeCallbackWithError(callback, null, results[name]);
             };
+        }
+    }
+
+    /**
+     * Nobody would notice that an instance on the slave cannot record into its own database, as the state is the one of
+     * the master. So the user sees it together with the recorded values
+     *
+     * @param value what the instance writes into `info.connection`
+     */
+    #showConnection(value: unknown): void {
+        if (!this.#receivesCommands) {
+            return;
+        }
+        const isConnected = !!(value && typeof value === 'object' ? (value as ioBroker.State).val : value);
+        if (this.#records) {
+            this.#records.setConnected(isConnected);
+        } else if (!isConnected) {
+            const { channel = process } = this.#options;
+            const progress: RecordsProgress = { state: 'waiting', values: 0, reason: NOT_CONNECTED };
+            channel.send?.({ type: REDUNDANCY_RECORDS_MESSAGE, progress });
         }
     }
 

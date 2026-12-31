@@ -8,6 +8,7 @@ import {
     REDUNDANCY_ROLE_ENV,
     REDUNDANCY_ROLE_MESSAGE,
 } from '@iobroker/js-controller-common-db/constants';
+import type { ControllerChannel } from './PartnerInstance.js';
 import { RedundancyRoleManager } from './RedundancyRoleManager.js';
 
 const redundancy = {
@@ -35,10 +36,15 @@ describe('RedundancyRoleManager', () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    function create(config: Pick<ioBroker.IoBrokerJson, 'redundancy'>, isCompact = false): RedundancyRoleManager {
+    function create(
+        config: Pick<ioBroker.IoBrokerJson, 'redundancy'>,
+        isCompact = false,
+        channel?: ControllerChannel,
+    ): RedundancyRoleManager {
         return new RedundancyRoleManager({
             config,
             isCompact,
+            channel,
             leaseFile,
             dataDir: dir,
             log: (level, message) => events.push(`${level} ${message}`),
@@ -205,6 +211,28 @@ describe('RedundancyRoleManager', () => {
         assert.equal(manager.mustWrite(id), false);
         assert.deepEqual(manager.takeConnections(), [[id, { val: true, ack: true }]]);
         assert.deepEqual(manager.takeConnections(), []);
+    });
+
+    it('shows that the own database of the slave is not connected', async () => {
+        process.env[REDUNDANCY_ROLE_ENV] = 'slave';
+        const sent: any[] = [];
+        const manager = create({ redundancy }, false, {
+            send: message => sent.push(message),
+            on: () => {},
+            off: () => {},
+        });
+        const states = { setState: (id: string, _state?: unknown) => Promise.resolve(id) };
+        manager.guard(states, 'states');
+        await states.setState('sql.0.info.connection', { val: false, ack: true });
+        assert.deepEqual(sent, [], 'it may only wait until this host is the master');
+        manager.receiveCommands();
+        await states.setState('sql.0.info.connection', { val: true, ack: true });
+        assert.deepEqual(sent, []);
+        await states.setState('sql.0.info.connection', { val: false, ack: true });
+        assert.deepEqual(
+            sent.map(({ progress }) => progress.reason),
+            ['The database is not connected'],
+        );
     });
 
     it('keeps commands away from the slave until the instance wants to record them', () => {

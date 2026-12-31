@@ -3,7 +3,7 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { RecordsProgress } from '@iobroker/js-controller-common-db/constants';
 import type { RecordStore, RecordedSeries, RecordedValue } from '@/lib/_Types.js';
-import { PartnerInstance, type ControllerChannel } from './PartnerInstance.js';
+import { NOT_CONNECTED, PartnerInstance, type ControllerChannel } from './PartnerInstance.js';
 
 /** Milliseconds between two looks whether something can be copied */
 const CHECK_INTERVAL = 5_000;
@@ -81,6 +81,7 @@ export class RecordSync {
     #reportedAt = -Infinity;
     #reportTimer: NodeJS.Timeout | null = null;
     #progress: RecordsProgress = { state: 'same', values: 0 };
+    #isConnected = true;
     #lastReason = '';
     #areChangesLost = false;
 
@@ -161,6 +162,18 @@ export class RecordSync {
             }
         } finally {
             this.#isRunning = false;
+        }
+    }
+
+    /**
+     * The database of this host works, or not
+     *
+     * @param isConnected whether it does
+     */
+    setConnected(isConnected: boolean): void {
+        if (this.#isConnected !== isConnected) {
+            this.#isConnected = isConnected;
+            this.#report();
         }
     }
 
@@ -353,6 +366,7 @@ export class RecordSync {
             ...this.#progress,
             ...(open.length && { from: open[0].start, to: open.at(-1)!.end }),
             ...(changes.length && { changes: changes.length }),
+            ...(!this.#isConnected && { state: 'waiting', reason: NOT_CONNECTED }),
         });
     }
 }

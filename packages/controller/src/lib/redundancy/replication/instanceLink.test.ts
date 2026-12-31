@@ -18,6 +18,8 @@ const logger: any = { silly() {}, debug() {}, info() {}, warn() {}, error() {} }
 /** The process of an instance */
 class Instance extends EventEmitter {
     connected = true;
+    exitCode: number | null = null;
+    signalCode = null;
     /** What it has got from the controller */
     received: any[] = [];
     #lastId = 1_000;
@@ -163,5 +165,20 @@ describe('InstanceLink', function () {
         assert.deepEqual(slave.progress, { [ID]: { state: 'same', values: 3 } });
         b.emit('exit');
         assert.deepEqual(slave.progress, {});
+        // its last messages can come later
+        b.exitCode = 0;
+        b.say({ type: REDUNDANCY_PARTNER_READY });
+        b.say({ type: REDUNDANCY_RECORDS_MESSAGE, progress: { state: 'same', values: 3 } });
+        assert.deepEqual(slave.progress, {});
+    });
+
+    it('knows that an instance cannot answer yet, as its database is not connected', async () => {
+        const progress = { state: 'waiting', values: 0, reason: 'The database is not connected' };
+        const a = attach(master, new Instance(), false);
+        a.say({ type: REDUNDANCY_RECORDS_MESSAGE, progress });
+        assert.deepEqual(master.progress, { [ID]: progress });
+        const b = attach(slave, new Instance());
+        assert.match((await b.ask('1')).error!, /does not run there/);
+        assert.deepEqual(a.received, []);
     });
 });

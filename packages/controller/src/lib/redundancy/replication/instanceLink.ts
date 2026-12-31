@@ -27,6 +27,8 @@ interface InstanceMessage {
 interface LinkedInstance {
     /** Its process */
     process: ChildProcess;
+    /** It answers the other host */
+    isReady: boolean;
     /** What it says about its values */
     progress: RecordsProgress | null;
 }
@@ -130,7 +132,7 @@ export class InstanceLink {
                 }
             };
             const linked = this.#instances.get(instance);
-            if (!linked?.process.connected) {
+            if (!linked?.isReady || !linked.process.connected) {
                 onAnswer(null, 'The instance does not run there');
                 return;
             }
@@ -151,12 +153,15 @@ export class InstanceLink {
      */
     #handleInstance(instance: string, process: ChildProcess, message: InstanceMessage): void {
         const { type, id = 0, data = '', error, progress } = message;
-        if (type === REDUNDANCY_PARTNER_READY) {
-            this.#instances.set(instance, { process, progress: null });
-        } else if (type === REDUNDANCY_RECORDS_MESSAGE) {
-            const linked = this.#instances.get(instance);
-            if (linked?.process === process) {
-                linked.progress = progress ?? null;
+        // the last messages of a process can come after its end
+        const isRunning = process.exitCode === null && process.signalCode === null;
+        if (type === REDUNDANCY_PARTNER_READY || type === REDUNDANCY_RECORDS_MESSAGE) {
+            if (isRunning) {
+                const known = this.#instances.get(instance);
+                const linked = known?.process === process ? known : { process, isReady: false, progress: null };
+                linked.isReady ||= type === REDUNDANCY_PARTNER_READY;
+                linked.progress = progress ?? linked.progress;
+                this.#instances.set(instance, linked);
             }
         } else if (type === REDUNDANCY_PARTNER_ANSWER) {
             const request = this.#received.get(id);
