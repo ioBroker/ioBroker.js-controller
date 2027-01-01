@@ -55,6 +55,7 @@ jobs:
         env:
           DATABASE: ${{ matrix.pair == 'serial' && 'jsonl' || matrix.pair }}
           LINE: ${{ matrix.pair == 'serial' && 'serial' || 'network' }}
+          PAIR_MEMLOCK: -1
           REPEAT: ${{ inputs.repeat || (github.event_name == 'push' && '1' || '5') }}
 
       # one file to install on real hosts, see doc/redundancy.md
