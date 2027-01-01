@@ -305,7 +305,11 @@ for (const [type, States, Objects] of [
                 assert.deepEqual(errors, []);
             });
 
-            it(`gives an exact copy of the files (random changes ${seed})`, async () => {
+            it(`gives an exact copy of the files (random changes ${seed})`, async function () {
+                if (process.platform === 'win32') {
+                    // It has other rules if a file and a directory get the same name, and a pair only works on Linux
+                    this.skip();
+                }
                 const random = createRandom(seed);
                 const pick = <T>(values: T[]): T => values[Math.floor(random() * values.length)];
                 const master = await openObjects('master');
