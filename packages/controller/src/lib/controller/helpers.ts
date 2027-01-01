@@ -1,8 +1,7 @@
-import type cp from 'node:child_process';
 import path from 'node:path';
 import fs from 'fs-extra';
 import { EXIT_CODES } from '@iobroker/js-controller-common';
-import type { ControllerLogger, ErrorOutput, Process, RebuildArgs } from '@/lib/controller/types.js';
+import type { ControllerLogger, Process, RebuildArgs } from '@/lib/controller/types.js';
 
 /**
  * Get the error text from an exit code
@@ -49,164 +48,11 @@ export function logWriteErrors(options: LogWriteErrorsOptions): void {
     awaitWrites().catch(e => logger.error(`${logPrefix} ${errorText}: ${e.message}`));
 }
 
-/**
- * First line of a warning of Node.js on stderr, e.g. `(node:123) [DEP0040] DeprecationWarning: ...`.
- * An unhandled rejection is an error, even if `--unhandled-rejections=warn` lets Node.js report it as a warning.
- */
+/** First line of a warning of Node.js. An unhandled rejection stays an error */
 const NODE_WARNING_REGEX = /^\(node:\d+\) (?:\[[^\]]+\] )?(?!UnhandledPromiseRejectionWarning)\w*Warning: /;
-
-/** The hint which Node.js adds as last line to the first warning of a process whose origin it does not trace */
+/** The hint which Node.js adds to the first warning of a process */
 const NODE_WARNING_HINT_REGEX =
-    /^\(Use `.+ --trace-(?:warnings|deprecation) \.\.\.` to show where the warning was created\)/m;
-
-/** First line of a warning which Node.js also traces with `--trace-deprecation` */
-const NODE_DEPRECATION_REGEX = /^\(node:\d+\) (?:\[[^\]]+\] )?DeprecationWarning: /;
-
-/** A line of a stack trace */
-const STACK_FRAME_REGEX = /^ {4}at /;
-
-/** A line which starts another output: a further warning or an error, also after other text in the same line */
-const OTHER_OUTPUT_REGEX = /\(node:\d+\) |(?:Error|Exception)(?: \[\w+\])?(?::|\s*$)/;
-
-/**
- * Find the last line of a warning of Node.js
- *
- * The message can have several lines. Only a stack trace or the hint marks its end. If there is none of them, only the
- * first line is known to belong to the warning, and the lines after it could be an error.
- *
- * @param lines The lines of the output
- * @param start The index of the first line of the warning
- * @param isUntraced Whether the warning has neither a hint nor a stack trace, so a stack trace further down is of an error
- */
-function findEndOfWarning(lines: string[], start: number, isUntraced: boolean): number {
-    for (let i = start + 1; i < lines.length; i++) {
-        if (NODE_WARNING_HINT_REGEX.test(lines[i])) {
-            return i;
-        }
-
-        if (STACK_FRAME_REGEX.test(lines[i])) {
-            // directly after the first line it is of the warning in any case, e.g. with `process.traceDeprecation`
-            if (isUntraced && i > start + 1) {
-                return start;
-            }
-            const end = lines.findIndex((line, k) => k > i && !STACK_FRAME_REGEX.test(line));
-            return end === -1 ? lines.length - 1 : end - 1;
-        }
-
-        if (OTHER_OUTPUT_REGEX.test(lines[i])) {
-            return start;
-        }
-    }
-
-    return start;
-}
-
-/**
- * Split `NODE_OPTIONS` into arguments like Node.js does
- *
- * Only double quotes keep spaces together, and a backslash only escapes within them
- *
- * @param options The value of `NODE_OPTIONS`
- */
-function splitNodeOptions(options: string): string[] {
-    const args = options.match(/(?:[^ "]|"(?:\\.|[^"\\])*")+/gs) ?? [];
-    return args.map(arg =>
-        arg.replace(/"((?:\\.|[^"\\])*)"/gs, (_match, quoted: string) => quoted.replace(/\\(.)/gs, '$1')),
-    );
-}
-
-/**
- * Check if a process was started with `--trace-deprecation`
- *
- * It then prints deprecations with a stack trace, but other warnings without one
- *
- * @param child The process
- */
-function tracesDeprecations(child: cp.ChildProcess): boolean {
-    // the processes inherit the environment of the controller
-    const envArgs = splitNodeOptions(process.env.NODE_OPTIONS ?? '');
-    // Node.js is always started with the absolute path of the main file, and no argument for the main file is a path.
-    // The first argument without dashes could also be the value of an option, e.g. of `-r tsx/cjs`
-    const mainFile = child.spawnargs.findLastIndex(arg => path.isAbsolute(arg));
-
-    // The last one counts. Node.js also accepts underscores, and a value like `=false`, but it ignores the value
-    return (
-        [...envArgs, ...child.spawnargs.slice(1, mainFile)]
-            .map(arg => arg.split('=', 1)[0].replaceAll('_', '-'))
-            .findLast(arg => arg === '--trace-deprecation' || arg === '--no-trace-deprecation') ===
-        '--trace-deprecation'
-    );
-}
-
-/**
- * Find the lines of the stderr output which belong to warnings of Node.js
- *
- * A long warning is received in several parts, so all parts of a process are read as one text
- *
- * @param errors The received parts of the output
- * @param hintChild The process which has printed the hint before this output
- * @returns For every part, whether each of its lines belongs to a warning
- */
-function findNodeWarnings(errors: ErrorOutput[], hintChild?: cp.ChildProcess): Map<ErrorOutput, boolean[]> {
-    const result = new Map<ErrorOutput, boolean[]>();
-
-    for (const child of new Set(errors.map(error => error.child))) {
-        const parts = errors.filter(error => error.child === child);
-        const lines = parts
-            .map(({ text }) => text)
-            .join('')
-            .split('\n');
-        let hintSeen = child === hintChild;
-        let end = -1;
-
-        const isWarning = lines.map((line, i) => {
-            if (i > end && NODE_WARNING_REGEX.test(line)) {
-                const isTraced = NODE_DEPRECATION_REGEX.test(line) && tracesDeprecations(child);
-                end = findEndOfWarning(lines, i, hintSeen && !isTraced);
-            }
-            const isHint = NODE_WARNING_HINT_REGEX.test(line);
-            hintSeen ||= isHint;
-            return isHint || i <= end;
-        });
-
-        let first = 0;
-        for (const part of parts) {
-            // the last line of a part can go on in the next one
-            const last = first + part.text.split('\n').length - 1;
-            result.set(part, isWarning.slice(first, last + 1));
-            first = last;
-        }
-    }
-
-    return result;
-}
-
-/**
- * Remove the oldest parts of the stderr output, but remember which process has already printed the hint
- *
- * @param procObj The process with the output
- * @param count How many parts should be removed
- */
-function removeOldestErrors(procObj: Process, count: number): void {
-    const errors = procObj.errors!;
-    const removed = errors.slice(0, count);
-
-    for (const child of new Set(removed.map(error => error.child))) {
-        const textOf = (parts: ErrorOutput[]): string =>
-            parts
-                .filter(part => part.child === child)
-                .map(({ text }) => text)
-                .join('');
-        // the hint can go on in the parts which are kept
-        const hintStart = textOf(errors).search(NODE_WARNING_HINT_REGEX);
-
-        if (hintStart !== -1 && hintStart < textOf(removed).length) {
-            procObj.warningHintChild = child;
-        }
-    }
-
-    errors.splice(0, count);
-}
+    /^\(Use `.+ --trace-(?:warnings|deprecation) \.\.\.` to show where the warning was created\)/;
 
 /** Options for `cleanErrors` */
 export interface CleanErrorsOptions {
@@ -244,17 +90,16 @@ export function cleanErrors(options: CleanErrorsOptions): void {
 
     // output of errors into log
     if (doOutput) {
-        const warnings = findNodeWarnings(procObj.errors, procObj.warningHintChild);
         for (let i = 0; i < procObj.errors.length; i++) {
             if (procObj.errors[i] && now - procObj.errors[i].ts < 30_000 && procObj.errors[i].text) {
                 const lines = procObj.errors[i].text
                     .replace('\x1B[31merror\x1B[39m:', '')
                     .replace('\x1B[34mdebug\x1B[39m:', 'debug:')
                     .split('\n');
-                const isWarning = warnings.get(procObj.errors[i])!;
                 for (let k = 0; k < lines.length; k++) {
                     if (lines[k]) {
-                        logger[isWarning[k] ? 'warn' : 'error'](`${logPrefix} Caught by controller[${i}]: ${lines[k]}`);
+                        const isWarning = NODE_WARNING_REGEX.test(lines[k]) || NODE_WARNING_HINT_REGEX.test(lines[k]);
+                        logger[isWarning ? 'warn' : 'error'](`${logPrefix} Caught by controller[${i}]: ${lines[k]}`);
                     }
                 }
             }
@@ -264,7 +109,7 @@ export function cleanErrors(options: CleanErrorsOptions): void {
         // delete to old errors
         for (let e = procObj.errors.length - 1; e >= 0; e--) {
             if (now - procObj.errors[e].ts > 30_000) {
-                removeOldestErrors(procObj, e);
+                procObj.errors.splice(0, e);
                 break;
             }
         }
