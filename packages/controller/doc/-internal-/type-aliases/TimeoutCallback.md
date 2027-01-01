@@ -8,7 +8,7 @@
 
 > **TimeoutCallback** = (...`args`) => `void`
 
-Defined in: [adapter/src/lib/\_Types.ts:481](https://github.com/ioBroker/ioBroker.js-controller/blob/04f51541b45c605699b09fd5313c1204a5cfc5d7/packages/adapter/src/lib/_Types.ts#L481)
+Defined in: [adapter/src/lib/\_Types.ts:481](https://github.com/ioBroker/ioBroker.js-controller/blob/eb642e4b4a8d7685a708d7493b3b346c41ea7932/packages/adapter/src/lib/_Types.ts#L481)
 
 ## Parameters
 

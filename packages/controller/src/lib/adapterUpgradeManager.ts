@@ -4,19 +4,12 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Logger } from 'winston';
-import fs from 'fs-extra';
 
 import { tools } from '@iobroker/js-controller-common';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import { Install, Upgrade, waitForInstancesToStop, type ProcessExitCallback } from '@iobroker/js-controller-cli';
-
-interface Certificates {
-    /** Public certificate */
-    certPublic: string;
-    /** Private certificate */
-    certPrivate: string;
-}
+import { getCertificates, type Certificates, type GetCertificatesParams } from '@/lib/certificates.js';
 
 interface InsecureWebServerParameters {
     /** if https should be used for the webserver */
@@ -46,13 +39,6 @@ export type AdapterUpgradeManagerOptions = {
     /** A logger instance */
     logger: Logger;
 } & WebServerParameters;
-
-interface GetCertificatesParams {
-    /** Name of the public certificate */
-    certPublicName: string;
-    /** Name of the private certificate */
-    certPrivateName: string;
-}
 
 interface ServerResponse {
     /** If the update is still running */
@@ -373,33 +359,8 @@ export class AdapterUpgradeManager {
      *
      * @param params certificate information
      */
-    async getCertificates(params: GetCertificatesParams): Promise<Certificates> {
-        const { certPublicName, certPrivateName } = params;
-
-        const obj = await this.objects.getObjectAsync('system.certificates');
-
-        if (!obj) {
-            throw new Error('No certificates found');
-        }
-
-        const certs = obj.native.certificates;
-
-        return {
-            certPrivate: await this.resolveCert(certs[certPrivateName]),
-            certPublic: await this.resolveCert(certs[certPublicName]),
-        };
-    }
-
-    /**
-     * Returns the content of a certificate, which is stored inline or as the path of a file, like the adapters do it
-     *
-     * @param value inline certificate or a path to one
-     */
-    private async resolveCert(value: string): Promise<string> {
-        if (typeof value === 'string' && value.length < 1024 && (await fs.pathExists(value))) {
-            return fs.readFile(value, 'utf8');
-        }
-        return value;
+    getCertificates(params: Omit<GetCertificatesParams, 'objects'>): Promise<Certificates> {
+        return getCertificates({ objects: this.objects, ...params });
     }
 
     /**
