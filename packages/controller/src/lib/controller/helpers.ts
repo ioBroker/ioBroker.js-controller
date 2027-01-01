@@ -48,6 +48,12 @@ export function logWriteErrors(options: LogWriteErrorsOptions): void {
     awaitWrites().catch(e => logger.error(`${logPrefix} ${errorText}: ${e.message}`));
 }
 
+/** First line of a warning of Node.js. An unhandled rejection stays an error */
+const NODE_WARNING_REGEX = /^\(node:\d+\) (?:\[[^\]]+\] )?(?!UnhandledPromiseRejectionWarning)\w*Warning: /;
+/** The hint which Node.js adds to the first warning of a process */
+const NODE_WARNING_HINT_REGEX =
+    /^\(Use `.+ --trace-(?:warnings|deprecation) \.\.\.` to show where the warning was created\)/;
+
 /** Options for `cleanErrors` */
 export interface CleanErrorsOptions {
     /** The process whose errors should be cleaned */
@@ -92,7 +98,8 @@ export function cleanErrors(options: CleanErrorsOptions): void {
                     .split('\n');
                 for (let k = 0; k < lines.length; k++) {
                     if (lines[k]) {
-                        logger.error(`${logPrefix} Caught by controller[${i}]: ${lines[k]}`);
+                        const isWarning = NODE_WARNING_REGEX.test(lines[k]) || NODE_WARNING_HINT_REGEX.test(lines[k]);
+                        logger[isWarning ? 'warn' : 'error'](`${logPrefix} Caught by controller[${i}]: ${lines[k]}`);
                     }
                 }
             }
