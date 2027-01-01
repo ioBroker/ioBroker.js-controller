@@ -106,12 +106,13 @@ describe('Page of the slave', () => {
             server.close();
             return result;
         };
+        /** The certificate of the page, which nobody has signed */
+        let ca: string | undefined;
         const request = async (url: string, headers = {}): Promise<{ status?: number; headers: any; body: string }> => {
+            // it is made for the name of a host, and not for this address
+            const options: https.RequestOptions = { headers, ca, checkServerIdentity: () => undefined, agent: false };
             const client = url.startsWith('https') ? https : http;
-            const [response] = (await once(
-                client.get(url, { headers, rejectUnauthorized: false, agent: false } as https.RequestOptions),
-                'response',
-            )) as [http.IncomingMessage];
+            const [response] = (await once(client.get(url, options), 'response')) as [http.IncomingMessage];
             let body = '';
             for await (const data of response) {
                 body += data;
@@ -216,6 +217,7 @@ describe('Page of the slave', () => {
 
         it('can use HTTPS, and does not wait for a handshake at the end', async () => {
             const { defaultPrivate, defaultPublic } = tools.generateDefaultCertificates();
+            ca = defaultPublic;
             objects['system.certificates'] = { native: { certificates: { defaultPrivate, defaultPublic } } };
             instances = [create({ port, secure: true, certPublic: 'defaultPublic', certPrivate: 'defaultPrivate' })];
             page.start();

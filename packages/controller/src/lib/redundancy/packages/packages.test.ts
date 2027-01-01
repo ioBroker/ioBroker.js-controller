@@ -37,6 +37,11 @@ type Installed = Record<string, TestPackage>;
 describe('Packages of the adapters', function () {
     this.timeout(30_000);
 
+    // the redundancy only works on Linux, and Windows has other paths, rights and links
+    before(function () {
+        process.platform === 'win32' && this.skip();
+    });
+
     let dir: string;
     let master: string;
     let slave: string;

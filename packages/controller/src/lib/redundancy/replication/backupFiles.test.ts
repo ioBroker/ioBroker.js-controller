@@ -191,7 +191,11 @@ describe('Backups', function () {
         assert.deepEqual(receiver.problems, {});
     });
 
-    it('stay where they are if they are on a network drive', async () => {
+    it('stay where they are if they are on a network drive', async function () {
+        if (process.platform === 'win32') {
+            // it reads the list of Linux
+            this.skip();
+        }
         const mounts = path.join(dir, 'mountinfo');
         const nas = path.join(dir, 'my nas');
         fs.ensureDirSync(path.join(nas, 'backups'));

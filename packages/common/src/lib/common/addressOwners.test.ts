@@ -22,7 +22,11 @@ describe('Devices with an address', () => {
     const own = Object.values(os.networkInterfaces())[0]![0].mac.toUpperCase();
     const reply = (mac: string, address = '192.168.1.12'): string => `Unicast reply from ${address} [${mac}]  3.168ms`;
 
-    before(() => {
+    before(function () {
+        if (process.platform === 'win32') {
+            // there is no `arping`, and no shell for the one of this test
+            this.skip();
+        }
         process.env.PATH = `${dir}:${PATH}`;
     });
     after(() => {

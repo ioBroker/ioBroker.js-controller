@@ -21,6 +21,11 @@ const KEY = randomBytes(32);
 describe('Directories of the instances', function () {
     this.timeout(20_000);
 
+    // the redundancy only works on Linux, and Windows has other paths, rights and links
+    before(function () {
+        process.platform === 'win32' && this.skip();
+    });
+
     let dir: string;
     let master: string;
     let slave: string;

@@ -5,6 +5,11 @@ import path from 'node:path';
 import { getNetworkCards } from './pairNetwork.js';
 
 describe('Network cards for a redundant pair', () => {
+    // it reads what Linux shows about them, and the names of the files are not possible on Windows
+    before(function () {
+        process.platform === 'win32' && this.skip();
+    });
+
     let root: string;
 
     beforeEach(() => (root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'iob-cards-')))));

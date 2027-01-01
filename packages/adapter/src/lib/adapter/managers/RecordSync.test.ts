@@ -70,7 +70,7 @@ class Host {
     isSlave: boolean;
     sync: RecordSync | null = null;
     partner!: Host;
-    progress: RecordsProgress | null = null;
+    progress?: RecordsProgress;
     log: string[] = [];
     /** How far the clock of this host is ahead */
     clockOffset = 0;
@@ -212,7 +212,7 @@ describe('RecordSync', () => {
         await b.sync!.run();
         await b.sync!.run();
         assert.equal(b.sync!.progress.state, 'waiting');
-        assert.match(b.sync!.progress.reason!, /does not run/);
+        assert.match(`${b.sync!.progress.reason}`, /does not run/);
         assert.equal(b.log.filter(line => line.startsWith('info: Cannot')).length, 1, 'it does not repeat it');
 
         a.start();

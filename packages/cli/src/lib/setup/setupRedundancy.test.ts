@@ -187,7 +187,11 @@ describe('Setup of a redundant pair', () => {
         assert.equal(await isPartnerRunning({ main: unused, direct: path, port }), false);
     });
 
-    it('starts the agent of this installation without root', () => {
+    it('starts the agent of this installation without root', function () {
+        if (process.platform === 'win32') {
+            // there is no such service, and the paths would be different
+            this.skip();
+        }
         const options = {
             controllerDir: '/opt/iobroker/node_modules/iobroker.js-controller',
             nodePath: '/usr/bin/node',

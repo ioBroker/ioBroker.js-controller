@@ -5,6 +5,11 @@ import path from 'node:path';
 import { findMissingDevices, listDevices, listSerialPorts } from './deviceCheck.js';
 
 describe('Devices of the instances on the slave', () => {
+    // the redundancy only works on Linux, and Windows has other paths, rights and links
+    before(function () {
+        process.platform === 'win32' && this.skip();
+    });
+
     const redundancy = {
         enabled: true,
         main: { address: '192.168.1.12', partner: '192.168.1.11' },
