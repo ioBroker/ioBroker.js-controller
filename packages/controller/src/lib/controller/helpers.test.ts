@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
-import { databaseAnswers, settlesBefore } from '@/lib/controller/helpers.js';
+import { cleanErrors, databaseAnswers, settlesBefore } from '@/lib/controller/helpers.js';
+import { silentLogger } from '@/lib/controller/testing.test-utils.js';
+import type { Process } from '@/lib/controller/types.js';
 
 describe('settlesBefore', () => {
     it('is true for a promise that resolves before the deadline', async () => {
@@ -62,5 +64,85 @@ describe('databaseAnswers', () => {
 
     it('counts an error of a database server in this process as an answer', async () => {
         assert.equal(await databaseAnswers(local, Promise.reject(new Error('cannot write')), Date.now()), true);
+    });
+});
+
+describe('cleanErrors', () => {
+    const TLS_WARNING =
+        "(node:5712) Warning: Setting the NODE_TLS_REJECT_UNAUTHORIZED environment variable to '0' makes TLS connections and HTTPS requests insecure by disabling certificate verification.";
+    const HINT = '(Use `node --trace-warnings ...` to show where the warning was created)';
+
+    /**
+     * Log a stderr output and return the level and text of every logged line
+     *
+     * @param lines The lines of the output
+     */
+    function logOutput(...lines: string[]): [level: string, line: string][] {
+        const logged: [string, string][] = [];
+        const log = (level: string) => (message: string) => {
+            logged.push([level, message.replace('host.test Caught by controller[0]: ', '')]);
+        };
+
+        cleanErrors({
+            procObj: { errors: [{ ts: Date.now(), text: `${lines.join('\n')}\n` }] } as Process,
+            now: null,
+            doOutput: true,
+            logger: silentLogger({ warn: log('warn'), error: log('error') }),
+            logPrefix: 'host.test',
+        });
+
+        return logged;
+    }
+
+    it('logs a warning of Node.js and its hint as warning (#3806)', () => {
+        assert.deepEqual(logOutput(TLS_WARNING, HINT), [
+            ['warn', TLS_WARNING],
+            ['warn', HINT],
+        ]);
+    });
+
+    it('logs a warning with a code as warning', () => {
+        const warning =
+            '(node:5712) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.';
+        const hint = '(Use `node --trace-deprecation ...` to show where the warning was created)';
+
+        assert.deepEqual(logOutput(warning, hint), [
+            ['warn', warning],
+            ['warn', hint],
+        ]);
+    });
+
+    it('logs a further warning, which has no hint, as warning', () => {
+        const warning =
+            '(node:5712) ExperimentalWarning: SQLite is an experimental feature and might change at any time';
+
+        assert.deepEqual(logOutput(warning), [['warn', warning]]);
+    });
+
+    it('logs an unhandled rejection as error', () => {
+        const lines = ['(node:5712) UnhandledPromiseRejectionWarning: Error: crash', '    at main.js:1:16'];
+
+        assert.deepEqual(
+            logOutput(...lines),
+            lines.map(line => ['error', line]),
+        );
+    });
+
+    it('logs an error with its stack trace after a warning as error', () => {
+        const error = [
+            '/opt/iobroker/node_modules/iobroker.test/main.js:1',
+            "throw new Error('crash');",
+            '^',
+            'Error: crash',
+            '    at Object.<anonymous> (/opt/iobroker/node_modules/iobroker.test/main.js:1:7)',
+            '    at node:internal/main/run_main_module:36:49',
+            'Node.js v22.23.4',
+        ];
+
+        assert.deepEqual(logOutput(TLS_WARNING, HINT, ...error), [
+            ['warn', TLS_WARNING],
+            ['warn', HINT],
+            ...error.map(line => ['error', line]),
+        ]);
     });
 });
