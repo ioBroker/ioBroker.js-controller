@@ -19,8 +19,8 @@ services:
         networks:
             main: { ipv4_address: 172.30.0.11 }
             direct: { ipv4_address: 172.31.0.11 }
-        # here the service can start its programs from the memory, and on the other host it cannot
-        tmpfs: ['/run/iobroker-redundancy:exec,size=300m']
+        # here the service can lock Node.js in the memory, and on the other host it cannot
+        ulimits: { memlock: -1 }
     b:
         <<: *host
         environment:
