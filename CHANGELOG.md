@@ -4,6 +4,7 @@
 	## __WORK IN PROGRESS__
 -->
 ## __WORK IN PROGRESS__
+* (@GermanBluefox) Fixed the upgrade of the js-controller from admin failing with `PEM routines::no start line` and leaving ioBroker stopped if the certificates in `system.certificates` are file paths. The certificates are checked before the controller is stopped, and the controller is started again if the upgrade fails after that (#3825)
 * (@azkhh) Warnings of Node.js in the error output of an adapter or compact group, e.g. for `NODE_TLS_REJECT_UNAUTHORIZED`, are logged as `warn` instead of `error` (#3806)
 
 ## 8.0.5 (2026-12-31)
