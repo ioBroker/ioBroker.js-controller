@@ -149,7 +149,9 @@ describe('Setup of a redundant pair', () => {
                 system: { hostname: 'pair' },
                 redundancy: { ...pair, enabled: false, ended: true },
             });
-            assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+            if (process.platform !== 'win32') {
+                assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+            }
             undo();
             assert.deepEqual(read().redundancy, pair);
         });
