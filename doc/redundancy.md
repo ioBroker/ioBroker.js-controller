@@ -1,6 +1,6 @@
 # Redundant pair
 
-> This is a work in progress in the branch `feature/redundancy`. Do not use it for a real system yet.
+> This is new. So far it has only been tested in containers and in virtual machines, so make a backup and test it with your own system before you rely on it.
 
 Two hosts work as one ioBroker system. The **master** runs all instances and sends every change to the **slave**. If the master fails, the slave takes over within seconds: it gets the shared address and goes on with the same objects, states, files and adapters.
 
@@ -128,7 +128,7 @@ sudo nmcli connection add type ethernet ifname eth1 con-name iobroker-direct \
     ipv4.method manual ipv4.addresses 10.10.10.1/24 ipv6.method disabled
 ```
 
-As long as this is not a released version, js-controller has to be installed from the branch on both hosts, see [Try the branch](#try-the-branch).
+As long as this is not a released version, js-controller has to be installed from the branch on both hosts, see [Try it before the release](#try-it-before-the-release).
 
 ### With admin
 
@@ -559,9 +559,9 @@ The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualiz
 - Programs a package stores outside of the directory of ioBroker are not copied, e.g. the browser of `puppeteer`
 - Files outside of the data directory are not copied, except [backups](#backups) and adapters
 
-## Try the branch
+## Try it before the release
 
-Every run of the workflow [Redundancy](https://github.com/ioBroker/ioBroker.js-controller/actions/workflows/redundancy.yml) offers js-controller of the branch as the artifact `js-controller`. It is a zip with one `tgz` file. To build it yourself:
+Every run of the workflow [Redundancy](https://github.com/ioBroker/ioBroker.js-controller/actions/workflows/redundancy.yml) offers js-controller as the artifact `js-controller`. It is a zip with one `tgz` file. To build it yourself:
 
 ```bash
 npm ci --ignore-scripts && npm run build
@@ -577,4 +577,4 @@ sudo -H -u iobroker npm install ./iobroker.js-controller-<version>.tgz
 iobroker start
 ```
 
-Admin has to be the one of its branch `feature/redundancy` to show the pair.
+As long as no release of admin shows the pair, it has to be the one of its branch [`feature/redundancy`](https://github.com/ioBroker/ioBroker.admin/tree/feature/redundancy).
