@@ -6,7 +6,7 @@
 
 # Interface: ChunkedFile
 
-Defined in: [adapter/src/lib/adapter/managers/HostDiskClient.ts:10](https://github.com/ioBroker/ioBroker.js-controller/blob/2ed5c69ba8b91a0ca40c9be753694521979e4440/packages/adapter/src/lib/adapter/managers/HostDiskClient.ts#L10)
+Defined in: [adapter/src/lib/adapter/managers/HostDiskClient.ts:10](https://github.com/ioBroker/ioBroker.js-controller/blob/a751cd3223487e8fe29ca2ef599b8c56c2a54bcf/packages/adapter/src/lib/adapter/managers/HostDiskClient.ts#L10)
 
 What is known about a file while its pieces arrive
 
@@ -16,7 +16,7 @@ What is known about a file while its pieces arrive
 
 > **mtime**: `number`
 
-Defined in: [adapter/src/lib/adapter/managers/HostDiskClient.ts:14](https://github.com/ioBroker/ioBroker.js-controller/blob/2ed5c69ba8b91a0ca40c9be753694521979e4440/packages/adapter/src/lib/adapter/managers/HostDiskClient.ts#L14)
+Defined in: [adapter/src/lib/adapter/managers/HostDiskClient.ts:14](https://github.com/ioBroker/ioBroker.js-controller/blob/a751cd3223487e8fe29ca2ef599b8c56c2a54bcf/packages/adapter/src/lib/adapter/managers/HostDiskClient.ts#L14)
 
 Time of the last modification, as the first piece said
 
@@ -26,6 +26,6 @@ Time of the last modification, as the first piece said
 
 > **size**: `number`
 
-Defined in: [adapter/src/lib/adapter/managers/HostDiskClient.ts:12](https://github.com/ioBroker/ioBroker.js-controller/blob/2ed5c69ba8b91a0ca40c9be753694521979e4440/packages/adapter/src/lib/adapter/managers/HostDiskClient.ts#L12)
+Defined in: [adapter/src/lib/adapter/managers/HostDiskClient.ts:12](https://github.com/ioBroker/ioBroker.js-controller/blob/a751cd3223487e8fe29ca2ef599b8c56c2a54bcf/packages/adapter/src/lib/adapter/managers/HostDiskClient.ts#L12)
 
 Size of the whole file, `-1` until the first piece arrived
