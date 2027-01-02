@@ -210,7 +210,6 @@ export class PairStatusReporter {
             canMove: () => this.#canMove,
             isRedundant: () => this.isRedundant,
             onChanged: status => this.#write('restart', JSON.stringify(status)),
-            onEvent: event => this.#addEvent(event),
             onFailed: reason => {
                 logger.error(`${logPrefix} The restart of the hosts has ended: ${reason}`);
                 this.#notify(`The restart of the hosts has ended: ${reason}`);

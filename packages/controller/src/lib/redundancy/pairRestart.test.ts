@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { PairRestart, type RestartedPair } from './pairRestart.js';
-import type { PairEvent, PairRestartStatus, SlaveProgress, SystemRestartDetails } from './progress.js';
+import type { PairRestartStatus, SlaveProgress, SystemRestartDetails } from './progress.js';
 
 const A = '192.168.1.11';
 const B = '192.168.1.12';
@@ -20,7 +20,6 @@ describe('Restart of both hosts of a redundant pair', () => {
     let clock: sinon.SinonFakeTimers;
     /** What was done, in the order */
     let actions: string[];
-    let events: Omit<PairEvent, 'ts'>[];
     let isReady: boolean;
     /** What both hosts have in the database */
     let stored: string;
@@ -53,7 +52,6 @@ describe('Restart of both hosts of a redundant pair', () => {
             canMove: () => isReady,
             isRedundant: () => isReady,
             onChanged: status => (stored = JSON.stringify(status)),
-            onEvent: event => events.push(event),
             onFailed: reason => actions.push(`failed: ${reason}`),
             logger: { info() {}, warn() {}, error() {} },
             logPrefix: 'host.pair',
@@ -90,7 +88,6 @@ describe('Restart of both hosts of a redundant pair', () => {
     beforeEach(() => {
         clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
         actions = [];
-        events = [];
         isReady = true;
         stored = '';
         progress = { copies: {}, folders: {}, packages: { state: 'same' } as any, running: ['admin.0'] };
@@ -139,10 +136,6 @@ describe('Restart of both hosts of a redundant pair', () => {
         assert.equal(second.restart.isRunning, false);
         assert.ok((JSON.parse(stored) as PairRestartStatus).end);
         assert.equal(actions.length, 2);
-        assert.deepEqual(events, [
-            { type: 'restart', ok: true, host: B },
-            { type: 'restart', ok: true, host: A },
-        ]);
     });
 
     it('does not restart the master if the slave does not come back or has not got everything', async () => {

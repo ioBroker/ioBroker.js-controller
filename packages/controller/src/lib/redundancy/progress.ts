@@ -223,7 +223,6 @@ export interface PairEvent {
      * - `router`: whether `host` sees the router
      * - `copied`: the slave has got a whole copy of `name` in `time` ms
      * - `adapter`: the slave has version `text` of the adapter `name` now
-     * - `restart`: the system of `host` was restarted because the user wanted it, or this does not work (`text`)
      * - `problem`: something does not work (`name` and `text`), or works again
      */
     type:
@@ -235,7 +234,6 @@ export interface PairEvent {
         | 'router'
         | 'copied'
         | 'adapter'
-        | 'restart'
         | 'problem';
     /** Whether it works now */
     ok: boolean;

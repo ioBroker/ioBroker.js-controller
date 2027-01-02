@@ -1,5 +1,5 @@
 import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
-import type { PairEvent, PairRestartHost, PairRestartStatus, SlaveProgress, SystemRestartDetails } from './progress.js';
+import type { PairRestartHost, PairRestartStatus, SlaveProgress, SystemRestartDetails } from './progress.js';
 import type { SlaveInfo } from './replication/frames.js';
 
 /** A host must be back after this time. The system can check its disk at the start. In ms */
@@ -48,8 +48,6 @@ export interface PairRestartOptions {
     isRedundant: () => boolean;
     /** Store it, so the other host goes on with it as soon as it is the master */
     onChanged: (status: PairRestartStatus) => void;
-    /** Something has happened */
-    onEvent: (event: Omit<PairEvent, 'ts'>) => void;
     /** It has ended before all hosts were restarted */
     onFailed: (reason: string) => void;
     /** Logger */
@@ -216,13 +214,12 @@ export class PairRestart {
      * @param host its entry
      */
     #checkSlave(host: PairRestartHost): void {
-        const { pair, partner, logger, logPrefix, onEvent } = this.#options;
+        const { pair, partner, logger, logPrefix } = this.#options;
         const time = performance.now() - this.#since;
         if (host.state === 'restarting') {
             const bootId = pair.slaveInfo?.host?.restart?.bootId;
             if (bootId && bootId !== host.bootId) {
                 logger.info(`${logPrefix} The system of ${partner} was restarted after ${Math.round(time / 1_000)} s`);
-                onEvent({ type: 'restart', ok: true, host: partner });
                 this.#setState(host, 'copying');
             } else if (time >= RESTART_TIMEOUT) {
                 this.#fail(`${partner} has not come back after the restart of its system`);
@@ -266,10 +263,9 @@ export class PairRestart {
      * @param host its entry
      */
     #checkOwn(host: PairRestartHost): void {
-        const { pair, onEvent } = this.#options;
+        const { pair } = this.#options;
         if (pair.systemRestart && pair.systemRestart.bootId !== host.bootId) {
             // nobody has taken over meanwhile, so it is the master again
-            onEvent({ type: 'restart', ok: true, host: host.address });
             this.#setState(host, 'done');
         } else if (performance.now() - this.#since >= OWN_RESTART_TIMEOUT) {
             this.#fail(`The system of ${host.address} does not restart`);
@@ -309,13 +305,11 @@ export class PairRestart {
      * @param reason why
      */
     #fail(reason: string): void {
-        const { onChanged, onEvent, onFailed } = this.#options;
+        const { onChanged, onFailed } = this.#options;
         const status = this.#status!;
-        const host = this.#current;
         const waiting = status.hosts.filter(({ state }) => state === 'waiting').map(({ address }) => address);
         status.end = Date.now();
         status.error = reason;
-        onEvent({ type: 'restart', ok: false, host: host?.address, text: reason });
         onChanged(status);
         onFailed(waiting.length ? `${reason}, so ${waiting.join(' and ')} was not restarted` : reason);
     }

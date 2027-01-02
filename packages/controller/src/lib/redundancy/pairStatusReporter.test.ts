@@ -120,9 +120,6 @@ describe('Status of a redundant pair', () => {
             'The restart of the hosts has ended: 192.168.1.12 has not come back after the restart of its system',
         );
         assert.ok(JSON.parse(states.restart as string).end);
-        const [event] = JSON.parse(states.events as string) as PairEvent[];
-        assert.equal(event.type, 'restart');
-        assert.equal(event.ok, false);
     });
 
     it('goes on with the restart the former master has started', async () => {
