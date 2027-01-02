@@ -8,4 +8,4 @@
 
 > **CheckStateCommand** = `"getState"` \| `"setState"` \| `"delState"`
 
-Defined in: [adapter/src/lib/\_Types.ts:310](https://github.com/ioBroker/ioBroker.js-controller/blob/2ed5c69ba8b91a0ca40c9be753694521979e4440/packages/adapter/src/lib/_Types.ts#L310)
+Defined in: [adapter/src/lib/\_Types.ts:310](https://github.com/ioBroker/ioBroker.js-controller/blob/a751cd3223487e8fe29ca2ef599b8c56c2a54bcf/packages/adapter/src/lib/_Types.ts#L310)
