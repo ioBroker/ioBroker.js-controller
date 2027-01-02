@@ -8,6 +8,7 @@
 * (@MAmmaadTehseen) The tab of an adapter in admin disappears after an upgrade to a version without `common.adminTab`: it is removed from the instances too (#3513)
 * (@azkhh) Warnings of Node.js in the error output of an adapter or compact group, e.g. for `NODE_TLS_REJECT_UNAUTHORIZED`, are logged as `warn` instead of `error` (#3806)
 * (@GermanBluefox) The schema of `io-package.json` knows `common.redundancy.ownFiles`: files every host of a redundant pair writes by itself, e.g. the recorded values of `history`. js-controller does not use it yet
+* (@GermanBluefox) Fixed `iobroker upgrade <adapter>` for repository entries that only have a `meta` URL and no `version`: a successful download of the `io-package.json` was treated as an error, and the error page of the server as its content
 
 ## 8.0.5 (2026-12-31)
 * (@azkhh) An adapter with `stopBeforeUpdate` has really ended before its files are replaced: the update waits for the end of its processes (at most `stopTimeout` and 5 seconds) instead of only disabling the instances. This also applies to the installation from a URL or GitHub, to the same version again, and to the upgrade with web server. If the installation fails, the instances are started again (#3511)
