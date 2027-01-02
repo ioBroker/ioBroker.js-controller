@@ -247,6 +247,8 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
     protected namespace: string;
     private lastSave: null | number = null;
     protected stateTimer: NodeJS.Timeout | null = null;
+    /** The save that is running, it never rejects */
+    private runningSave: Promise<void> | null = null;
     private callbackSubscriptionClient: SubscriptionClient = {};
     /** Absolute path of the directory with the data */
     readonly dataDir: string;
@@ -731,6 +733,26 @@ export class InMemoryFileDB<TObject, THandler extends SubscriptionClient = Subsc
      * Handle saving the dataset incl. backups
      */
     async saveState(): Promise<void> {
+        // e.g. the end of the process while the timer is saving: two at the same time would take the new file from each other
+        while (this.runningSave) {
+            await this.runningSave;
+        }
+        const save = this._saveState();
+        this.runningSave = save.then(
+            () => {},
+            () => {},
+        );
+        try {
+            await save;
+        } finally {
+            this.runningSave = null;
+        }
+    }
+
+    /**
+     * Save the dataset incl. backups, only called by saveState()
+     */
+    private async _saveState(): Promise<void> {
         try {
             const jsonString = await this.saveDataset();
 
