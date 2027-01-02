@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { domainToASCII } from 'node:url';
@@ -14,6 +16,7 @@ import {
     getControllerDir,
     getHostName,
     getHostObject,
+    getJsonAsync,
     isForeignProcess,
     isInstanceLogLevel,
     isLogLevel,
@@ -421,5 +424,30 @@ describe('isLogLevel and isInstanceLogLevel', () => {
             assert.equal(isLogLevel(level), false, level);
             assert.equal(isInstanceLogLevel(level), false, level);
         }
+    });
+});
+
+describe('getJsonAsync', () => {
+    let server: http.Server;
+    let url: string;
+
+    before(async () => {
+        server = http.createServer((req, res) => {
+            res.statusCode = req.url === '/io-package.json' ? 200 : 404;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(res.statusCode === 200 ? { common: { version: '1.2.3' } } : { error: 'not found' }));
+        });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    });
+
+    after(() => new Promise<void>(resolve => server.close(() => resolve())));
+
+    it('gives the content of a URL', async () => {
+        assert.deepEqual(await getJsonAsync(`${url}/io-package.json`), { common: { version: '1.2.3' } });
+    });
+
+    it('gives null and not the error page, if the server does not have the file', async () => {
+        assert.equal(await getJsonAsync(`${url}/missing.json`), null);
     });
 });
