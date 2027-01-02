@@ -226,6 +226,73 @@ export interface IoBJson {
     backup?: BackupSettings;
     /** Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days */
     auditLog?: AuditLogSettings;
+    /** Settings of a redundant pair, see `doc/redundancy.md`. Absent: this host works alone */
+    redundancy?: RedundancySettings;
+}
+
+/** Settings of a redundant pair: two hosts with the same system, one works and the other one takes over if it fails */
+export interface RedundancySettings {
+    /** This host belongs to a redundant pair */
+    enabled: boolean;
+    /**
+     * The user has ended the pair, and this host goes on alone: the service of the pair keeps the shared address here, and
+     * tells the other host that it must not start anymore. Only without `enabled`. Absent: false
+     */
+    ended?: boolean;
+    /** Secret key both hosts know, 64 hexadecimal digits */
+    key: string;
+    /** Address the devices use with the length of its network prefix, e.g. `192.168.1.10/24`. The master has it */
+    sharedAddress: string;
+    /** Address of the router. A host that does not see it cannot take over */
+    router: string;
+    /** Addresses of both hosts in the main network */
+    main: RedundancyPath;
+    /** Addresses of both hosts on the direct line between them */
+    direct?: RedundancyPath;
+    /** The direct line is a serial one, e.g. three wires between two Raspberry Pi. It cannot be used with `direct` */
+    serial?: RedundancySerial;
+    /** TCP port for the copy of the databases and UDP port for the heartbeats. Absent: 9002 */
+    port?: number;
+    /** If both hosts start with the same data, the one with the higher priority becomes the master. Absent: 0 */
+    priority?: number;
+    /** Seconds to wait for the other host at the start before this one works alone. Absent: 30 */
+    startWaitTime?: number;
+    /**
+     * The same if the other host can have newer data, as it was the master or could have become it. 0: this host never
+     * starts alone then, only with `iobroker redundancy takeover`. Absent: 600
+     */
+    outdatedWaitTime?: number;
+    /**
+     * The databases of this host are worthless until it has got the ones of the other host, so it cannot become the
+     * master before. For a host that joins an existing system. Has no effect afterwards. Absent: false
+     */
+    copy?: boolean;
+    /**
+     * Whether the slave copies the backups of the master from the directory `backups`. Has to be the same on both hosts.
+     * Absent: true
+     */
+    copyBackups?: boolean;
+    /**
+     * Milliseconds between the starts of two instances after this host has become the master. A host that works alone
+     * starts one every 4 seconds, which would take minutes. Absent: 500
+     */
+    instanceStartInterval?: number;
+}
+
+/** A connection between the two hosts of a redundant pair */
+export interface RedundancyPath {
+    /** Address of this host */
+    address: string;
+    /** Address of the other host */
+    partner: string;
+}
+
+/** A serial line between the two hosts of a redundant pair. It only transports heartbeats, as it is too slow for data */
+export interface RedundancySerial {
+    /** The port on this host, e.g. `/dev/serial0` */
+    port: string;
+    /** Speed in bits per second, the same on both hosts. Absent: 115200 */
+    baudRate?: number;
 }
 
 /** Settings of the audit log, which records the installations, updates and deletions of adapters and instances */

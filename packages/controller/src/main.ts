@@ -6,6 +6,7 @@ import { tools } from '@iobroker/js-controller-common';
 import { Controller } from '@/lib/controller/controller.js';
 import { setupOnStart } from '@/lib/controller/setupOnStart.js';
 import { restoreOnStart } from '@/lib/controller/restoreOnStart.js';
+import { waitUntilMaster } from '@/lib/redundancy/standby.js';
 
 // eslint-disable-next-line unicorn/prefer-module
 const require = createRequire(import.meta.url || `file://${__filename}`);
@@ -48,7 +49,10 @@ export async function init(compactGroupId?: number): Promise<void> {
         }
     }
 
-    const controller = new Controller({ compactGroupId });
+    // The slave of a redundant pair waits here, it only keeps its databases up to date
+    const redundancy = compactGroupId ? null : await waitUntilMaster();
+
+    const controller = new Controller({ compactGroupId, redundancy });
 
     await controller.init();
 }

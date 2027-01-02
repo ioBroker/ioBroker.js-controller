@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import zlib from 'node:zlib';
-import { exec, execFile, type ExecOptions } from 'node:child_process';
+import { exec, execFile, spawnSync, type ExecOptions } from 'node:child_process';
 import { URLSearchParams } from 'node:url';
 import events from 'node:events';
 import { setDefaultResultOrder } from 'node:dns';
@@ -32,7 +32,7 @@ import {
     applyAliasTransformer,
 } from '@/lib/common/aliasProcessing.js';
 import type { WithRequired } from '@iobroker/types-dev';
-import { DEFAULT_OBJECTS_WARN_LIMIT } from '@/lib/common/constants.js';
+import { DEFAULT_OBJECTS_WARN_LIMIT, REDUNDANCY_LEASE_FILE } from '@/lib/common/constants.js';
 // Cannot use import here because of cyclical dependency
 // import type { Client as ObjectsRedisClient } from '@iobroker/db-objects-redis';
 type ObjectsRedisClient = any;
@@ -4417,6 +4417,123 @@ export function isLocalAddress(ip: string): boolean {
     const localAddresses = ['::1', '127.0.0.1', 'localhost'];
 
     return localAddresses.includes(ip);
+}
+
+/**
+ * Get the settings of an instance with the values of one host of a redundant pair
+ *
+ * @param native `native` of the instance
+ * @param values the values of the host in `common.redundancy.hosts`. A dot leads into an object: `params.comName`
+ */
+export function applyHostSettings(native: Record<string, any>, values: Record<string, unknown>): Record<string, any> {
+    const result = structuredClone(native);
+    for (const [name, value] of Object.entries(values)) {
+        const names = name in result ? [name] : name.split('.');
+        const last = names.pop()!;
+        const parent = names.reduce<Record<string, any> | undefined>((object, key) => object?.[key], result);
+        if (parent && typeof parent === 'object') {
+            parent[last] = value;
+        }
+    }
+    return result;
+}
+
+/**
+ * Find out why a redundant pair could not work with the databases of this host
+ *
+ * @param config the content of iobroker.json
+ * @returns the problems, empty if there are none
+ */
+export function findPairDatabaseProblems(config: Pick<ioBroker.IoBrokerJson, 'objects' | 'states'>): string[] {
+    const problems: string[] = [];
+    const ownIps = Object.values(os.networkInterfaces()).flatMap(list => (list ?? []).map(({ address }) => address));
+    for (const [name, { type, host, port, options }] of Object.entries({
+        objects: config.objects,
+        states: config.states,
+    })) {
+        const isOwn = (address: string): boolean => isLocalAddress(address) || ownIps.includes(address);
+        if (type !== 'redis') {
+            // e.g. a former slave of a multihost system
+            if (host && [host].flat().some(address => !isOwn(address) && !isListenAllAddress(address))) {
+                problems.push(
+                    `${name}.host is ${[host].flat().join(', ')}, but every host of a pair needs its own databases. Set it to 127.0.0.1, or to 0.0.0.0 for a multihost system`,
+                );
+            }
+            continue;
+        }
+        // Sentinel would change the direction of the replication too
+        if (Array.isArray(host)) {
+            problems.push(`${name} uses Redis Sentinel, a pair does not need it`);
+        } else if (port !== 0 && !isOwn(host)) {
+            problems.push(`${name}.host is ${host}, but every host of a pair needs its own Redis`);
+        }
+        if (options?.tls) {
+            problems.push(`${name}.options.tls is not supported, the connection of the pair is encrypted anyway`);
+        }
+    }
+    return problems;
+}
+
+/**
+ * Whether the agent of a redundant pair says right now that this host is the master. This is a file in the memory, so it
+ * is also right if this process was hanging and has not read any messages for some time
+ *
+ * @param file path of the file, only for tests
+ */
+export function hasRedundancyLease(file = REDUNDANCY_LEASE_FILE): boolean {
+    try {
+        return fs.readFileSync(file).readBigInt64LE() > process.hrtime.bigint();
+    } catch {
+        // the agent does not run
+        return false;
+    }
+}
+
+/** What a host of a redundant pair needs besides js-controller, with the text its program shows about itself */
+const PAIR_PROGRAMS = { ip: /iproute2/, ping: /ping/, arping: /iputils/ };
+
+/**
+ * Get the names of the programs that a host of a redundant pair needs, but does not have
+ *
+ * @returns the packages to install
+ */
+export function findMissingPrograms(): string[] {
+    return Object.entries(PAIR_PROGRAMS).flatMap(([program, expected]) => {
+        const { stdout, stderr } = spawnSync(program, ['-V'], { encoding: 'utf8', timeout: 5_000 });
+        // there is another arping with other options
+        return expected.test(`${stdout}${stderr}`) ? [] : [program === 'ip' ? 'iproute2' : `iputils-${program}`];
+    });
+}
+
+/**
+ * Ask a network which devices have an address. Every device has to answer to this, also if it ignores a ping
+ *
+ * @param address the address
+ * @param card name of the network card
+ * @param source address of this host on this card, if it does not have the asked address itself. Without it the question
+ * has no sender, as other devices would believe that the asked address is here now. It ends with the first answer then
+ * @returns the hardware addresses of all other devices with this address
+ * @throws {Error} if this host cannot ask, e.g. as it is not permitted
+ */
+export async function findAddressOwners(address: string, card: string, source?: string): Promise<string[]> {
+    // `-b`: after the first answer it would only go on with that device. A phone that sleeps may need a second question
+    const mode = source ? ['-b', '-s', source] : ['-D'];
+    const stdout = await execFileAsync('arping', [...mode, '-c', '3', '-w', '3', '-I', card, address], {
+        timeout: 10_000,
+    }).then(
+        result => `${result.stdout}`,
+        (e: Error & { code?: unknown; stdout?: string }) => {
+            // depending on the mode, it ends with 1 if someone or if nobody answers
+            if (e.code === 1 && e.stdout?.includes('Sent ')) {
+                return e.stdout;
+            }
+            throw e;
+        },
+    );
+    // Linux also answers with a second card in the same network
+    const own = Object.values(os.networkInterfaces()).flatMap(list => (list ?? []).map(({ mac }) => mac.toLowerCase()));
+    const owners = [...stdout.matchAll(/ reply from .*?\[([0-9a-f:]{17})\]/gi)].map(([, mac]) => mac.toLowerCase());
+    return [...new Set(owners)].filter(mac => !own.includes(mac));
 }
 
 /**

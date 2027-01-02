@@ -15,6 +15,13 @@ interface RedisHandlerOptions {
     handleAsBuffers: boolean;
     // additional debug information
     enhancedLogging?: boolean;
+    // commands that change the database
+    writeCommands?: string[];
+    // if the database refuses changes at the moment
+    isReadOnly?: () => boolean;
+    // Get a promise if the answer to a change has to wait until another host has it. If it is rejected, the change may
+    // be lost and the client gets an error
+    waitForCopy?: () => Promise<void> | null;
 }
 
 interface WriteQueueElement {
@@ -40,6 +47,10 @@ interface MultiCallElement {
     responseMap: Map<ResponseId, Buffer | null>;
     // id of the exec response
     execId?: ResponseId;
+    // if it has changed something
+    hasChange?: boolean;
+    // if a change was refused
+    isRefused?: boolean;
 }
 
 interface FullMultiCallElement extends MultiCallElement {
@@ -49,6 +60,9 @@ interface FullMultiCallElement extends MultiCallElement {
 
 // null if send without id
 type ResponseId = number | null;
+
+/** Answer to a change that is refused, with the same text as Redis */
+const READ_ONLY_BUF = Resp.encodeError(new Error("READONLY You can't write against a read only replica."));
 
 /** Time a client has to confirm the end of its connection, in ms */
 const CLOSE_TIMEOUT = 500;
@@ -70,6 +84,8 @@ export class RedisHandler extends EventEmitter {
     private readonly writeQueue: WriteQueueElement[] = [];
     private responseId: number = 0;
     private readonly resp: Resp;
+    // the change that is just being executed, if its answer may have to wait
+    private changeId: ResponseId = null;
 
     /**
      * Initialize and register all data handlers to send out events on new commands
@@ -204,7 +220,13 @@ export class RedisHandler extends EventEmitter {
         }
 
         if (this.listenerCount(command) !== 0) {
+            const isChange = !!this.options.writeCommands?.includes(command);
             setImmediate(() => {
+                if (isChange && this.options.isReadOnly?.()) {
+                    this._refuse(responseId);
+                    return;
+                }
+                this.changeId = isChange ? responseId : null;
                 try {
                     this.emit(command, data, responseId);
                 } catch (e) {
@@ -216,6 +238,8 @@ export class RedisHandler extends EventEmitter {
                     // take the whole database server with it. Answering with an error keeps the
                     // failure where it belongs -- with the command that caused it.
                     this.sendError(responseId, e instanceof Error ? e : new Error(String(e)));
+                } finally {
+                    this.changeId = null;
                 }
             });
         } else {
@@ -307,7 +331,31 @@ export class RedisHandler extends EventEmitter {
             data = Resp.encodeError(new Error(`INVALID RESPONSE: ${JSON.stringify(data)}`));
         }
 
+        // every command that changes something answers before its handler returns
+        const copied = responseId === this.changeId ? this.options.waitForCopy?.() : null;
+        if (copied) {
+            copied.then(
+                () => this._sendQueued(responseId, data),
+                () => this._sendQueued(responseId, READ_ONLY_BUF),
+            );
+            return;
+        }
         setImmediate(() => this._sendQueued(responseId, data));
+    }
+
+    /**
+     * Refuse a change
+     *
+     * @param responseId ID of the response
+     */
+    private _refuse(responseId: ResponseId): void {
+        const index = this.activeMultiCalls.findIndex(({ responseIds }) => responseIds.includes(responseId));
+        if (index === -1) {
+            this._sendQueued(responseId, READ_ONLY_BUF);
+        } else {
+            this.activeMultiCalls[index].isRefused = true;
+            this._handleMultiResponse(responseId, index, READ_ONLY_BUF);
+        }
     }
 
     /**
@@ -550,11 +598,24 @@ export class RedisHandler extends EventEmitter {
     _sendExecResponse(multiObj: FullMultiCallElement): void {
         // collect all 'QUEUED' answers
         const queuedStrArr = new Array(multiObj.responseCount).fill(QUEUED_STR_BUF);
+        const send = (result: Buffer): void =>
+            this._sendQueued(multiObj.execId, Buffer.concat([OK_STR_BUF, ...queuedStrArr, result]));
 
-        this._sendQueued(
-            multiObj.execId,
-            Buffer.concat([OK_STR_BUF, ...queuedStrArr, Resp.encodeArray(Array.from(multiObj.responseMap.values()))]),
-        );
+        if (multiObj.isRefused) {
+            // the whole transaction fails, a client may not look at the result of every command
+            send(READ_ONLY_BUF);
+            return;
+        }
+        const result = Resp.encodeArray(Array.from(multiObj.responseMap.values()));
+        const copied = multiObj.hasChange ? this.options.waitForCopy?.() : null;
+        if (copied) {
+            copied.then(
+                () => send(result),
+                () => send(READ_ONLY_BUF),
+            );
+        } else {
+            send(result);
+        }
     }
 
     /**
@@ -567,6 +628,9 @@ export class RedisHandler extends EventEmitter {
     _handleMultiResponse(responseId: ResponseId, index: number, buf: Buffer): void {
         this.activeMultiCalls[index].responseMap.set(responseId, buf);
         this.activeMultiCalls[index].responseCount++;
+        if (responseId === this.changeId) {
+            this.activeMultiCalls[index].hasChange = true;
+        }
         if (
             this.activeMultiCalls[index].execCalled &&
             this.activeMultiCalls[index].responseCount === this.activeMultiCalls[index].responseIds.length

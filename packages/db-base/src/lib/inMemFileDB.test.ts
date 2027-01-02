@@ -277,3 +277,41 @@ describe('InMemoryFileDB backup options', () => {
         assert.deepEqual(warnings, []);
     });
 });
+
+describe('InMemoryFileDB.saveState', () => {
+    it('waits for a save that is running, e.g. the one of the timer at the end of the process', async () => {
+        const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'inMemFileDB-'));
+        const errors: string[] = [];
+        const db = new TestDB({
+            connection: {
+                host: '127.0.0.1',
+                port: 0,
+                options: {} as any,
+                dataDir,
+                backup: { disabled: true, files: 0, hours: 0, period: 0, path: '' },
+            },
+            fileDB: { fileName: 'test.json', backupDirName: 'backup' },
+            logger: {
+                silly: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: (msg: string) => errors.push(msg),
+            },
+            connected: () => {},
+        });
+        try {
+            (db as any).dataset = { a: { val: 1 } };
+            await db.saveState();
+            const byTimer = [db.saveState(), db.saveState()];
+            (db as any).dataset = { a: { val: 2 } };
+            (db as any).stateTimer = setTimeout(() => {}, 10_000);
+            await db.destroy();
+            await Promise.all(byTimer);
+            assert.deepEqual(errors, []);
+            assert.deepEqual(JSON.parse(await fs.readFile(path.join(dataDir, 'test.json'), 'utf8')), { a: { val: 2 } });
+        } finally {
+            await fs.rm(dataDir, { recursive: true, force: true });
+        }
+    });
+});

@@ -5,6 +5,7 @@ import type { IoPackageFile, PluginHandler } from '@iobroker/plugin-base';
 import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
 import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { InstanceManager } from '@/lib/controller/instances/instanceManager.js';
+import type { PairStatusReporter } from '@/lib/redundancy/pairStatusReporter.js';
 import type { MessageBus } from '@/lib/controller/messages/messageBus.js';
 import type { HostMessageHandler } from '@/lib/controller/messages/hostMessageHandler.js';
 import type { HostStatusReporter } from '@/lib/controller/host/hostStatusReporter.js';
@@ -39,6 +40,8 @@ export interface StateChangeRouterDeps {
     messageHandler: HostMessageHandler;
     /** Receives a changed disk warning level */
     status: HostStatusReporter;
+    /** Gives the role to the other host of a redundant pair, missing if this host works alone */
+    pairStatus?: Pick<PairStatusReporter, 'handleMoveState'>;
     /** Enables and disables the plugins of this host */
     pluginHandler: InstanceType<typeof PluginHandler>;
     /** The counters of the received states */
@@ -90,6 +93,8 @@ export async function handleStateChange(
                     .catch(e => logger.error(`${hostLogPrefix} Cannot process message: ${e.message}`));
             }
         }
+    } else if (id === `${hostObjectPrefix}.redundancy.move`) {
+        await deps.pairStatus?.handleMoveState(stateOrMessage as ioBroker.State | null);
     } else if (!isCompactGroupController && id.match(/^system.adapter.[^.]+\.\d+\.alive$/)) {
         const state = stateOrMessage as ioBroker.State;
         // If this system.adapter.NAME.0.alive, only main controller is handling this

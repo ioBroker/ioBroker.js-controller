@@ -183,8 +183,7 @@ export class StatesInMemoryJsonlDB<THandler extends SubscriptionClient> extends 
             },
         }) as unknown as Record<string, ioBroker.State | Record<string, string>>;
 
-        // the states that would have expired while the database was closed, see the file database
-        this._expireAll();
+        this._onOpen();
 
         if (this.settings.backup?.period && !this.settings.backup.disabled) {
             this._backupInterval = setInterval(() => {

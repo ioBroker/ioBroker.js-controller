@@ -373,11 +373,27 @@ export async function exitApplicationSave(exitCode?: number): Promise<never> {
 }
 
 /**
+ * Whether this host is the slave of a redundant pair. Nobody can change its databases, and the plugins would do it
+ *
+ * @param config parsed content of iobroker.json
+ */
+async function isSlave(config: Pick<ioBroker.IoBrokerJson, 'redundancy'>): Promise<boolean> {
+    if (!config.redundancy?.enabled) {
+        return false;
+    }
+    const master = await states!.getState(`system.host.${tools.getHostName()}.redundancy.master`);
+    return !!master?.val && master.val !== config.redundancy.main.address;
+}
+
+/**
  * Initialize plugins from io-pack and config json
  *
  * @param config - parsed content of iobroker.json
  */
-function initializePlugins(config: Record<string, any>): Promise<void> {
+async function initializePlugins(config: Record<string, any>): Promise<void> {
+    if (await isSlave(config)) {
+        return;
+    }
     const ioPackage = fs.readJsonSync(path.join(tools.getControllerDir(), 'io-package.json'));
     const packageJson = fs.readJsonSync(path.join(tools.getControllerDir(), 'package.json'));
     const hostname = tools.getHostName();

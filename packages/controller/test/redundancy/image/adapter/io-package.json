@@ -1,0 +1,37 @@
+{
+    "common": {
+        "name": "pairtest",
+        "version": "1.0.0",
+        "news": { "1.0.0": { "en": "Test adapter", "de": "Testadapter" } },
+        "titleLang": { "en": "Pair test", "de": "Pair-Test" },
+        "desc": { "en": "Controls the device of the pair test", "de": "Steuert das Gerät des Pair-Tests" },
+        "authors": ["bluefox <dogafox@gmail.com>"],
+        "platform": "Javascript/Node.js",
+        "mode": "daemon",
+        "type": "utility",
+        "tier": 3,
+        "enabled": true,
+        "messagebox": true,
+        "loglevel": "info",
+        "licenseInformation": { "license": "MIT", "type": "free" },
+        "redundancy": { "supportedModes": ["cold", "warm", "hot", "none"], "hostSpecific": ["place"] },
+        "adminUI": { "config": "none" }
+    },
+    "native": { "place": "" },
+    "objects": [],
+    "instanceObjects": [
+        { "_id": "", "type": "meta", "common": { "name": "Files", "type": "meta.user" }, "native": {} },
+        {
+            "_id": "expires",
+            "type": "state",
+            "common": { "name": "Expires", "type": "number", "role": "value", "read": true, "write": false },
+            "native": {}
+        },
+        {
+            "_id": "counter",
+            "type": "state",
+            "common": { "name": "Counter", "type": "number", "role": "value", "read": true, "write": false },
+            "native": {}
+        }
+    ]
+}

@@ -243,6 +243,11 @@ export class MessagingManager extends AdapterContextBase {
             return;
         }
 
+        if (!this.isSlave && this.hostReady && hostName === `system.host.${this.host}`) {
+            // this instance was faster than the controller after the change of the role, its message would be lost
+            await this.hostReady;
+        }
+
         if (expectReply) {
             return this.#registerReply(states, hostName, obj, options);
         }

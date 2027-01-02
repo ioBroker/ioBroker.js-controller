@@ -17,6 +17,7 @@ import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { BlocklistManager } from '@/lib/blocklistManager.js';
 import type { AdapterAutoUpgradeManager } from '@/lib/adapterAutoUpgradeManager.js';
 import type { ControllerLogger } from '@/lib/controller/types.js';
+import { checkMayRestartSystem, restartSystem } from '@/lib/controller/host/systemRestart.js';
 import { DISTRO_INFO_DIR, getOsSupport, parseDistroInfoCsv, parseOsRelease } from '@/lib/controller/host/osSupport.js';
 
 // eslint-disable-next-line unicorn/prefer-module
@@ -243,7 +244,7 @@ function systemRebootSources(): RebootDetectionSources {
 /**
  * Whether the system has to be restarted, on Linux outside of Docker, else null
  */
-async function detectSystemRebootRequired(): Promise<RebootRequirement | null> {
+export async function detectSystemRebootRequired(): Promise<RebootRequirement | null> {
     if (process.platform !== 'linux' || tools.isDocker()) {
         return null;
     }
@@ -393,6 +394,108 @@ export interface SystemChecksOptions {
     createPacketManager?: () => OsPacketManager;
     /** The client of iob-docker-agent, in Docker: while an agent serves the container, it reports newer images */
     dockerAgent?: { isAgentAvailable(): boolean };
+}
+
+/**
+ * Start a detached process of the upgrade manager
+ * Handles Docker installation accordingly
+ *
+ * @param options Arguments passed to the UpgradeManager process
+ * @param hostname Name of this host
+ */
+export async function startUpgradeManager(options: UpgradeArguments, hostname: string): Promise<void> {
+    const { version, adminInstance, uid, gid } = options;
+    validateControllerUpgradeArguments(version, adminInstance);
+    const upgradeProcessPath = require.resolve('../../upgradeManager');
+
+    if (process.platform === 'win32') {
+        const windowsService = getWindowsServiceInstallation();
+        if (!windowsService) {
+            throw new Error('Cannot start controller upgrade: no WinSW service installation found');
+        }
+
+        const daemonDir = path.dirname(windowsService.executable);
+        const helperServiceId = `iob_controller_upgrade_${hostname.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
+        const helperConfig = path.join(daemonDir, `${helperServiceId}.xml`);
+        const rootDir = tools.getRootDir();
+        const helperXml = `<service>
+    <id>${escapeWindowsServiceXml(helperServiceId)}</id>
+    <name>${escapeWindowsServiceXml(`ioBroker controller upgrade (${hostname})`)}</name>
+    <description>Temporary service for an ioBroker js-controller upgrade</description>
+    <executable>${escapeWindowsServiceXml(process.execPath)}</executable>
+    <arguments>&quot;${escapeWindowsServiceXml(upgradeProcessPath)}&quot; ${escapeWindowsServiceXml(version)} ${escapeWindowsServiceXml(adminInstance)} ${escapeWindowsServiceXml(uid)} ${escapeWindowsServiceXml(gid)}</arguments>
+    <workingdirectory>${escapeWindowsServiceXml(rootDir)}</workingdirectory>
+    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_SERVICE" value="${escapeWindowsServiceXml(helperServiceId)}"/>
+    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_CONFIG" value="${escapeWindowsServiceXml(helperConfig)}"/>
+    <env name="IOBROKER_WINDOWS_MAIN_SERVICE_CONFIG" value="${escapeWindowsServiceXml(windowsService.config)}"/>
+    <env name="IOBROKER_ROOT_DIR" value="${escapeWindowsServiceXml(rootDir)}"/>
+    <log mode="none"/>
+    <stoptimeout>30sec</stoptimeout>
+</service>
+`;
+
+        await removeStaleWindowsUpgradeHelper(helperServiceId, helperConfig);
+        await fs.writeFile(helperConfig, helperXml, 'utf8');
+        let installed = false;
+
+        try {
+            await execFileAsync(windowsService.executable, ['install', helperConfig, '--no-elevate'], {
+                cwd: daemonDir,
+            });
+            installed = true;
+            await execFileAsync(windowsService.executable, ['start', helperConfig, '--no-elevate'], {
+                cwd: daemonDir,
+            });
+        } catch (e) {
+            if (installed) {
+                try {
+                    await execFileAsync(windowsService.executable, ['uninstall', helperConfig, '--no-elevate'], {
+                        cwd: daemonDir,
+                    });
+                } catch {
+                    // Keep the original error
+                }
+            }
+            await fs.remove(helperConfig);
+            throw e;
+        }
+        return;
+    }
+
+    let upgradeProcess: cp.ChildProcess;
+
+    const isSystemd = await tools.isIoBrokerInstalledAsSystemd();
+
+    if (isSystemd) {
+        upgradeProcess = spawn(
+            'sudo',
+            [
+                'systemd-run',
+                '--no-ask-password',
+                process.execPath,
+                upgradeProcessPath,
+                version,
+                adminInstance.toString(),
+                uid.toString(),
+                gid.toString(),
+            ],
+            {
+                detached: true,
+                stdio: 'ignore',
+            },
+        );
+    } else {
+        upgradeProcess = spawn(
+            process.execPath,
+            [upgradeProcessPath, version, adminInstance.toString(), uid.toString(), gid.toString()],
+            {
+                detached: true,
+                stdio: 'ignore',
+            },
+        );
+    }
+
+    upgradeProcess.unref();
 }
 
 /**
@@ -679,143 +782,23 @@ export class SystemChecks {
         }
     }
 
-    /**
-     * Throws if ioBroker cannot restart the system here: only on Linux, not in Docker, and only if the user of
-     * ioBroker may run `reboot` as root (root itself, or `sudo -n reboot` without a password)
-     */
-    async checkMayReboot(): Promise<void> {
-        if (process.platform !== 'linux') {
-            throw new Error('The system can only be restarted from ioBroker on Linux');
-        }
-        if (tools.isDocker()) {
-            throw new Error('In Docker the container is restarted from outside, not from ioBroker');
-        }
-        if (process.getuid?.() === 0) {
-            return;
-        }
-        try {
-            // lists the command if it is allowed, else exits with 1; -n: never asks for a password
-            await execFileAsync('sudo', ['-n', '-l', 'reboot']);
-        } catch {
-            throw new Error('The user of ioBroker may not restart the system ("sudo -n reboot" is not allowed)');
-        }
+    /** Throws if ioBroker cannot restart the system here, see {@link checkMayRestartSystem} */
+    checkMayReboot(): Promise<void> {
+        return checkMayRestartSystem();
     }
 
-    /**
-     * Restarts the system with `reboot`, after {@link checkMayReboot}. The system stops the service of ioBroker as on
-     * every shutdown, so the instances are stopped as usual.
-     */
+    /** Restarts the system, see {@link restartSystem} */
     rebootSystem(): void {
-        const [file, args] = process.getuid?.() === 0 ? ['reboot', []] : ['sudo', ['-n', 'reboot']];
-        const child = spawn(file, args, { detached: true, stdio: 'ignore' });
-        child.on('error', e => this.#logger.error(`${this.#hostLogPrefix} Cannot restart the system: ${e.message}`));
-        child.on('exit', code => {
-            if (code) {
-                this.#logger.error(`${this.#hostLogPrefix} Cannot restart the system: "reboot" exited with ${code}`);
-            }
-        });
-        child.unref();
+        restartSystem(reason => this.#logger.error(`${this.#hostLogPrefix} Cannot restart the system: ${reason}`));
     }
 
     /**
-     * Start a detached process of the upgrade manager
-     * Handles Docker installation accordingly
+     * Start a detached process of the upgrade manager, see {@link startUpgradeManager}
      *
      * @param options Arguments passed to the UpgradeManager process
      */
-    async startUpgradeManager(options: UpgradeArguments): Promise<void> {
-        const { version, adminInstance, uid, gid } = options;
-        validateControllerUpgradeArguments(version, adminInstance);
-        const upgradeProcessPath = require.resolve('../../upgradeManager');
-
-        if (process.platform === 'win32') {
-            const windowsService = getWindowsServiceInstallation();
-            if (!windowsService) {
-                throw new Error('Cannot start controller upgrade: no WinSW service installation found');
-            }
-
-            const daemonDir = path.dirname(windowsService.executable);
-            const helperServiceId = `iob_controller_upgrade_${this.#hostname.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
-            const helperConfig = path.join(daemonDir, `${helperServiceId}.xml`);
-            const rootDir = tools.getRootDir();
-            const helperXml = `<service>
-    <id>${escapeWindowsServiceXml(helperServiceId)}</id>
-    <name>${escapeWindowsServiceXml(`ioBroker controller upgrade (${this.#hostname})`)}</name>
-    <description>Temporary service for an ioBroker js-controller upgrade</description>
-    <executable>${escapeWindowsServiceXml(process.execPath)}</executable>
-    <arguments>&quot;${escapeWindowsServiceXml(upgradeProcessPath)}&quot; ${escapeWindowsServiceXml(version)} ${escapeWindowsServiceXml(adminInstance)} ${escapeWindowsServiceXml(uid)} ${escapeWindowsServiceXml(gid)}</arguments>
-    <workingdirectory>${escapeWindowsServiceXml(rootDir)}</workingdirectory>
-    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_SERVICE" value="${escapeWindowsServiceXml(helperServiceId)}"/>
-    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_CONFIG" value="${escapeWindowsServiceXml(helperConfig)}"/>
-    <env name="IOBROKER_WINDOWS_MAIN_SERVICE_CONFIG" value="${escapeWindowsServiceXml(windowsService.config)}"/>
-    <env name="IOBROKER_ROOT_DIR" value="${escapeWindowsServiceXml(rootDir)}"/>
-    <log mode="none"/>
-    <stoptimeout>30sec</stoptimeout>
-</service>
-`;
-
-            await removeStaleWindowsUpgradeHelper(helperServiceId, helperConfig);
-            await fs.writeFile(helperConfig, helperXml, 'utf8');
-            let installed = false;
-
-            try {
-                await execFileAsync(windowsService.executable, ['install', helperConfig, '--no-elevate'], {
-                    cwd: daemonDir,
-                });
-                installed = true;
-                await execFileAsync(windowsService.executable, ['start', helperConfig, '--no-elevate'], {
-                    cwd: daemonDir,
-                });
-            } catch (e) {
-                if (installed) {
-                    try {
-                        await execFileAsync(windowsService.executable, ['uninstall', helperConfig, '--no-elevate'], {
-                            cwd: daemonDir,
-                        });
-                    } catch {
-                        // Keep the original error
-                    }
-                }
-                await fs.remove(helperConfig);
-                throw e;
-            }
-            return;
-        }
-
-        let upgradeProcess: cp.ChildProcess;
-
-        const isSystemd = await tools.isIoBrokerInstalledAsSystemd();
-
-        if (isSystemd) {
-            upgradeProcess = spawn(
-                'sudo',
-                [
-                    'systemd-run',
-                    '--no-ask-password',
-                    process.execPath,
-                    upgradeProcessPath,
-                    version,
-                    adminInstance.toString(),
-                    uid.toString(),
-                    gid.toString(),
-                ],
-                {
-                    detached: true,
-                    stdio: 'ignore',
-                },
-            );
-        } else {
-            upgradeProcess = spawn(
-                process.execPath,
-                [upgradeProcessPath, version, adminInstance.toString(), uid.toString(), gid.toString()],
-                {
-                    detached: true,
-                    stdio: 'ignore',
-                },
-            );
-        }
-
-        upgradeProcess.unref();
+    startUpgradeManager(options: UpgradeArguments): Promise<void> {
+        return startUpgradeManager(options, this.#hostname);
     }
 
     /**

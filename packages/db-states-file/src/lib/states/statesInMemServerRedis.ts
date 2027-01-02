@@ -563,6 +563,9 @@ export class StatesInMemoryServer extends StatesInMemoryFileDB<RedisHandlerInter
             logScope: `${this.namespace} States`,
             handleAsBuffers: true,
             enhancedLogging: this.settings.connection.enhancedLogging,
+            writeCommands: ['set', 'setex', 'del'],
+            isReadOnly: () => this.isReadOnly,
+            waitForCopy: () => this.waitForCopy?.() ?? null,
         };
         const handler = new RedisHandler(socket, options);
         this._socketEvents(handler);

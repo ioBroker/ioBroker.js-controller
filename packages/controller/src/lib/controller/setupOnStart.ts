@@ -168,9 +168,9 @@ export async function setupOnStart(options: SetupOnStartOptions): Promise<void> 
  * @param installedVersion the installed version of the controller
  * @param reason why it has to run
  */
-async function runAndLog(
+export async function runAndLog(
     log: SetupOnStartLogger,
-    options: SetupOnStartOptions,
+    options: Pick<SetupOnStartOptions, 'hostLogPrefix' | 'runSetupFirst'>,
     installedVersion: string,
     reason: string,
 ): Promise<void> {

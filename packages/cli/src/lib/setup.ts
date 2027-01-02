@@ -18,6 +18,7 @@ import { CLILogs } from '@/lib/cli/cliLogs.js';
 import { CLIProcess } from '@/lib/cli/cliProcess.js';
 import { CLIMessage } from '@/lib/cli/cliMessage.js';
 import { CLIMove } from '@/lib/cli/cliMove.js';
+import { CLIRedundancy, getMasterOfSlave, isMasterCommand } from '@/lib/cli/cliRedundancy.js';
 import { CLIPlugin } from '@/lib/cli/cliPlugin.js';
 import { error as CLIError } from '@/lib/cli/messages.js';
 import type { CLICommandContext, CLICommandOptions, ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
@@ -182,6 +183,51 @@ function initYargs(): ReturnType<typeof yargs> {
                 type: 'boolean',
                 alias: 'f',
             },
+        })
+        .command('redundancy', 'Two hosts that work as one system', yargs => {
+            yargs
+                .command(
+                    'setup',
+                    'Make this host a part of a redundant pair. Shows the command for the other host afterwards',
+                    {
+                        shared: {
+                            describe: 'Address the devices use, e.g. 192.168.1.10. No other device may have it',
+                            type: 'string',
+                        },
+                        partner: { describe: 'Address of the other host', type: 'string' },
+                        address: { describe: 'Address of this host, if it has several ones', type: 'string' },
+                        router: { describe: 'Address of the router, if it is not the default one', type: 'string' },
+                        direct: { describe: 'Address of this host on the direct line', type: 'string' },
+                        'direct-partner': {
+                            describe: 'Address of the other host on the direct line',
+                            type: 'string',
+                        },
+                        serial: {
+                            describe: 'Serial port of this host if the direct line is a serial one, e.g. /dev/serial0',
+                            type: 'string',
+                        },
+                        join: { describe: 'This host gets the data of the other one', type: 'boolean' },
+                        key: { describe: 'Key of the pair, only to join', type: 'string' },
+                        hostname: {
+                            describe: 'Common name of both hosts, if it is not the one of the first host',
+                            type: 'string',
+                        },
+                    },
+                )
+                .command('service', 'Print the systemd service of the redundancy agent', {})
+                .command('status', 'Show the state of the pair', {})
+                .command('move', 'Make the other host the master', {})
+                .command(
+                    'restart [both|master|slave]',
+                    'Restart the systems of both hosts one after another, so one of them always works',
+                    {},
+                )
+                .command(
+                    'takeover',
+                    'Make this host the master although it does not have all data, e.g. if the other one is broken',
+                    {},
+                )
+                .command('disable', 'End the pair. This host goes on alone, the other one does not start anymore', {});
         })
         .command('update [<repositoryUrl>]', 'Update repository and list adapters', {
             updatable: {
@@ -600,6 +646,15 @@ async function processCommand(
     debug(`commandOptions: ${JSON.stringify(commandOptions)}`);
     debug(`args: ${JSON.stringify(args)}`);
 
+    const master = isMasterCommand(command, args) ? await getMasterOfSlave() : null;
+    if (master) {
+        console.error(
+            `This host is the slave of a redundant pair, it gets all adapters from the master. Please run the command there: ${master}`,
+        );
+        callback(EXIT_CODES.INVALID_ARGUMENTS);
+        return;
+    }
+
     switch (command) {
         case 'start':
         case 'stop': {
@@ -700,6 +755,12 @@ async function processCommand(
         case 'move': {
             const moveCommand = new CLIMove(commandOptions);
             moveCommand.execute(args);
+            break;
+        }
+
+        case 'redundancy': {
+            const redundancyCommand = new CLIRedundancy(commandOptions);
+            redundancyCommand.execute(args);
             break;
         }
 

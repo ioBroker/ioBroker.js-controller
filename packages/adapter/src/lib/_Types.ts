@@ -1,3 +1,154 @@
+/** Role of the host an instance runs on. `single` is a host that does not belong to a redundant pair */
+export type RedundancyRole = 'single' | 'master' | 'slave';
+
+/** The last changes of a state, see `adapter.redundancy.rememberChanges()` */
+export interface RememberedChanges {
+    /** Since when there are all changes, in ms. Older ones are missing */
+    since: number;
+    /** The changes, the oldest one first */
+    states: ioBroker.State[];
+    /** The last change before `since`. Missing if this host has not seen one */
+    before?: ioBroker.State;
+}
+
+/** The values of a state in the database of a host, see {@link RecordStore} */
+export interface RecordedSeries {
+    /** ID, it is the same on both hosts */
+    id: string;
+    /** Everything else the other host needs to store the values, e.g. their type */
+    [attribute: string]: unknown;
+}
+
+/** One of its values */
+export interface RecordedValue {
+    /** Time in ms */
+    ts: number;
+    /** Everything else that is stored with it, as JSON */
+    [attribute: string]: unknown;
+}
+
+/** Access to the values an instance has recorded on this host, see `adapter.redundancy.syncRecords()` */
+export interface RecordStore {
+    /** Get all states with values, also the ones that are not recorded anymore */
+    getSeries(): Promise<RecordedSeries[]>;
+    /**
+     * Get the values of a state in the order of their time, for the other host. Values that are only in the memory belong
+     * to them
+     *
+     * @param id ID of the state
+     * @param start time of the first value
+     * @param end time of the last value, it belongs to them
+     * @param limit number of values. If there are fewer, there are no more until `end`
+     */
+    read(id: string, start: number, end: number, limit: number): Promise<RecordedValue[]>;
+    /**
+     * Store values of the other host. This host can have some of them already, and they must not be there twice then
+     *
+     * @param series the state as the other host has described it. This host may not know it yet
+     * @param values the values in the order of their time
+     */
+    write(series: RecordedSeries, values: RecordedValue[]): Promise<void>;
+    /** Until when all values are stored, in ms. Without a buffer that is now, else the time before its first value */
+    getStoredUntil(): number;
+    /**
+     * From when on this host has all values after its start, in ms. Absent: from the call of `syncRecords()`. E.g. an
+     * instance that stores mean values does not know the whole interval in which it was started. The values until then
+     * are copied as soon as this time is over. It is called again if the clock was behind at the start
+     */
+    getCompleteFrom?(): number;
+    /**
+     * Whether the database was created at this start of the instance, so this host is missing everything, also if it is
+     * the master. E.g. a new disk, or a container without its volume
+     */
+    isNew?(): boolean;
+    /**
+     * Called before the first values of a state are written. E.g. an adapter that stores `null` at its start and end can
+     * remove it, as there are values for this time now
+     *
+     * @param series the state
+     * @param start start of the time this host is missing
+     * @param end end of this time
+     */
+    beforeFill?(series: RecordedSeries, start: number, end: number): Promise<void>;
+    /**
+     * Do a change of the other host, see `changeRecords()`
+     *
+     * @param change the change
+     */
+    applyChange?(change: any): Promise<void>;
+}
+
+/** What an adapter can know about the redundant pair its host belongs to */
+export interface AdapterRedundancyInfo {
+    /** Role of the host this instance runs on */
+    readonly role: RedundancyRole;
+    /**
+     * Whether this instance may control its devices. Always `true` on a host that does not belong to a redundant pair.
+     *
+     * An adapter with the modes `warm` or `hot` has to check it directly before everything it sends. It can be `false`
+     * on the master too, for a moment: if the host was hanging, the other one has taken over meanwhile
+     */
+    readonly active: boolean;
+    /** Address the devices know, it is always on the master. `null` on a host that does not belong to a redundant pair */
+    readonly sharedAddress: string | null;
+    /** Own address of this host, it is different on both hosts. `null` on a host that does not belong to a redundant pair */
+    readonly ownAddress: string | null;
+    /**
+     * Wait until the host of this instance is the master. On the master and on a host that does not belong to a
+     * redundant pair it does not wait at all. With it an adapter supports the mode `warm`: everything before is done on
+     * the slave too, and everything that opens a port or a connection comes after it
+     */
+    whenActive(): Promise<void>;
+    /**
+     * Get the changes with `ack: false` on the slave too, e.g. for an instance that records them into a database of its
+     * own host. Without it `stateChange` is not called for them, as they are commands, and only the master executes them
+     */
+    receiveCommands(): void;
+    /**
+     * Remember the changes of all states that have settings for this instance (`common.custom`), as long as this host is
+     * the slave. This is for adapters that record values: what the instance on the master has only in its memory would
+     * be lost if it fails. Until {@link takeChanges} the event `stateChange` is not called for these states. On the
+     * master and on a host that does not belong to a redundant pair it does nothing
+     */
+    rememberChanges(): Promise<void>;
+    /**
+     * Get the changes since {@link rememberChanges}, also the ones with `ack: false`, but not more than the last 20
+     * minutes. The instance calls it once, as soon as it is ready for the event `stateChange`. The master has already
+     * stored most of them
+     *
+     * @returns the changes per state. It is empty if this instance has not been on the slave
+     */
+    takeChanges(): Record<string, RememberedChanges>;
+    /**
+     * Whether the user has set another value on each host for a setting of this instance, e.g. the address of the
+     * database. Then both hosts have an own one. Always `false` on a host that does not belong to a redundant pair
+     *
+     * @param setting name of the attribute of `native`. A dot leads into an object: `params.comName`
+     */
+    isHostSpecific(setting: string): boolean;
+    /**
+     * Start the containers of the plugin `docker` on the slave too, e.g. a database each host needs. Otherwise they are
+     * started as soon as the host is the master. On the master they are running already, so it does nothing there
+     */
+    startContainers(): Promise<void>;
+    /**
+     * Keep the values the same that this instance records into databases of both hosts. Each instance records by itself on
+     * its host, also on the slave. js-controller remembers when a host was off, and gets the values of this time from the
+     * other one as soon as both are there. The instance calls it once, as soon as it records and its database is ready.
+     * On a host that does not belong to a redundant pair it does nothing
+     *
+     * @param store access to the values of this host
+     */
+    syncRecords(store: RecordStore): void;
+    /**
+     * Tell the other host that a value was stored, changed or deleted with a message, as only the instance on the master
+     * gets it. If the other host is off, it gets the change later. Does nothing without `syncRecords()`
+     *
+     * @param change what `applyChange` of the store needs, as JSON
+     */
+    changeRecords(change: unknown): void;
+}
+
 /** Options passed to the adapter constructor */
 export interface AdapterOptions {
     /** Called with the current subscriptions whenever they change */
@@ -42,6 +193,8 @@ export interface AdapterOptions {
     stateChange?: ioBroker.StateChangeHandler;
     /** callback function (id, file) that will be called if the file changed */
     fileChange?: ioBroker.FileChangeHandler;
+    /** callback function (role) that will be called if the host becomes the master of a redundant pair */
+    redundancyChange?: (role: RedundancyRole) => MaybePromise;
     /** callback function that will be called when a new UI client subscribes */
     uiClientSubscribe?: UserInterfaceClientSubscribeHandler;
     /** callback function that will be called when a new UI client unsubscribes */

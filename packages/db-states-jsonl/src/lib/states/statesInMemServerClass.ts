@@ -19,10 +19,17 @@ export class StatesInMemoryServerClass extends StatesInRedisClient {
 
     /**
      * @param settings Settings for the states client and the in-memory server
+     * @param server A server that is already listening, to use it instead of starting one
      */
-    constructor(settings: StatesSettings) {
+    constructor(settings: StatesSettings, server?: StatesInMemoryServer) {
         settings.autoConnect = false; // delay Client connection to when we need it
         super(settings);
+
+        if (server) {
+            this.statesServer = server;
+            setImmediate(() => this.connectDb());
+            return;
+        }
 
         const serverSettings = {
             namespace: settings.namespace ? `${settings.namespace}-Server` : 'Server',

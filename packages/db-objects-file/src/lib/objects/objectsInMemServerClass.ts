@@ -19,10 +19,17 @@ export class ObjectsInMemoryServerClass extends ObjectsInRedisClient {
 
     /**
      * @param settings Settings for the objects client and the in-memory server
+     * @param server A server that is already listening, to use it instead of starting one
      */
-    constructor(settings: ObjectsSettings) {
+    constructor(settings: ObjectsSettings, server?: ObjectsInMemoryServer) {
         settings.autoConnect = false; // delay Client connection to when we need it
         super(settings);
+
+        if (server) {
+            this.objectsServer = server;
+            setImmediate(() => this.connectDb());
+            return;
+        }
 
         const serverSettings = {
             namespace: settings.namespace ? `${settings.namespace}-Server` : 'Server',

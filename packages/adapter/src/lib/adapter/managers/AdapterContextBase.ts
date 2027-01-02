@@ -84,6 +84,16 @@ export abstract class AdapterContextBase {
         return this.#ctx.uiMessagingController;
     }
 
+    /** The host does not hear this instance until then, `null` or `undefined` if it does */
+    protected get hostReady(): Promise<void> | null | undefined {
+        return this.#ctx.hostReady;
+    }
+
+    /** Whether this instance runs on the slave of a redundant pair */
+    protected get isSlave(): boolean | undefined {
+        return this.#ctx.isSlave;
+    }
+
     /** Increment the adapter's outbound-write counter. */
     protected countOutput(): void {
         this.#ctx.countOutput();

@@ -29,6 +29,7 @@ import type { ProcessCommandOptions } from '@/lib/cli/cliCommand.js';
 import { IoBrokerError } from '@/lib/setup/customError.js';
 import { dbConnect } from '@/lib/setup/dbConnection.js';
 import * as CLITools from '@/lib/cli/cliTools.js';
+import { sendToHostFromCli } from '@/lib/cli/cliTools.js';
 import { SYSTEM_ADAPTER_PREFIX } from '@iobroker/js-controller-common-db/constants';
 
 // eslint-disable-next-line unicorn/prefer-module
@@ -99,6 +100,9 @@ interface CreateInstanceOptions {
     host?: string;
     port?: number;
 }
+
+/** js-controller waits 2 minutes for the other host of a redundant pair, in ms */
+const OTHER_HOST_TIMEOUT = 130_000;
 
 /**
  * CLI command to install and download adapters and create their instances
@@ -356,9 +360,39 @@ export class Install {
         }
 
         try {
-            return await this._npmInstall({ npmUrl, options, debug, isRetry: false });
+            const result = await this._npmInstall({ npmUrl, options, debug, isRetry: false });
+            if (result && !options.stopDb) {
+                await this.#copyToOtherHost();
+            }
+            return result;
         } catch (e) {
             console.error(`Could not install ${npmUrl}: ${e.message}`);
+        }
+    }
+
+    /**
+     * On a redundant pair the other host copies the installed adapter. It has to be there before the database says that
+     * this version is used: if this host fails, the other one goes on with its own files
+     */
+    async #copyToOtherHost(): Promise<void> {
+        const { redundancy } = (await fs.readJSON(tools.getConfigFileName())) as ioBroker.IoBrokerJson;
+        const host = `system.host.${hostname}`;
+        if (!redundancy?.enabled || !(await this.states.getState(`${host}.alive`))?.val) {
+            return;
+        }
+        console.log(`Copying the installed packages to the other host ${redundancy.main.partner}...`);
+        const start = Date.now();
+        const answer = await sendToHostFromCli<{ result?: 'ok'; error?: string }>(
+            this.states,
+            host,
+            'redundancySyncAdapters',
+            null,
+            OTHER_HOST_TIMEOUT,
+        );
+        if (answer?.result) {
+            console.log(`The other host has them after ${((Date.now() - start) / 1_000).toFixed(1)} s`);
+        } else {
+            console.warn(`The other host does not have them yet: ${answer?.error ?? 'js-controller does not answer'}`);
         }
     }
 

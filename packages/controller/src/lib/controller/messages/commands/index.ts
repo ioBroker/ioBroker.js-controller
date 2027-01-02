@@ -9,6 +9,10 @@ import {
     type NotificationCommandsDeps,
 } from '@/lib/controller/messages/commands/notifications.js';
 import {
+    createRedundancyCommands,
+    type RedundancyCommandsDeps,
+} from '@/lib/controller/messages/commands/redundancy.js';
+import {
     createRepositoryCommands,
     type RepositoryCommandsDeps,
 } from '@/lib/controller/messages/commands/repository.js';
@@ -43,6 +47,8 @@ export interface HostCommandGroupDeps {
     multihost: MultihostCommandsDeps;
     /** What the commands for the notifications need */
     notifications: NotificationCommandsDeps;
+    /** What the commands for a redundant pair need */
+    redundancy: RedundancyCommandsDeps;
     /** What the commands for the adapter repositories need */
     repository: RepositoryCommandsDeps;
     /** What the commands for the used resources of this host need */
@@ -75,6 +81,7 @@ export function createHostCommands(deps: HostCommandGroupDeps): Record<string, H
         ...createSettingsCommands(deps.settings),
         ...createMultihostCommands(deps.multihost),
         ...createNotificationCommands(deps.notifications),
+        ...createRedundancyCommands(deps.redundancy),
         ...createRepositoryCommands(deps.repository),
         ...createResourceCommands(deps.resources),
         ...createMoveCommands(deps.move),

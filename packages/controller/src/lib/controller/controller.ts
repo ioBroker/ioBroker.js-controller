@@ -18,8 +18,8 @@ import {
 } from '@iobroker/js-controller-common';
 import { SYSTEM_ADAPTER_PREFIX, SYSTEM_HOST_PREFIX } from '@iobroker/js-controller-common-db/constants';
 import { PluginHandler, type PluginHandlerSettings, type IoPackageFile } from '@iobroker/plugin-base';
-import type { Client as ObjectsClient } from '@iobroker/db-objects-redis';
-import type { Client as StatesClient } from '@iobroker/db-states-redis';
+import type { Client as ObjectsClient, ObjectsSettings } from '@iobroker/db-objects-redis';
+import type { Client as StatesClient, StatesSettings } from '@iobroker/db-states-redis';
 import { Upload } from '@iobroker/js-controller-cli';
 import restart from '@/lib/restart.js';
 import { BlocklistManager } from '@/lib/blocklistManager.js';
@@ -54,11 +54,16 @@ import { PrimaryHostState } from '@/lib/controller/host/primaryHostState.js';
 import { AuditLogManager } from '@/lib/controller/host/auditLogManager.js';
 import { StateUsagesCollector } from '@/lib/controller/host/stateUsagesCollector.js';
 import type { ControllerLogger, RepoRequester, UploadTask } from '@/lib/controller/types.js';
+import { cleanUpFormerPair } from '@/lib/redundancy/formerPair.js';
+import { PairStatusReporter } from '@/lib/redundancy/pairStatusReporter.js';
+import type { RedundancyManager } from '@/lib/redundancy/redundancyManager.js';
 
 /** Options to create a controller */
 export interface ControllerOptions {
     /** The id of the compact group if this controller is a compact group controller */
     compactGroupId?: number;
+    /** Only if this host is the master of a redundant pair: its databases are open already */
+    redundancy?: RedundancyManager | null;
 }
 
 /**
@@ -93,6 +98,9 @@ export class Controller {
     readonly #compactGroup: number | null;
     /** Timestamp of the start of this controller */
     readonly #uptimeStart = Date.now();
+    /** Keeps the other host of a redundant pair up to date */
+    readonly #redundancy: RedundancyManager | null;
+    #pairStatus: PairStatusReporter | null = null;
 
     // ------------------------------------------------------------------------------------------------ runtime state
     /** The lifecycle state that the managers observe */
@@ -190,6 +198,14 @@ export class Controller {
         this.#ioPackage = fs.readJSONSync(path.join(tools.getControllerDir(), 'io-package.json'));
         this.#version = this.#ioPackage.common.version;
         this.#config = getConfig();
+        this.#redundancy = options.redundancy ?? null;
+        if (this.#redundancy) {
+            this.#redundancy.onLost = reason => {
+                this.#handleRoleLost(reason).catch(e =>
+                    this.#logger.error(`${this.#hostLogPrefix} Cannot stop after the role was lost: ${e.message}`),
+                );
+            };
+        }
 
         let hostObjectPrefix: ioBroker.ObjectIDs.Host = `${SYSTEM_HOST_PREFIX}${this.#hostname}`;
         let hostLogPrefix = `host.${this.#hostname}`;
@@ -348,10 +364,25 @@ export class Controller {
             logWriteErrors: (writes, errorText) => this.#logWriteErrors(writes, errorText),
             uploadAdapter: task => this.#uploadAdapter(task),
             requestRebuild: msg => this.#requestRebuild(msg),
+            standby: this.#redundancy?.standby,
+            instanceLink: this.#redundancy?.link,
             ...identity,
         };
 
         this.#instances = new InstanceManager(instanceOptions);
+
+        if (this.#redundancy) {
+            this.#pairStatus = new PairStatusReporter({
+                pair: this.#redundancy,
+                settings: this.#config.redundancy!,
+                states,
+                notificationHandler,
+                move: () => this.#restartSelf(),
+                logger: this.#logger,
+                logPrefix: this.#hostLogPrefix,
+                hostObjectPrefix: this.#hostObjectPrefix,
+            });
+        }
 
         this.#auditLog = new AuditLogManager({
             objects,
@@ -464,6 +495,14 @@ export class Controller {
                 logger,
                 hostLogPrefix,
             },
+            redundancy: {
+                pairStatus: this.#pairStatus ?? undefined,
+                pair: this.#redundancy ?? undefined,
+                restartSelf: () => this.#restartSelf(),
+                messages,
+                objects,
+                hostname,
+            },
             shell: { config: this.#config, messages, logger, hostLogPrefix },
             stateUsages: {
                 objects,
@@ -506,6 +545,7 @@ export class Controller {
             messages: this.#messages,
             messageHandler: this.#messageHandler,
             status: this.#status,
+            pairStatus: this.#pairStatus ?? undefined,
             pluginHandler: this.#pluginHandler!,
             statistics: this.#statistics,
             logRedirect: (isActive, id, reason) => this.#logRedirect(isActive, id, reason),
@@ -622,7 +662,8 @@ export class Controller {
      * @param onConnect Called once the states database is connected
      */
     #createStates(onConnect: () => void): void {
-        this.#states = new this.#StatesClass({
+        const StatesClass = this.#StatesClass as new (settings: StatesSettings, server?: unknown) => StatesClient;
+        const settings: StatesSettings = {
             namespace: this.#hostLogPrefix,
             connection: this.#config.states,
             logger: this.#logger,
@@ -678,7 +719,8 @@ export class Controller {
                     (this.#config.states.connectTimeout || 2000) + (!this.#isCompactGroupController ? 500 : 0),
                 );
             },
-        });
+        };
+        this.#states = new StatesClass(settings, this.#redundancy?.databases.states.server);
     }
 
     /**
@@ -687,7 +729,8 @@ export class Controller {
      * @param onConnect Called once the objects database is connected
      */
     #createObjects(onConnect: () => void): void {
-        this.#objects = new this.#ObjectsClass({
+        const ObjectsClass = this.#ObjectsClass as new (settings: ObjectsSettings, server?: unknown) => ObjectsClient;
+        const settings: ObjectsSettings = {
             namespace: this.#hostLogPrefix,
             connection: this.#config.objects,
             controller: true,
@@ -762,7 +805,8 @@ export class Controller {
                     );
                 }
             },
-        });
+        };
+        this.#objects = new ObjectsClass(settings, this.#redundancy?.databases.objects.server);
     }
 
     /**
@@ -808,6 +852,8 @@ export class Controller {
                 await this.#hostMeta!.checkHost();
                 await this.#multihost!.startMultihost(this.#config);
                 await this.#hostMeta!.setMeta();
+                this.#pairStatus?.start();
+                await this.#cleanUpFormerPair();
                 // after setMeta, because the UUID which is announced is created there
                 await this.#pairing!.start();
                 // before the instances start: what happened while the controller was not running is logged first
@@ -1059,6 +1105,7 @@ export class Controller {
 
         this.#ips?.close();
         this.#status?.close();
+        this.#pairStatus?.stop();
         this.#dbLossWatchdog?.stop();
         this.#dockerAgent?.stop();
 
@@ -1077,6 +1124,15 @@ export class Controller {
 
         await this.#pluginHandler?.destroyAll();
         this.#notificationHandler?.storeNotifications();
+
+        if (this.#redundancy) {
+            await this.#closeRedundantDatabases(this.#redundancy);
+            this.#logger.info(`${this.#hostLogPrefix} ${wasForced ? 'force terminating' : 'terminated'}`);
+            if (exitProcess) {
+                await this.#exit();
+            }
+            return;
+        }
 
         // A remote database may not answer at all, e.g. after a lost connection or with Redis stopped first: without a
         // deadline, each call below would wait for it until the service manager kills the process. A jsonl or file
@@ -1168,10 +1224,70 @@ export class Controller {
             this.#logDbNotAnswering();
         }
 
-        if (!exitProcess) {
+        if (exitProcess) {
+            await this.#exit();
+        }
+    }
+
+    /**
+     * This host is not the master of the redundant pair anymore: stop all instances at once and start again as the slave
+     *
+     * @param reason why
+     */
+    async #handleRoleLost(reason: string): Promise<void> {
+        if (this.#state.isStopping) {
             return;
         }
+        this.#logger.warn(
+            `${this.#hostLogPrefix} The other host becomes the master, stopping all instances: ${reason}`,
+        );
+        if (this.#connectTimeout) {
+            clearTimeout(this.#connectTimeout);
+            this.#connectTimeout = null;
+        }
+        await this.stop(true, false);
 
+        // nothing may control the devices anymore, the other host does it
+        for (const { process } of Object.values(this.#instances?.procs ?? {})) {
+            process?.kill('SIGKILL');
+        }
+        spawnControllerRestart(this.#logger, this.#hostLogPrefix);
+        await this.#exit();
+    }
+
+    /**
+     * Give the role to the other host with all changes, and close the databases
+     *
+     * @param redundancy the redundant pair
+     */
+    async #closeRedundantDatabases(redundancy: RedundancyManager): Promise<void> {
+        const states = this.#states;
+        if (redundancy.isMaster) {
+            await this.#auditLog
+                ?.close()
+                .catch(e => this.#logger.warn(`${this.#hostLogPrefix} Cannot write the audit log: ${e.message}`));
+            for (const [id, val] of [
+                ['alive', false],
+                ['pid', null],
+            ] as const) {
+                await states
+                    ?.setState(`${this.#hostObjectPrefix}.${id}`, { val, ack: true, from: this.#hostObjectPrefix })
+                    .catch(e => this.#logDbErrorOnStop(`Cannot write state "${id}": ${e.message}`));
+            }
+        }
+        await redundancy.handOver();
+        await redundancy.close();
+        // The clients close the servers too. Without them the controller has not started completely
+        if (this.#objects && states) {
+            await this.#objects.destroy();
+            await states.destroy();
+        } else {
+            await redundancy.destroyServers();
+        }
+    }
+
+    /** End the process */
+    async #exit(): Promise<void> {
         await wait(1_000);
 
         try {
@@ -1244,6 +1360,7 @@ export class Controller {
         }
 
         this.#initLogger();
+        this.#redundancy?.useLogger(this.#logger);
 
         // find our notifier transport
         // @ts-expect-error types do not seem to be perfect here
@@ -1588,6 +1705,25 @@ export class Controller {
                 `${this.#hostLogPrefix} Error while trying to update capabilities after detecting new Node.js version: ${e.message}`,
             );
         }
+    }
+
+    /** If the user has ended the redundant pair of this host, the instances go on as before. Has to run before they start */
+    async #cleanUpFormerPair(): Promise<void> {
+        const settings = this.#config.redundancy;
+        if (!settings || settings.enabled || this.#isCompactGroupController) {
+            return;
+        }
+        await cleanUpFormerPair({
+            settings,
+            objects: this.#objects!,
+            notificationHandler: this.#notificationHandler!,
+            hostname: this.#hostname,
+            hostObjectPrefix: this.#hostObjectPrefix,
+            logger: this.#logger,
+            logPrefix: this.#hostLogPrefix,
+        }).catch(e =>
+            this.#logger.error(`${this.#hostLogPrefix} Cannot clean up after the end of the pair: ${e.message}`),
+        );
     }
 
     /**

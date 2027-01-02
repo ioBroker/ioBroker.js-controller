@@ -9,8 +9,22 @@
 /// <reference types="@iobroker/types-dev" />
 
 import fs from 'fs-extra';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { InMemoryFileDB, type FileDbSettings, type MetaObject, type SubscriptionClient } from '@iobroker/db-base';
+import { isDeepStrictEqual } from 'node:util';
+import {
+    ChangeLog,
+    InMemoryFileDB,
+    META_ID,
+    type ChangeLogOptions,
+    type ChangePosition,
+    type EpochEnd,
+    type ChangeRecord,
+    type FileDbSettings,
+    type MetaObject,
+    type SnapshotEntry,
+    type SubscriptionClient,
+} from '@iobroker/db-base';
 import { tools } from '@iobroker/db-base';
 import { objectsUtils as utils } from '@iobroker/db-objects-redis';
 import deepClone from 'deep-clone';
@@ -59,6 +73,116 @@ export interface FileOptions {
     stats?: fs.Stats;
 }
 
+/** A change of the objects database, as it is sent to a copy on another host */
+export type ObjectChange =
+    | {
+          /** An object was written */
+          op: 'set';
+          /** ID of the object */
+          id: string;
+          /** The object as it is stored */
+          object: ioBroker.AnyObject | ioBroker.DesignObject | MetaObject;
+      }
+    | {
+          /** An object was deleted */
+          op: 'del';
+          /** ID of the object */
+          id: string;
+      }
+    | {
+          /** A meta value was written */
+          op: 'meta';
+          /** ID of the meta value */
+          id: string;
+          /** The value */
+          value: string;
+      }
+    | {
+          /** Nothing has changed, but a new master has started its epoch */
+          op: 'epoch';
+      };
+
+/**
+ * A change of the files, as it is sent to a copy on another host.
+ *
+ * It does not hold the content of a file: a few large files would push everything else out of the log. The content is
+ * read when the change is sent (`_getFileContent`) and can be newer than the change by then. That is fine, as the
+ * change that made it newer follows. For the same reason renaming is a deletion and new files, the old name is gone
+ */
+export type FileChange =
+    | {
+          /** A file was written */
+          op: 'write';
+          /** ID of the object owning the file */
+          id: string;
+          /** Name of the file */
+          name: string;
+          /** Owner, permissions, mime type, ... of the file, missing if the file is only known on the disk */
+          options?: FileOptions;
+      }
+    | {
+          /** Only owner, permissions, ... of a file were changed */
+          op: 'options';
+          /** ID of the object owning the file */
+          id: string;
+          /** Name of the file */
+          name: string;
+          /** Owner, permissions, mime type, ... of the file */
+          options: FileOptions;
+      }
+    | {
+          /** A file or directory was deleted */
+          op: 'unlink';
+          /** ID of the object owning the file */
+          id: string;
+          /** Name of the file or directory */
+          name: string;
+      }
+    | {
+          /** Nothing has changed, but a new master has started its epoch */
+          op: 'epoch';
+      };
+
+/** A file, as it is compared for a whole copy on another host */
+export interface FileInfo {
+    /** ID of the object owning the file */
+    id: string;
+    /** Name of the file */
+    name: string;
+    /** Owner, permissions, mime type, ... of the file, missing if the file is only known on the disk */
+    options?: FileOptions;
+    /** Hash of the content, missing if there is no such file on the disk but only its options */
+    hash?: string;
+}
+
+/** Name of the file with the options of all files of an ID */
+const OPTIONS_FILE = '_data.json';
+
+/**
+ * Get the paths of all files in a directory and its subdirectories
+ *
+ * @param dir the directory
+ */
+function getAllFiles(dir: string): string[] {
+    let results: string[] = [];
+    const list = fs.readdirSync(dir);
+    list.forEach(file => {
+        file = `${dir}/${file}`;
+        try {
+            if (fs.statSync(file).isDirectory()) {
+                /* Recurse into a subdirectory */
+                results = results.concat(getAllFiles(file));
+            } else {
+                /* Is a file */
+                results.push(file);
+            }
+        } catch {
+            // nobody can read it, e.g. a link to something that does not exist anymore. The others count
+        }
+    });
+    return results;
+}
+
 /**
  * Whether a file is the given one or belongs to the given directory, not to a sibling with the same prefix
  * (e.g. "demo-next" to "demo")
@@ -78,7 +202,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
     ioBroker.AnyObject | ioBroker.DesignObject,
     THandler
 > {
-    private readonly META_ID = '**META**';
+    private readonly META_ID = META_ID;
     protected readonly fileOptions: { [id: string]: { [fileName: string]: FileOptions } } = {};
     private readonly files: { [id: string]: { [fileName: string]: string | Buffer } } = {};
     private writeTimer: NodeJS.Timeout | null = null;
@@ -94,6 +218,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
     protected readonly objectsDir: string;
     // cached meta information for file operations
     private existingMetaObjects: Record<string, boolean> = {};
+    /** Changes of the objects for the copy of this database on another host, only with redundancy */
+    protected objectLog: ChangeLog<ObjectChange> | null = null;
+    /** Changes of the files, separate from the objects so that large files do not delay them */
+    protected fileLog: ChangeLog<FileChange> | null = null;
 
     /**
      * @param settings Settings for the objects database
@@ -236,23 +364,6 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         const resNotifies: string[] = [];
         let resSynced = 0;
 
-        function getAllFiles(dir: string): string[] {
-            let results: string[] = [];
-            const list = fs.readdirSync(dir);
-            list.forEach(file => {
-                file = `${dir}/${file}`;
-                const stat = fs.statSync(file);
-                if (stat?.isDirectory()) {
-                    /* Recurse into a subdirectory */
-                    results = results.concat(getAllFiles(file));
-                } else {
-                    /* Is a file */
-                    results.push(file);
-                }
-            });
-            return results;
-        }
-
         const res = this._getObjectView('system', 'meta', null);
 
         // collect meta ids to generate warning if non-existing
@@ -313,6 +424,12 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                         binary: isBinary,
                         modifiedAt: fileStat.mtimeMs,
                     };
+                    this.fileLog?.append({
+                        op: 'write',
+                        id: dir,
+                        name: localFile,
+                        options: this.fileOptions[dir][localFile],
+                    });
                     dirSynced++;
                 }
             });
@@ -376,8 +493,9 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         const _mimeType = mime.mimeType;
         const isBinary = mime.isBinary;
 
-        this.fileOptions[id][name] ||= { createdAt: Date.now() } as FileOptions;
-        this.fileOptions[id][name].acl ||= {
+        // stored after the file was written, so a file that cannot be written does not leave its options behind
+        const fileOptions = deepClone(this.fileOptions[id][name]) || ({ createdAt: Date.now() } as FileOptions);
+        fileOptions.acl ||= {
             owner: options.user || this.defaultNewAcl?.owner || utils.CONSTS.SYSTEM_ADMIN_USER,
             ownerGroup: options.group || this.defaultNewAcl?.ownerGroup || utils.CONSTS.SYSTEM_ADMIN_GROUP,
             permissions:
@@ -386,10 +504,10 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 utils.CONSTS.ACCESS_USER_RW | utils.CONSTS.ACCESS_GROUP_READ | utils.CONSTS.ACCESS_EVERY_READ, // 0x644
         };
 
-        this.fileOptions[id][name].mimeType = options.mimeType || _mimeType;
-        this.fileOptions[id][name].binary = isBinary;
-        this.fileOptions[id][name].acl.ownerGroup ||= this.defaultNewAcl?.ownerGroup || utils.CONSTS.SYSTEM_ADMIN_GROUP;
-        this.fileOptions[id][name].modifiedAt = Date.now();
+        fileOptions.mimeType = options.mimeType || _mimeType;
+        fileOptions.binary = isBinary;
+        fileOptions.acl.ownerGroup ||= this.defaultNewAcl?.ownerGroup || utils.CONSTS.SYSTEM_ADMIN_GROUP;
+        fileOptions.modifiedAt = Date.now();
 
         try {
             // Create directories if complex structure
@@ -399,6 +517,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
                 flag: 'w',
                 encoding: isBinary ? 'binary' : 'utf8',
             });
+            this.fileOptions[id][name] = fileOptions;
 
             if (isBinary) {
                 // Reload by read
@@ -415,16 +534,39 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             );
             throw e;
         }
+        this.fileLog?.append({ op: 'write', id, name, options: fileOptions });
+        this._publishFile(id, name, Buffer.byteLength(data));
+    }
 
-        setImmediate(
-            (name, size) => {
-                // publish event in states
-                this.log.silly(`${this.namespace} memory publish ${id} ${JSON.stringify({ name, file: true, size })}`);
-                this.publishAll('files', `${id}$%$${name}`, size);
-            },
-            name,
-            Buffer.byteLength(data),
-        );
+    /**
+     * Publish the change of a file
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @param size The new size of the file, null if it was deleted
+     */
+    private _publishFile(id: string, name: string, size: number | null): void {
+        setImmediate(() => {
+            // publish event in states
+            this.log.silly(`${this.namespace} memory publish ${id} ${JSON.stringify({ name, file: true, size })}`);
+            this.publishAll('files', `${id}$%$${name}`, size);
+        });
+    }
+
+    /**
+     * Set owner, permissions, mime type, ... of a file (used by the server)
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @param options The options to store
+     */
+    _setFileOptions(id: string, name: string, options: FileOptions): void {
+        this._loadFileSettings(id);
+        fs.ensureDirSync(path.join(this.objectsDir, id, path.dirname(name)));
+
+        this.fileOptions[id][name] = options;
+        fs.writeFileSync(path.join(this.objectsDir, id, '_data.json'), JSON.stringify(this.fileOptions[id]));
+        this.fileLog?.append({ op: 'options', id, name, options });
     }
 
     /**
@@ -652,6 +794,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             }
             // Store dir description
             this._saveFileSettings(id, true);
+            this.fileLog?.append({ op: 'unlink', id, name });
 
             setImmediate(
                 (id, name) => {
@@ -672,16 +815,19 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      *
      * @param id The object ID owning the file
      * @param name The file or directory name
+     * @returns whether there were options to remove
      */
-    private _forgetFiles(id: string, name: string): void {
+    private _forgetFiles(id: string, name: string): boolean {
         const parent = name.replace(/\/+$/, '');
-        for (const entries of [this.fileOptions[id], this.files[id]]) {
-            for (const file of Object.keys(entries ?? {})) {
-                if (isSameOrBelow(file, parent)) {
-                    delete entries[file];
-                }
-            }
-        }
+        const options = this.fileOptions[id] ?? {};
+        const files = this.files[id] ?? {};
+
+        const known = Object.keys(options).filter(file => isSameOrBelow(file, parent));
+        known.forEach(file => delete options[file]);
+        Object.keys(files)
+            .filter(file => isSameOrBelow(file, parent))
+            .forEach(file => delete files[file]);
+        return !!known.length;
     }
 
     /**
@@ -918,6 +1064,24 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
             }
         });
         this._saveFileSettings(id, true);
+
+        if (this.fileLog) {
+            // deleted first: on a file system that ignores the case, `Demo` and `demo` are the same file
+            this.fileLog.append({ op: 'unlink', id, name: oldName });
+            const location = path.join(this.objectsDir, id, newName);
+            const files = (fs.statSync(location).isDirectory() ? getAllFiles(location) : [location]).map(
+                file => newName + file.substring(location.length),
+            );
+            for (const name of files) {
+                this.fileLog.append({ op: 'write', id, name, options: this.fileOptions[id][name] });
+            }
+            // virtual files have only options
+            for (const [name, options] of Object.entries(this.fileOptions[id])) {
+                if (isSameOrBelow(name, newName) && !files.includes(name)) {
+                    this.fileLog.append({ op: 'options', id, name, options });
+                }
+            }
+        }
     }
 
     /**
@@ -1072,6 +1236,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         meta[id] = value;
         // Make sure the object gets re-written, especially when using an external DB
         this.dataset[this.META_ID] = meta;
+        this.objectLog?.append({ op: 'meta', id, value });
 
         setImmediate(() => {
             // publish event in states
@@ -1095,6 +1260,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         if (obj.type === 'meta' && this.existingMetaObjects[id] === false) {
             this.existingMetaObjects[id] = true;
         }
+        this.objectLog?.append({ op: 'set', id, object: obj });
 
         setImmediate(() => this.publishAll('objects', id, obj));
 
@@ -1105,15 +1271,16 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * Delete the given object from the dataset
      *
      * @param id unique id of the object
+     * @param force also delete an object that is marked as non deletable
      */
-    _delObject(id: string): void {
+    _delObject(id: string, force?: boolean): void {
         const obj = this.dataset[id];
         if (!obj) {
             // Not existent, so goal reached :-)
             return;
         }
 
-        if ((obj.common as ioBroker.ObjectCommon)?.dontDelete) {
+        if ((obj.common as ioBroker.ObjectCommon)?.dontDelete && !force) {
             throw new Error('Object is marked as non deletable');
         }
 
@@ -1123,12 +1290,348 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
         if (this.existingMetaObjects[id]) {
             this.existingMetaObjects[id] = false;
         }
+        this.objectLog?.append({ op: 'del', id });
 
         setImmediate(() => this.publishAll('objects', id, null));
 
         if (!this.stateTimer) {
             this.stateTimer = setTimeout(() => this.saveState(), this.writeFileInterval);
         }
+    }
+
+    /**
+     * Start to number all changes from now on and keep them for the copy of this database on another host
+     *
+     * @param options positions to start from, by default the stored ones, and the limits of the logs
+     * @param options.objects options for the log of the objects
+     * @param options.files options for the log of the files
+     */
+    _enableChangeLogs(options: { objects?: ChangeLogOptions; files?: ChangeLogOptions } = {}): {
+        /** Log of the objects */
+        objects: ChangeLog<ObjectChange>;
+        /** Log of the files */
+        files: ChangeLog<FileChange>;
+    } {
+        this.objectLog = new ChangeLog<ObjectChange>({
+            ...this._getStoredPosition('objects'),
+            ...options.objects,
+        });
+        this.fileLog = new ChangeLog<FileChange>({ ...this._getStoredPosition('files'), ...options.files });
+        return { objects: this.objectLog, files: this.fileLog };
+    }
+
+    /**
+     * Start a new epoch, because this host becomes the master
+     *
+     * @param epoch the new epoch
+     * @param epochId unique ID of this start of the epoch
+     */
+    _startEpoch(epoch: number, epochId: string): void {
+        for (const log of [this._getEnabled(this.objectLog), this._getEnabled(this.fileLog)]) {
+            log.startEpoch(epoch, epochId);
+            // so the copy gets to know the epoch at once
+            log.append({ op: 'epoch' });
+        }
+    }
+
+    /**
+     * Store the positions of the change logs
+     *
+     * @param clean whether nothing changes anymore before the database is closed
+     */
+    _storePositions(clean: boolean): void {
+        if (this.objectLog && this.fileLog) {
+            this._storePosition('objects', this.objectLog.position, clean, this.objectLog.history);
+            this._storePosition('files', this.fileLog.position, clean, this.fileLog.history);
+        }
+    }
+
+    /**
+     * Get the change log of the objects or of the files
+     *
+     * @param log the log
+     * @throws {Error} if it is not enabled
+     */
+    private _getEnabled<T>(log: ChangeLog<T> | null): ChangeLog<T> {
+        if (!log) {
+            throw new Error(`${this.namespace} The change logs of objects and files are not enabled`);
+        }
+        return log;
+    }
+
+    /**
+     * Apply a change of the master to the objects of this copy and publish it to the subscribers of this host
+     *
+     * @param record the received change
+     * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
+     */
+    _applyObjectChange(record: ChangeRecord): void {
+        this._getEnabled(this.objectLog).follow(record, change => {
+            if (change.op === 'set') {
+                this._setObjectDirect(change.id, change.object);
+            } else if (change.op === 'del') {
+                this._delObject(change.id);
+            } else if (change.op === 'meta') {
+                this.setMeta(change.id, change.value);
+            }
+        });
+    }
+
+    /**
+     * Replace all objects by a whole copy of the master. Only what is different is written and published
+     *
+     * @param entries everything the master has
+     * @param position position of the copy
+     * @param history the former epochs of the master
+     */
+    _applySnapshot(entries: SnapshotEntry[], position: ChangePosition, history?: EpochEnd[]): void {
+        const apply = (): void => {
+            const ids = new Set(entries.map(([id]) => id));
+            Object.keys(this.dataset)
+                .filter(id => id !== this.META_ID && !ids.has(id))
+                .forEach(id => this._delObject(id, true));
+
+            this._replaceMeta();
+            for (const [id, value] of entries) {
+                if (id === this.META_ID) {
+                    this._replaceMeta(value as MetaObject);
+                } else if (!isDeepStrictEqual(this.dataset[id], value)) {
+                    this._setObjectDirect(id, value as ioBroker.AnyObject);
+                }
+            }
+        };
+        this._getEnabled(this.objectLog).replace(position, apply, history);
+    }
+
+    /**
+     * Get all files with the hash of their content, in blocks. As in `_createSnapshot`, changes made meanwhile may be
+     * included or not
+     *
+     * @param blockSize number of files of a block
+     */
+    async *_createFileList(blockSize = 50): AsyncGenerator<FileInfo[]> {
+        for (const id of this._getFileIds()) {
+            this._loadFileSettings(id);
+            const names = new Set(this._getFileNames(id));
+            // virtual files have only options
+            Object.keys(this.fileOptions[id]).forEach(name => names.add(name));
+
+            let block: FileInfo[] = [];
+            for (const name of names) {
+                const hash = await this._getFileHash(id, name);
+                // read after the content, so that they are not older: a newer change of them follows
+                const options = this.fileOptions[id]?.[name];
+                if (hash || options) {
+                    block.push({ id, name, options, hash });
+                }
+                if (block.length >= blockSize) {
+                    yield block;
+                    block = [];
+                }
+            }
+            if (block.length) {
+                yield block;
+            }
+        }
+    }
+
+    /** Get the IDs of all objects with files on the disk. Their directory can be a link to another disk */
+    private _getFileIds(): string[] {
+        return fs.existsSync(this.objectsDir)
+            ? fs
+                  .readdirSync(this.objectsDir)
+                  // nothing if the target of a link does not exist
+                  .filter(id => fs.statSync(path.join(this.objectsDir, id), { throwIfNoEntry: false })?.isDirectory())
+            : [];
+    }
+
+    /**
+     * Get the names of all files of an ID on the disk
+     *
+     * @param id The object ID owning the files
+     */
+    private _getFileNames(id: string): string[] {
+        const location = path.join(this.objectsDir, id);
+        return fs.existsSync(location)
+            ? getAllFiles(location)
+                  .map(file => file.substring(location.length + 1))
+                  .filter(name => name !== OPTIONS_FILE)
+            : [];
+    }
+
+    /**
+     * Get the hash of the content of a file
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @returns the hash or undefined if the file does not exist
+     */
+    async _getFileHash(id: string, name: string): Promise<string | undefined> {
+        const content = await this._readFileContent(id, name);
+        return content ? createHash('sha1').update(content).digest('base64') : undefined;
+    }
+
+    /**
+     * Read the content of a file from the disk
+     *
+     * @param id The object ID owning the file
+     * @param name The file name
+     * @returns the content or null if the file does not exist or cannot be read
+     */
+    async _readFileContent(id: string, name: string): Promise<Buffer | null> {
+        try {
+            return await fs.readFile(path.join(this.objectsDir, id, name));
+        } catch (e) {
+            if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR' && e.code !== 'EISDIR') {
+                // one file must not stop the copy of all others
+                this.log.warn(`${this.namespace} Cannot read the file ${id}/${name}, it is not copied: ${e.message}`);
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Replace all files by a whole copy of the master. What is replaced or deleted is moved to a backup
+     *
+     * @param files everything the master has
+     * @param contents path of a file with the new content, for each file that is different: `<id>/<name>`
+     * @param backupDir directory for the backup
+     * @param position position of the copy
+     * @param history the former epochs of the master
+     */
+    _applyFileList(
+        files: FileInfo[],
+        contents: Map<string, string>,
+        backupDir: string,
+        position: ChangePosition,
+        history?: EpochEnd[],
+    ): void {
+        const apply = (): void => {
+            const getPath = (id: string, name: string): string => path.join(this.objectsDir, id, name);
+            const existing = this._getFileIds();
+            const kept = new Set(files.filter(({ hash }) => hash).map(({ id, name }) => `${id}/${name}`));
+
+            // first all that has to go, so a directory can take the place of a file and the other way round
+            for (const id of existing) {
+                for (const name of this._getFileNames(id)) {
+                    const isReplaced = contents.has(`${id}/${name}`);
+                    if (isReplaced || !kept.has(`${id}/${name}`)) {
+                        fs.moveSync(getPath(id, name), path.join(backupDir, id, name), { overwrite: true });
+                        if (!isReplaced) {
+                            this._publishFile(id, name, null);
+                        }
+                    }
+                }
+                this.fileOptions[id] = {};
+                this.files[id] = {};
+            }
+            for (const link of this._findDeadLinks(files)) {
+                const target = path.join(backupDir, link);
+                fs.ensureDirSync(path.dirname(target));
+                fs.renameSync(path.join(this.objectsDir, link), target);
+            }
+
+            for (const { id, name, options } of files) {
+                const content = contents.get(`${id}/${name}`);
+                if (content) {
+                    // an empty directory can be left with this name
+                    fs.moveSync(content, getPath(id, name), { overwrite: true });
+                    this._publishFile(id, name, fs.statSync(getPath(id, name)).size);
+                }
+                this.fileOptions[id] ??= {};
+                if (options) {
+                    this.fileOptions[id][name] = options;
+                }
+            }
+
+            for (const id of new Set([...existing, ...files.map(({ id }) => id)])) {
+                fs.outputFileSync(getPath(id, OPTIONS_FILE), JSON.stringify(this.fileOptions[id]));
+            }
+        };
+        this._getEnabled(this.fileLog).replace(position, apply, history);
+    }
+
+    /**
+     * Find links to something that does not exist, where files need a directory
+     *
+     * @param files the files
+     * @returns the paths of the links below the directory of the files
+     */
+    _findDeadLinks(files: { id: string; name: string }[]): string[] {
+        const dirs = new Set<string>();
+        for (const { id, name } of files) {
+            for (let dir = path.dirname(path.join(id, name)); dir !== '.' && !dirs.has(dir); dir = path.dirname(dir)) {
+                dirs.add(dir);
+            }
+        }
+        return [...dirs].filter(dir => {
+            const location = path.join(this.objectsDir, dir);
+            return !fs.existsSync(location) && !!fs.lstatSync(location, { throwIfNoEntry: false });
+        });
+    }
+
+    /**
+     * Get the content that has to be sent with a change of a file
+     *
+     * @param record the change to send
+     * @returns the current content, or null if the change needs none or the file does not exist anymore
+     */
+    _getFileContent(record: ChangeRecord): Buffer | null {
+        const change: FileChange = JSON.parse(record.change);
+        if (change.op !== 'write') {
+            return null;
+        }
+        try {
+            // synchronous like the writing, so the file cannot change while it is read
+            return fs.readFileSync(path.join(this.objectsDir, change.id, change.name));
+        } catch (e) {
+            if (e.code === 'ENOENT' || e.code === 'ENOTDIR' || e.code === 'EISDIR') {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Apply a change of the master to the files of this copy and publish it to the subscribers of this host
+     *
+     * @param record the received change
+     * @param content the content sent with the change, see `_getFileContent`
+     * @throws {Error} if the change is not the next one, see `ChangeLog.follow`
+     */
+    _applyFileChange(record: ChangeRecord, content: Buffer | null): void {
+        this._getEnabled(this.fileLog).follow(record, change => {
+            if (change.op === 'unlink') {
+                this._unlink(change.id, change.name);
+                // a file that was gone on the master when its content was read has only its options here
+                if (this._forgetFiles(change.id, change.name)) {
+                    this._saveFileSettings(change.id, true);
+                }
+                return;
+            }
+            if (change.op === 'options') {
+                this._setFileOptions(change.id, change.name, change.options);
+                return;
+            }
+            if (change.op !== 'write' || !content) {
+                // the file was deleted or renamed on the master meanwhile, that change follows
+                return;
+            }
+
+            const { id, name } = utils.sanitizePath(change.id, change.name);
+            this._loadFileSettings(id);
+            this._findDeadLinks([{ id, name }]).forEach(link => fs.unlinkSync(path.join(this.objectsDir, link)));
+            fs.outputFileSync(path.join(this.objectsDir, id, name), content);
+            if (change.options) {
+                this.fileOptions[id][name] = change.options;
+            } else {
+                delete this.fileOptions[id][name];
+            }
+            // reload by read
+            delete this.files[id]?.[name];
+            this._saveFileSettings(id);
+            this._publishFile(id, name, content.byteLength);
+        });
     }
 
     /**
@@ -1256,6 +1759,7 @@ export class ObjectsInMemoryFileDB<THandler extends SubscriptionClient> extends 
      * Destructor of the class. Called by shutting down.
      */
     async destroy(): Promise<void> {
+        this._storePositions(true);
         await super.destroy();
 
         this._saveFileSettings(true);

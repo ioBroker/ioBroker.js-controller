@@ -1509,6 +1509,70 @@
           },
           "regex": [],
           "limit": 1
+        },
+        {
+          "category": "redundancy",
+          "name": {
+            "en": "Problems of the redundant pair",
+            "de": "Probleme des redundanten Paars",
+            "ru": "Проблемы резервированной пары",
+            "pt": "Problemas do par redundante",
+            "nl": "Problemen van het redundante paar",
+            "fr": "Problèmes de la paire redondante",
+            "it": "Problemi della coppia ridondante",
+            "es": "Problemas del par redundante",
+            "pl": "Problemy pary redundantnej",
+            "uk": "Проблеми резервованої пари",
+            "zh-cn": "冗余主机对的问题"
+          },
+          "severity": "alert",
+          "description": {
+            "en": "This system runs on two hosts, and one of them has failed or could not take over if the other one fails. Please check both hosts, their network and the log.",
+            "de": "Dieses System läuft auf zwei Hosts. Einer davon ist ausgefallen oder könnte den anderen bei einem Ausfall nicht ersetzen. Bitte beide Hosts, ihr Netzwerk und das Protokoll prüfen.",
+            "ru": "Эта система работает на двух хостах. Один из них отказал или не сможет заменить другой при отказе. Проверьте оба хоста, их сеть и журнал.",
+            "pt": "Este sistema funciona em dois hosts. Um deles falhou ou não poderia substituir o outro em caso de falha. Verifique os dois hosts, a rede deles e o log.",
+            "nl": "Dit systeem draait op twee hosts. Een ervan is uitgevallen of zou de andere bij uitval niet kunnen vervangen. Controleer beide hosts, hun netwerk en het logboek.",
+            "fr": "Ce système fonctionne sur deux hôtes. L'un d'eux est en panne ou ne pourrait pas remplacer l'autre en cas de panne. Veuillez vérifier les deux hôtes, leur réseau et le journal.",
+            "it": "Questo sistema funziona su due host. Uno di essi è guasto o non potrebbe sostituire l'altro in caso di guasto. Controllare entrambi gli host, la loro rete e il registro.",
+            "es": "Este sistema funciona en dos hosts. Uno de ellos ha fallado o no podría sustituir al otro si este falla. Compruebe ambos hosts, su red y el registro.",
+            "pl": "Ten system działa na dwóch hostach. Jeden z nich uległ awarii albo nie mógłby zastąpić drugiego w razie awarii. Sprawdź oba hosty, ich sieć i dziennik.",
+            "uk": "Ця система працює на двох хостах. Один із них відмовив або не зможе замінити інший у разі відмови. Перевірте обидва хости, їхню мережу та журнал.",
+            "zh-cn": "该系统运行在两台主机上。其中一台已发生故障，或者在另一台发生故障时无法接管。请检查两台主机、它们的网络和日志。"
+          },
+          "regex": [],
+          "limit": 5
+        },
+        {
+          "category": "redundancyConflict",
+          "name": {
+            "en": "Replaced data of the redundant pair",
+            "de": "Ersetzte Daten des redundanten Paars",
+            "ru": "Заменённые данные резервированной пары",
+            "pt": "Dados substituídos do par redundante",
+            "nl": "Vervangen gegevens van het redundante paar",
+            "fr": "Données remplacées de la paire redondante",
+            "it": "Dati sostituiti della coppia ridondante",
+            "es": "Datos reemplazados del par redundante",
+            "pl": "Zastąpione dane pary redundantnej",
+            "uk": "Замінені дані резервованої пари",
+            "zh-cn": "冗余主机对中被替换的数据"
+          },
+          "severity": "alert",
+          "description": {
+            "en": "Both hosts of this system have worked without each other for some time, so both had changes the other one did not know. The data of one host was replaced by the data of the other one. Please check whether something is missing. The replaced data is kept as a backup.",
+            "de": "Beide Hosts dieses Systems haben eine Zeit lang ohne einander gearbeitet, daher hatten beide Änderungen, die der andere nicht kannte. Die Daten des einen Hosts wurden durch die des anderen ersetzt. Bitte prüfen, ob etwas fehlt. Die ersetzten Daten sind als Sicherung noch vorhanden.",
+            "ru": "Оба хоста этой системы некоторое время работали друг без друга, поэтому у каждого были изменения, неизвестные другому. Данные одного хоста были заменены данными другого. Проверьте, не пропало ли что-нибудь. Заменённые данные сохранены в резервной копии.",
+            "pt": "Os dois hosts deste sistema trabalharam algum tempo um sem o outro, por isso ambos tinham alterações que o outro não conhecia. Os dados de um host foram substituídos pelos do outro. Verifique se falta alguma coisa. Os dados substituídos foram guardados como backup.",
+            "nl": "Beide hosts van dit systeem hebben enige tijd zonder elkaar gewerkt, dus beide hadden wijzigingen die de andere niet kende. De gegevens van de ene host zijn vervangen door die van de andere. Controleer of er iets ontbreekt. De vervangen gegevens zijn als back-up bewaard.",
+            "fr": "Les deux hôtes de ce système ont travaillé un certain temps l'un sans l'autre, chacun avait donc des modifications inconnues de l'autre. Les données d'un hôte ont été remplacées par celles de l'autre. Veuillez vérifier s'il manque quelque chose. Les données remplacées sont conservées dans une sauvegarde.",
+            "it": "I due host di questo sistema hanno lavorato per un po' l'uno senza l'altro, quindi entrambi avevano modifiche sconosciute all'altro. I dati di un host sono stati sostituiti da quelli dell'altro. Controllare se manca qualcosa. I dati sostituiti sono conservati in un backup.",
+            "es": "Los dos hosts de este sistema han trabajado un tiempo el uno sin el otro, por lo que ambos tenían cambios que el otro no conocía. Los datos de un host se reemplazaron por los del otro. Compruebe si falta algo. Los datos reemplazados se conservan en una copia de seguridad.",
+            "pl": "Oba hosty tego systemu pracowały przez pewien czas bez siebie, więc każdy miał zmiany nieznane drugiemu. Dane jednego hosta zostały zastąpione danymi drugiego. Sprawdź, czy czegoś nie brakuje. Zastąpione dane są zachowane w kopii zapasowej.",
+            "uk": "Обидва хости цієї системи деякий час працювали один без одного, тому кожен мав зміни, невідомі іншому. Дані одного хоста було замінено даними іншого. Перевірте, чи нічого не зникло. Замінені дані збережено в резервній копії.",
+            "zh-cn": "该系统的两台主机曾有一段时间各自独立运行，因此双方都有对方不知道的更改。其中一台主机的数据已被另一台的数据替换。请检查是否有内容丢失。被替换的数据已保存为备份。"
+          },
+          "regex": [],
+          "limit": 5
         }
       ]
     }

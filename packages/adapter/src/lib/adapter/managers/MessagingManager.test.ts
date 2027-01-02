@@ -238,6 +238,22 @@ describe('MessagingManager.sendTo', () => {
 });
 
 describe('MessagingManager.sendToHost', () => {
+    it('waits until the own host has taken this instance over', async () => {
+        let setReady = (): void => {};
+        const hostReady = new Promise<void>(resolve => (setReady = resolve));
+        const pushMessage = sinon.stub().resolves();
+        const mgr = new MessagingManager(makeContext({ states: { pushMessage } as any, host: 'myhost', hostReady }));
+        const own = mgr.sendToHost({ hostName: 'myhost', command: 'own', message: {} });
+        await mgr.sendToHost({ hostName: 'other', command: 'other', message: {} });
+        assert.deepEqual(
+            pushMessage.args.map(([id]) => id),
+            ['system.host.other'],
+        );
+        setReady();
+        await own;
+        assert.equal(pushMessage.args[1][0], 'system.host.myhost');
+    });
+
     it('calls pushMessage with the host name and correct obj shape', async () => {
         const pushMessage = sinon.stub().resolves();
         const fakeStates = { pushMessage } as any;

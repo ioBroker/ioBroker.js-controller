@@ -46,6 +46,8 @@ export interface InstallQueueEntry {
     rebuild?: boolean;
     /** If the instance is disabled, so it should not be started after the installation */
     disabled?: boolean;
+    /** If another version is installed already */
+    isUpdate?: boolean;
     /** Version which should be installed */
     version?: string;
     /** Location the adapter has been installed from */

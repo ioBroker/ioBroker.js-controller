@@ -204,6 +204,10 @@
         "auditLog": {
           "$ref": "#/definitions/AuditLogSettings",
           "description": "Settings of the audit log of this host, see `doc/audit-log.md`. Absent: everything is logged, for 365 days"
+        },
+        "redundancy": {
+          "$ref": "#/definitions/RedundancySettings",
+          "description": "Settings of a redundant pair, see `doc/redundancy.md`. Absent: this host works alone"
         }
       },
       "required": [
@@ -717,6 +721,117 @@
       },
       "additionalProperties": false,
       "description": "Settings of the audit log, which records the installations, updates and deletions of adapters and instances"
+    },
+    "RedundancySettings": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "This host belongs to a redundant pair"
+        },
+        "ended": {
+          "type": "boolean",
+          "description": "The user has ended the pair, and this host goes on alone: the service of the pair keeps the shared address here, and tells the other host that it must not start anymore. Only without `enabled`. Absent: false"
+        },
+        "key": {
+          "type": "string",
+          "description": "Secret key both hosts know, 64 hexadecimal digits"
+        },
+        "sharedAddress": {
+          "type": "string",
+          "description": "Address the devices use with the length of its network prefix, e.g. `192.168.1.10/24`. The master has it"
+        },
+        "router": {
+          "type": "string",
+          "description": "Address of the router. A host that does not see it cannot take over"
+        },
+        "main": {
+          "$ref": "#/definitions/RedundancyPath",
+          "description": "Addresses of both hosts in the main network"
+        },
+        "direct": {
+          "$ref": "#/definitions/RedundancyPath",
+          "description": "Addresses of both hosts on the direct line between them"
+        },
+        "serial": {
+          "$ref": "#/definitions/RedundancySerial",
+          "description": "The direct line is a serial one, e.g. three wires between two Raspberry Pi. It cannot be used with `direct`"
+        },
+        "port": {
+          "type": "number",
+          "description": "TCP port for the copy of the databases and UDP port for the heartbeats. Absent: 9002"
+        },
+        "priority": {
+          "type": "number",
+          "description": "If both hosts start with the same data, the one with the higher priority becomes the master. Absent: 0"
+        },
+        "startWaitTime": {
+          "type": "number",
+          "description": "Seconds to wait for the other host at the start before this one works alone. Absent: 30"
+        },
+        "outdatedWaitTime": {
+          "type": "number",
+          "description": "The same if the other host can have newer data, as it was the master or could have become it. 0: this host never starts alone then, only with `iobroker redundancy takeover`. Absent: 600"
+        },
+        "copy": {
+          "type": "boolean",
+          "description": "The databases of this host are worthless until it has got the ones of the other host, so it cannot become the master before. For a host that joins an existing system. Has no effect afterwards. Absent: false"
+        },
+        "copyBackups": {
+          "type": "boolean",
+          "description": "Whether the slave copies the backups of the master from the directory `backups`. Has to be the same on both hosts. Absent: true"
+        },
+        "instanceStartInterval": {
+          "type": "number",
+          "description": "Milliseconds between the starts of two instances after this host has become the master. A host that works alone starts one every 4 seconds, which would take minutes. Absent: 500"
+        }
+      },
+      "required": [
+        "enabled",
+        "key",
+        "sharedAddress",
+        "router",
+        "main"
+      ],
+      "additionalProperties": false,
+      "description": "Settings of a redundant pair: two hosts with the same system, one works and the other one takes over if it fails"
+    },
+    "RedundancyPath": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Address of this host"
+        },
+        "partner": {
+          "type": "string",
+          "description": "Address of the other host"
+        }
+      },
+      "required": [
+        "address",
+        "partner"
+      ],
+      "additionalProperties": false,
+      "description": "A connection between the two hosts of a redundant pair"
+    },
+    "RedundancySerial": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "string",
+          "description": "The port on this host, e.g. `/dev/serial0`"
+        },
+        "baudRate": {
+          "type": "number",
+          "description": "Speed in bits per second, the same on both hosts. Absent: 115200"
+        }
+      },
+      "required": [
+        "port"
+      ],
+      "additionalProperties": false,
+      "description": "A serial line between the two hosts of a redundant pair. It only transports heartbeats, as it is too slow for data"
     }
   }
 }

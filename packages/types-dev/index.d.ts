@@ -94,7 +94,8 @@ declare global {
             | 'CONTROLLER_UPGRADE_FROM_FILE'
             | 'CONTROLLER_OS_UPGRADE'
             | 'CONTROLLER_OS_REBOOT'
-            | 'CONTROLLER_DOCKER_UPDATE';
+            | 'CONTROLLER_DOCKER_UPDATE'
+            | 'CONTROLLER_REDUNDANCY';
 
         // #region Used resources
         // ---------------------------------------------------------------------------------------------------

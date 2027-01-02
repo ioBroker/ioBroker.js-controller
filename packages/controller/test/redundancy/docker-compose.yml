@@ -1,0 +1,71 @@
+name: iob-pair
+
+x-host: &host
+    image: iob-pair-host
+    init: true
+    cap_add: [NET_ADMIN, NET_RAW]
+    # as on a real host, the agent changes a setting of the kernel
+    security_opt: [systempaths=unconfined, apparmor=unconfined]
+    stop_grace_period: 30s
+
+services:
+    a:
+        <<: *host
+        environment:
+            HOST_NAME: a
+            DATABASE: ${DATABASE:-jsonl}
+            LINE: ${LINE:-network}
+            PAIR_KEY: &key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+        networks:
+            main: { ipv4_address: 172.30.0.11 }
+            direct: { ipv4_address: 172.31.0.11 }
+        # with PAIR_MEMLOCK=-1 the service can lock Node.js in the memory, and on the other host it cannot
+        ulimits: { memlock: '${PAIR_MEMLOCK:-8388608}' }
+    b:
+        <<: *host
+        environment:
+            HOST_NAME: b
+            DATABASE: ${DATABASE:-jsonl}
+            LINE: ${LINE:-network}
+            PAIR_KEY: *key
+        networks:
+            main: { ipv4_address: 172.30.0.12 }
+            direct: { ipv4_address: 172.31.0.12 }
+    # an ordinary host that uses the databases of the pair
+    c:
+        <<: *host
+        hostname: ordinary
+        environment:
+            HOST_NAME: c
+            DATABASE: ${DATABASE:-jsonl}
+        networks:
+            main: { ipv4_address: 172.30.0.13 }
+    router:
+        image: iob-pair-host
+        init: true
+        entrypoint: [sleep, infinity]
+        # it also plays a device with a wrong address
+        cap_add: [NET_ADMIN]
+        networks:
+            main: { ipv4_address: 172.30.0.254 }
+    device:
+        image: iob-pair-host
+        init: true
+        entrypoint: [node, /pair/device.mjs]
+        networks:
+            main: { ipv4_address: 172.30.0.20 }
+    # changes the network of the other containers from outside, as someone who pulls a cable
+    cables:
+        image: iob-pair-host
+        init: true
+        entrypoint: [sleep, infinity]
+        network_mode: host
+        # it can give a card to another container
+        pid: host
+        privileged: true
+
+networks:
+    main:
+        ipam: { config: [{ subnet: 172.30.0.0/24 }] }
+    direct:
+        ipam: { config: [{ subnet: 172.31.0.0/24 }] }
