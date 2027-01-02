@@ -246,7 +246,7 @@ A click opens everything about the pair:
 - **Instances**: what each instance does on the slave, whether it runs there already, settings that are different on both hosts, and what does not work
 - **Events**: the last 100 changes, e.g. who was the master, when a connection was interrupted and what was copied
 
-The buttons at the bottom change the setup, [end the pair](#end-a-pair), and make the other host the master.
+The buttons at the bottom change the setup, [end the pair](#end-a-pair), [restart the hosts](#restart-the-hosts), and make the other host the master.
 
 ### The address of the slave
 
@@ -269,6 +269,7 @@ Other adapters, e.g. `web`, do not answer on the slave.
 | ------------------------------ | --------------------------------------------------------------------------------------------- |
 | `iobroker redundancy status`   | Shows the state of the pair. It works on both hosts                                           |
 | `iobroker redundancy move`     | Makes the other host the master, e.g. before an update of the operating system                |
+| `iobroker redundancy restart`  | [Restarts the systems of both hosts](#restart-the-hosts) one after another                    |
 | `iobroker redundancy takeover` | Makes this host the master although it may not have all data, only if the other one is broken |
 | `iobroker redundancy setup`    | Sets up a pair, or shows the command for the other host again                                 |
 | `iobroker redundancy service`  | Prints the systemd service of the redundancy agent                                            |
@@ -419,6 +420,20 @@ If the new js-controller is a later version, it runs its setup on the first star
 
 If `iobroker redundancy status` says that the service was made by another version, install it again with the commands it shows. Do this on the slave first, as the role moves if it is the master.
 
+### Restart the hosts
+
+An update of the kernel needs a restart of the system. Admin asks for it in the notifications, and with a pair it restarts **both hosts one after another**:
+
+1. The slave restarts first. The master goes on, so nobody notices it
+2. As soon as the slave is back, has all data and its instances run again, the master restarts. The slave becomes the master, the devices are without one only for the seconds of this move
+3. The new master waits until the other host is back too
+
+So the role moves once, and the hosts have changed their roles at the end. Admin shows how far it is, also after the move. Only one of the hosts can be restarted too.
+
+If the slave does not come back within 20 minutes or does not have all data after an hour, the master is **not** restarted, and the notification `redundancy` says why. The same is true if the role moves for another reason meanwhile.
+
+On the command line it is `iobroker redundancy restart`, or `restart slave` and `restart master` for only one host. ioBroker needs the right to restart the system, which the installer gives it (`sudo -n reboot`).
+
 ## Backups
 
 Make backups as always, on the master. `backitup` runs there only.
@@ -547,6 +562,7 @@ The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualiz
 | `notCopied`                 | JSON    | Directories the slave does not get, with the reason                      |
 | `devices`                   | JSON    | Serial ports and sticks of both hosts                                    |
 | `events`                    | JSON    | The last 100 events, the newest one first                                |
+| `restart`                   | JSON    | How far the [restart of the hosts](#restart-the-hosts) is                |
 | `move`                      | button  | Write `true` to make the other host the master                           |
 
 ## Limits

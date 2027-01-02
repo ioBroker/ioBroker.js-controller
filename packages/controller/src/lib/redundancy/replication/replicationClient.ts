@@ -55,6 +55,8 @@ export interface ReplicationClientOptions {
     getInfo?: () => Promise<SlaveInfo>;
     /** Get what this host does right now. It is sent together with `folders` */
     getProgress?: () => SlaveProgress;
+    /** Restart the system of this host, because the master says it */
+    restartSystem?: () => Promise<void>;
 }
 
 /** Creates what handles the messages of a connection */
@@ -248,7 +250,7 @@ export class ReplicationClient {
 
     /** Start to copy all channels */
     start(): void {
-        const { channels, folders, backups, packages, instances, getInfo, getProgress } = this.#options;
+        const { channels, folders, backups, packages, instances, getInfo, getProgress, restartSystem } = this.#options;
         this.#running ??= Promise.all([
             ...Object.values(channels).map(channel =>
                 this.#copy(channel.name, socket => {
@@ -261,7 +263,8 @@ export class ReplicationClient {
                 ? [
                       this.#copy(
                           'folders',
-                          socket => new FolderSession(socket, { folders, backups, getInfo, getProgress }),
+                          socket =>
+                              new FolderSession(socket, { folders, backups, getInfo, getProgress, restartSystem }),
                       ),
                   ]
                 : []),

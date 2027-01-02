@@ -1,14 +1,19 @@
 import os from 'node:os';
 import fs from 'node:fs/promises';
-import type { HostDetails } from './progress.js';
+import type { HostDetails, SystemRestartDetails } from './progress.js';
 
 /**
  * Get what the user can see about this host
  *
  * @param version version of js-controller
  * @param dataDir the data directory
+ * @param restart what is known about the restart of the system, null if ioBroker cannot restart it
  */
-export async function getHostDetails(version: string, dataDir: string): Promise<HostDetails> {
+export async function getHostDetails(
+    version: string,
+    dataDir: string,
+    restart: SystemRestartDetails | null = null,
+): Promise<HostDetails> {
     const disk = await fs.statfs(dataDir).catch(() => null);
     return {
         version,
@@ -18,6 +23,7 @@ export async function getHostDetails(version: string, dataDir: string): Promise<
         load: Math.round((os.loadavg()[0] / os.availableParallelism()) * 100) / 100,
         memory: { free: await getAvailableMemory(), total: os.totalmem() },
         disk: disk && { free: disk.bavail * disk.bsize, total: disk.blocks * disk.bsize },
+        ...(restart && { restart }),
     };
 }
 

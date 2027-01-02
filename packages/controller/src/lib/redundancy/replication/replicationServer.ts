@@ -322,6 +322,18 @@ export class ReplicationServer {
     }
 
     /**
+     * Let the slave restart its system
+     *
+     * @throws {Error} if it does not do it
+     */
+    async restartSlave(): Promise<void> {
+        if (!this.#folderSender) {
+            throw new Error('It is not connected');
+        }
+        await this.#folderSender.restartSystem();
+    }
+
+    /**
      * Let the slave copy the adapters that were just installed, and wait until it has them
      *
      * @returns null if it has everything, else the reason

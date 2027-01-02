@@ -20,6 +20,8 @@ export interface FolderSessionOptions {
     getInfo?: () => Promise<SlaveInfo>;
     /** Get what this host does right now */
     getProgress?: () => SlaveProgress;
+    /** Restart the system of this host. It is rejected if this is not possible, and the restart follows a moment later */
+    restartSystem?: () => Promise<void>;
 }
 
 /** What happens on the slave during one connection for the directories of the instances and the backups */
@@ -27,6 +29,7 @@ export class FolderSession {
     readonly #socket: Socket;
     readonly #receiver: FolderReceiver;
     readonly #backups: BackupReceiver | null;
+    readonly #restartSystem: (() => Promise<void>) | null;
     /** Called with the content of the file that was requested */
     #onContent: ((content: Buffer | null) => void) | null = null;
     #copying: Promise<void> = Promise.resolve();
@@ -46,11 +49,13 @@ export class FolderSession {
      * @param options.backups
      * @param options.getInfo
      * @param options.getProgress
+     * @param options.restartSystem
      */
-    constructor(socket: Socket, { folders, backups, getInfo, getProgress }: FolderSessionOptions) {
+    constructor(socket: Socket, { folders, backups, getInfo, getProgress, restartSystem }: FolderSessionOptions) {
         this.#socket = socket;
         this.#receiver = folders;
         this.#backups = backups ?? null;
+        this.#restartSystem = restartSystem ?? null;
         writeFrame(socket, { type: 'helloFolders', version: PROTOCOL_VERSION });
         if (getInfo) {
             const send = (): Promise<void> =>
@@ -102,6 +107,8 @@ export class FolderSession {
             void this.#backups.apply(message.list, (file, offset) => this.#fetchPart(file, offset), isOutdated);
         } else if (message.type === 'backupPart') {
             this.#onPart?.(message.hasContent ? body : null);
+        } else if (message.type === 'restartSystem') {
+            void this.#restart();
         }
         return Promise.resolve();
     }
@@ -114,6 +121,22 @@ export class FolderSession {
         // This host may be the new master, and nobody needs an incomplete backup. So nothing waits for its end
         this.#onPart?.(null);
         await this.#copying;
+    }
+
+    /** The user wants to restart the system of this host */
+    async #restart(): Promise<void> {
+        let error: string | undefined;
+        try {
+            if (!this.#restartSystem) {
+                throw new Error('This host cannot restart its system');
+            }
+            await this.#restartSystem();
+        } catch (e) {
+            error = e.message;
+        }
+        if (!this.#isClosed) {
+            writeFrame(this.#socket, { type: 'restartAnswer', ...(error && { error }) });
+        }
     }
 
     /**

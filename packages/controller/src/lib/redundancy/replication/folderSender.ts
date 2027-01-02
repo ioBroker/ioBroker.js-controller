@@ -10,6 +10,8 @@ const FOLDERS_INTERVAL = 10_000;
 const PAUSE_FACTOR = 20;
 /** Milliseconds between two looks at the backups */
 const BACKUPS_INTERVAL = 30_000;
+/** The slave checks first whether it may restart its system. Milliseconds until it must have answered */
+const RESTART_TIMEOUT = 20_000;
 
 /** Access to the directories of the instances on the master */
 export interface FolderSource {
@@ -39,6 +41,8 @@ export class FolderSender {
     readonly #waiting = new Map<number, (hasMore: boolean) => void>();
     /** The last files are copied before the role is moved, nothing may interrupt it */
     #isUrgent = false;
+    /** Called with the answer to the restart of the system, undefined if it restarts */
+    #onRestart: ((error?: string) => void) | null = null;
 
     /**
      * @param socket the connection
@@ -88,6 +92,27 @@ export class FolderSender {
         this.#wakeUp?.();
         this.#waiting.forEach(resolve => resolve(false));
         this.#waiting.clear();
+        this.#onRestart?.('The connection has ended');
+    }
+
+    /**
+     * Let the slave restart its system
+     *
+     * @throws {Error} if it does not do it
+     */
+    async restartSystem(): Promise<void> {
+        const error = await new Promise<string | undefined>(resolve => {
+            const timer = setTimeout(resolve, RESTART_TIMEOUT, 'It does not answer');
+            this.#onRestart = reason => {
+                this.#onRestart = null;
+                clearTimeout(timer);
+                resolve(reason);
+            };
+            writeFrame(this.#socket, { type: 'restartSystem' });
+        });
+        if (error) {
+            throw new Error(error);
+        }
     }
 
     /** Let the slave copy everything that is different, and wait until it has done it or the connection ends */
@@ -141,6 +166,8 @@ export class FolderSender {
             }
             this.#waiting.get(message.id)?.(!!message.hasMore);
             this.#waiting.delete(message.id);
+        } else if (message.type === 'restartAnswer') {
+            this.#onRestart?.(message.error);
         }
     }
 }

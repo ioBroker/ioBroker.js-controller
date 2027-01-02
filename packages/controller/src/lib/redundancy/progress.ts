@@ -89,6 +89,16 @@ export interface SlaveProgress {
     records?: Record<string, RecordsProgress>;
 }
 
+/** What is known about the restart of the system of a host */
+export interface SystemRestartDetails {
+    /** The system creates a new one at every start */
+    bootId: string;
+    /** Whether an update needs the restart */
+    isRequired: boolean;
+    /** What needs it */
+    packages: string[];
+}
+
 /** A host of the pair */
 export interface HostDetails {
     /** Version of js-controller */
@@ -105,6 +115,8 @@ export interface HostDetails {
     memory: { free: number; total: number };
     /** The disk with the data directory in bytes, null if it is not known */
     disk: { free: number; total: number } | null;
+    /** The restart of the system. Missing if ioBroker cannot restart it at all, e.g. in Docker */
+    restart?: SystemRestartDetails;
 }
 
 /** A part of the databases */
@@ -172,6 +184,33 @@ export interface PairDetails {
     records: Record<string, Record<string, RecordsProgress>>;
 }
 
+/** A host whose system is restarted */
+export interface PairRestartHost {
+    /** Address of the host */
+    address: string;
+    /**
+     * - `waiting`: its turn has not come yet
+     * - `restarting`: it has been told to restart, and is not back yet
+     * - `copying`: it is back, but does not have everything again
+     * - `done`: it is ready
+     */
+    state: 'waiting' | 'restarting' | 'copying' | 'done';
+    /** ID of the start of its system before the restart, see {@link SystemRestartDetails} */
+    bootId?: string;
+}
+
+/** The restart of the systems of the pair one after another, see the state `redundancy.restart` */
+export interface PairRestartStatus {
+    /** When the user has started it, by the clock of the master */
+    start: number;
+    /** When it has ended */
+    end?: number;
+    /** The hosts in their order */
+    hosts: PairRestartHost[];
+    /** Why it has ended before all hosts were restarted */
+    error?: string;
+}
+
 /** Something that has happened to the pair, see the state `redundancy.events` */
 export interface PairEvent {
     /** When, by the clock of the master */
@@ -184,6 +223,7 @@ export interface PairEvent {
      * - `router`: whether `host` sees the router
      * - `copied`: the slave has got a whole copy of `name` in `time` ms
      * - `adapter`: the slave has version `text` of the adapter `name` now
+     * - `restart`: the system of `host` was restarted because the user wanted it, or this does not work (`text`)
      * - `problem`: something does not work (`name` and `text`), or works again
      */
     type:
@@ -195,6 +235,7 @@ export interface PairEvent {
         | 'router'
         | 'copied'
         | 'adapter'
+        | 'restart'
         | 'problem';
     /** Whether it works now */
     ok: boolean;

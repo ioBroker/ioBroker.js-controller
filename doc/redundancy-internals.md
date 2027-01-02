@@ -96,7 +96,13 @@ The slave gets the packages of the master, not only the same versions of the ada
 
 The slave sends two messages on the connection for the directories: `info` every 5 seconds (versions, devices, problems, load) and `progress` every 0.5 seconds if it has changed. The master writes the most important values to the states of the pair. Everything else changes too often for a state, as that would be written to the disk and copied to the slave again. So admin asks for it with the message `redundancyDetails` to the host, every second as long as its dialog is open. The answer is `PairDetails` in `progress.ts`.
 
-Other messages to the host are `redundancyMove`, which gives the role away, and `redundancySyncAdapters`, which answers when the slave has the packages of the master or says why not.
+Other messages to the host are `redundancyMove`, which gives the role away, `redundancyRestart` with `{ hosts: 'both' | 'master' | 'slave' }`, and `redundancySyncAdapters`, which answers when the slave has the packages of the master or says why not.
+
+### Restart of both hosts
+
+`PairRestart` in `pairRestart.ts` belongs to the master. It sends `restartSystem` to the slave on the connection for the directories, and the slave answers with `restartAnswer` before it runs `reboot`. Whether a host was restarted is known from the ID in `/proc/sys/kernel/random/boot_id`, which is a part of `info`: a connection that was only interrupted does not count.
+
+Every step is stored in the state `redundancy.restart`, which is copied to the slave like every other state. The last step of the master is its own restart. js-controller gives the role away when it ends, and the new master reads this state and goes on with it. If the state does not fit, e.g. because the master has failed while the slave was restarting, it ends there.
 
 ## Tests
 

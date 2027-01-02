@@ -80,6 +80,8 @@ export type SlaveMessage =
     | { type: 'get'; id: string; name: string }
     /** Sent regularly on the connection for the directories of the instances */
     | { type: 'info'; info: SlaveInfo }
+    /** The slave restarts its system, or it cannot do it for this reason */
+    | { type: 'restartAnswer'; error?: string }
     /** What the slave is doing right now. Sent on the same connection, more often and only if it has changed */
     | { type: 'progress'; progress: SlaveProgress }
     /** First message of the connection for the adapters */
@@ -124,6 +126,8 @@ export type MasterMessage =
     | { type: 'backups'; list: BackupList }
     /** Answer to `getBackup`, the part is the body. It is missing if the backup has changed meanwhile */
     | { type: 'backupPart'; hasContent: boolean }
+    /** The slave has to restart its system. Sent on the same connection */
+    | { type: 'restartSystem' }
     /** What npm has installed on the master, null if it is not known. The slave requests what is different */
     | { type: 'packages'; id: string; list: PackageList | null }
     /** All packages that were requested together have this size */

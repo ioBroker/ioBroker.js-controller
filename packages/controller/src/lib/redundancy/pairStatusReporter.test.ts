@@ -36,6 +36,7 @@ describe('Status of a redundant pair', () => {
     let writes: number;
     let messages: string[];
     let moves: number;
+    let restarts: number;
     let pair: ReportedPair;
     let reporter: PairStatusReporter;
 
@@ -45,6 +46,7 @@ describe('Status of a redundant pair', () => {
         writes = 0;
         messages = [];
         moves = 0;
+        restarts = 0;
         pair = {
             version: '8.1.0',
             status: createStatus(),
@@ -59,6 +61,10 @@ describe('Status of a redundant pair', () => {
             progress: null,
             takeCopies: () => [],
             getDetails: () => Promise.resolve({ master: '192.168.1.11' } as PairDetails),
+            systemRestart: { bootId: 'a1', isRequired: false, packages: [] },
+            checkMayRestart: () => Promise.resolve(),
+            restartSlave: () => Promise.resolve(void restarts++),
+            restartOwnSystem: () => {},
         };
         reporter = new PairStatusReporter({
             pair,
@@ -96,6 +102,41 @@ describe('Status of a redundant pair', () => {
         clock.restore();
     });
 
+    it('shows how far the restart of the hosts is, and does not warn meanwhile', async () => {
+        const restart = { bootId: 'b1', isRequired: true, packages: [] };
+        pair.slaveInfo = { version: '8.1.0', problems: {}, devices: [], host: { restart } as any };
+        reporter.start();
+        await reporter.restart('slave');
+        assert.equal(restarts, 1);
+        pair.slaveInfo = null;
+        pair.status = createStatus({ partner: undefined, canPartnerTakeOver: false });
+        await clock.tickAsync(10 * MINUTE);
+        assert.deepEqual(messages, []);
+        assert.equal(JSON.parse(states.restart as string).hosts[0].state, 'restarting');
+
+        await clock.tickAsync(11 * MINUTE);
+        assert.deepEqual(
+            messages[0],
+            'The restart of the hosts has ended: 192.168.1.12 has not come back after the restart of its system',
+        );
+        assert.ok(JSON.parse(states.restart as string).end);
+        const [event] = JSON.parse(states.events as string) as PairEvent[];
+        assert.equal(event.type, 'restart');
+        assert.equal(event.ok, false);
+    });
+
+    it('goes on with the restart the former master has started', async () => {
+        const status = { start: 1, hosts: [{ address: '192.168.1.12', state: 'restarting', bootId: 'b1' }] };
+        states.restart = JSON.stringify(status);
+        const restart = { bootId: 'b2', isRequired: false, packages: [] };
+        pair.slaveInfo = { version: '8.1.0', problems: {}, devices: [], host: { restart } as any };
+        pair.progress = { copies: {}, folders: {}, packages: { state: 'same', adapters: {} } as any, running: [] };
+        reporter.start();
+        await new Promise(resolve => setImmediate(resolve));
+        await clock.tickAsync(15_000);
+        assert.equal(JSON.parse(states.restart).hosts[0].state, 'done');
+    });
+
     it('is written if it changes, and every state has an object', () => {
         reporter.start();
         const expected = {
@@ -117,7 +158,7 @@ describe('Status of a redundant pair', () => {
         };
         assert.deepEqual(states, expected);
         const ids = getPairObjects(HOST).map(({ _id }) => _id!.substring(`${HOST}.redundancy.`.length));
-        assert.deepEqual(ids.sort(), [...Object.keys(expected), 'events', 'move'].sort());
+        assert.deepEqual(ids.sort(), [...Object.keys(expected), 'events', 'move', 'restart'].sort());
 
         writes = 0;
         clock.tick(3_000);

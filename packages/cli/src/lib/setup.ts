@@ -218,6 +218,11 @@ function initYargs(): ReturnType<typeof yargs> {
                 .command('status', 'Show the state of the pair', {})
                 .command('move', 'Make the other host the master', {})
                 .command(
+                    'restart [both|master|slave]',
+                    'Restart the systems of both hosts one after another, so one of them always works',
+                    {},
+                )
+                .command(
                     'takeover',
                     'Make this host the master although it does not have all data, e.g. if the other one is broken',
                     {},

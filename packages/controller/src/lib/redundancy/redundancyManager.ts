@@ -25,7 +25,9 @@ import { getHostDetails } from './hostDetails.js';
 import { OsPackages } from './osPackages.js';
 import { PackageReader } from './packages/packageReader.js';
 import { PackageReceiver } from './packages/packageReceiver.js';
-import type { ChannelDetails, HostDetails, PairDetails, SlaveProgress } from './progress.js';
+import { detectSystemRebootRequired } from '@/lib/controller/host/systemChecks.js';
+import { checkMayRestartSystem, getBootId, restartSystem } from '@/lib/controller/host/systemRestart.js';
+import type { ChannelDetails, HostDetails, PairDetails, SlaveProgress, SystemRestartDetails } from './progress.js';
 import { openFileObjects, openFileStates } from './databases/fileDatabase.js';
 import type { PairDatabase, PairObjects, PairStates } from './databases/pairDatabase.js';
 import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/redisDatabase.js';
@@ -71,6 +73,10 @@ const FOLDERS_TIMEOUT = 10_000;
 const PACKAGES_TIMEOUT = 120_000;
 /** The entries of the databases are counted this often at most, in ms */
 const COUNT_INTERVAL = 30_000;
+/** Milliseconds between two looks whether the system has to be restarted */
+const SYSTEM_RESTART_INTERVAL = 5 * 60_000;
+/** Milliseconds between the answer to the master and the restart of the system */
+const RESTART_DELAY = 500;
 /** The other host gets the last changes within this time, else this one ends without it, in ms */
 const HANDOVER_TIMEOUT = 12_000;
 
@@ -182,6 +188,8 @@ export class RedundancyManager {
     onLost: ((reason: string) => void) | null = null;
     /** Last report of the agent */
     status: PairStatus | null = null;
+    /** The restart of the system of this host, null if ioBroker cannot restart it */
+    systemRestart: SystemRestartDetails | null = null;
 
     /**
      * @param options the options
@@ -294,7 +302,41 @@ export class RedundancyManager {
     }
 
     #getHostDetails(): Promise<HostDetails> {
-        return getHostDetails(this.#options.version, this.#dataDir);
+        return getHostDetails(this.#options.version, this.#dataDir, this.systemRestart);
+    }
+
+    /** Find out whether the system of this host has to be restarted */
+    async #checkSystemRestart(): Promise<void> {
+        const requirement = await detectSystemRebootRequired();
+        if (this.systemRestart && requirement) {
+            const { required, packages } = requirement;
+            this.systemRestart = { ...this.systemRestart, isRequired: required, packages };
+        }
+    }
+
+    /** Rejected if this host may not restart its system */
+    checkMayRestart(): Promise<void> {
+        return checkMayRestartSystem();
+    }
+
+    /** Restart the system of this host. If it is the master, the role moves to the slave when js-controller ends */
+    restartOwnSystem(): void {
+        restartSystem(reason =>
+            this.#forwardingLogger.error(`${this.#options.logPrefix} Cannot restart the system: ${reason}`),
+        );
+    }
+
+    /** Let the slave restart its system, rejected if it does not do it */
+    restartSlave(): Promise<void> {
+        return this.#server.restartSlave();
+    }
+
+    /** The master says that this host has to restart its system */
+    async #restartAsSlave(): Promise<void> {
+        await checkMayRestartSystem();
+        this.#forwardingLogger.warn(`${this.#options.logPrefix} Restarting the system, the master says it`);
+        // let the answer be sent
+        setTimeout(() => this.restartOwnSystem(), RESTART_DELAY);
     }
 
     /** What this host does right now while it is the slave */
@@ -562,8 +604,17 @@ export class RedundancyManager {
             logPrefix,
         });
         this.#page.start();
+        const checkSystemRestart = (): Promise<void> =>
+            this.#checkSystemRestart().catch(e =>
+                logger.warn(`${logPrefix} Cannot check whether the system has to be restarted: ${e.message}`),
+            );
+        const bootId = tools.isDocker() ? null : await getBootId();
+        // whether the restart is needed can take a minute, but a new master has to know at once whether it was restarted
+        this.systemRestart = bootId ? { bootId, isRequired: false, packages: [] } : null;
+        void checkSystemRestart();
         this.#connectAgent();
         this.#timers.push(
+            setInterval(checkSystemRestart, SYSTEM_RESTART_INTERVAL),
             setInterval(() => this.#report(), REPORT_INTERVAL),
             setInterval(() => this.#storePositions(), STORE_INTERVAL),
             setInterval(() => this.#checkAgent(), STATUS_INTERVAL),
@@ -947,6 +998,7 @@ export class RedundancyManager {
                 onConflict: name => this.#onConflict(name),
                 getInfo: () => this.#getSlaveInfo(),
                 getProgress: () => this.#getProgress(),
+                restartSystem: () => this.#restartAsSlave(),
             });
             this.#receiver.start();
             this.#client.start();

@@ -474,4 +474,46 @@ describe('Directories of the instances', function () {
         }
         await server.syncFolders();
     });
+
+    it('have a connection the master uses to restart the system of the slave too', async () => {
+        const logger = { silly() {}, debug() {}, info() {}, warn() {}, error() {} };
+        const server = new ReplicationServer({
+            channels: {},
+            folders: reader,
+            isSource: () => true,
+            canSlaveTakeOver: () => true,
+            key: KEY,
+            logger,
+            logPrefix: 'master',
+        });
+        const port = await server.listen(0, '127.0.0.1');
+        await assert.rejects(server.restartSlave(), /not connected/);
+
+        let restarts = 0;
+        let error: string | null = 'not allowed';
+        const channel = { log: { position: { epoch: 0, epochId: '', seq: 0 } } } as any;
+        const client = new ReplicationClient({
+            channels: { objects: channel, states: channel, files: channel },
+            folders: new FolderReceiver(slave),
+            addresses: [{ host: '127.0.0.1', port }],
+            key: KEY,
+            logger,
+            logPrefix: 'slave',
+            getInfo: () => Promise.resolve({ version: '1', problems: {}, devices: [] }),
+            restartSystem: () => (error ? Promise.reject(new Error(error)) : Promise.resolve(void restarts++)),
+        });
+        client.start();
+        try {
+            for (let i = 0; i < 100 && !server.slaveInfo; i++) {
+                await wait(20);
+            }
+            await assert.rejects(server.restartSlave(), /^Error: not allowed$/);
+            error = null;
+            await server.restartSlave();
+            assert.equal(restarts, 1);
+        } finally {
+            await client.close();
+            await server.close();
+        }
+    });
 });

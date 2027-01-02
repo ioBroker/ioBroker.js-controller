@@ -17,6 +17,7 @@ import type { Client as StatesClient } from '@iobroker/db-states-redis';
 import type { BlocklistManager } from '@/lib/blocklistManager.js';
 import type { AdapterAutoUpgradeManager } from '@/lib/adapterAutoUpgradeManager.js';
 import type { ControllerLogger } from '@/lib/controller/types.js';
+import { checkMayRestartSystem, restartSystem } from '@/lib/controller/host/systemRestart.js';
 import { DISTRO_INFO_DIR, getOsSupport, parseDistroInfoCsv, parseOsRelease } from '@/lib/controller/host/osSupport.js';
 
 // eslint-disable-next-line unicorn/prefer-module
@@ -243,7 +244,7 @@ function systemRebootSources(): RebootDetectionSources {
 /**
  * Whether the system has to be restarted, on Linux outside of Docker, else null
  */
-async function detectSystemRebootRequired(): Promise<RebootRequirement | null> {
+export async function detectSystemRebootRequired(): Promise<RebootRequirement | null> {
     if (process.platform !== 'linux' || tools.isDocker()) {
         return null;
     }
@@ -679,42 +680,14 @@ export class SystemChecks {
         }
     }
 
-    /**
-     * Throws if ioBroker cannot restart the system here: only on Linux, not in Docker, and only if the user of
-     * ioBroker may run `reboot` as root (root itself, or `sudo -n reboot` without a password)
-     */
-    async checkMayReboot(): Promise<void> {
-        if (process.platform !== 'linux') {
-            throw new Error('The system can only be restarted from ioBroker on Linux');
-        }
-        if (tools.isDocker()) {
-            throw new Error('In Docker the container is restarted from outside, not from ioBroker');
-        }
-        if (process.getuid?.() === 0) {
-            return;
-        }
-        try {
-            // lists the command if it is allowed, else exits with 1; -n: never asks for a password
-            await execFileAsync('sudo', ['-n', '-l', 'reboot']);
-        } catch {
-            throw new Error('The user of ioBroker may not restart the system ("sudo -n reboot" is not allowed)');
-        }
+    /** Throws if ioBroker cannot restart the system here, see {@link checkMayRestartSystem} */
+    checkMayReboot(): Promise<void> {
+        return checkMayRestartSystem();
     }
 
-    /**
-     * Restarts the system with `reboot`, after {@link checkMayReboot}. The system stops the service of ioBroker as on
-     * every shutdown, so the instances are stopped as usual.
-     */
+    /** Restarts the system, see {@link restartSystem} */
     rebootSystem(): void {
-        const [file, args] = process.getuid?.() === 0 ? ['reboot', []] : ['sudo', ['-n', 'reboot']];
-        const child = spawn(file, args, { detached: true, stdio: 'ignore' });
-        child.on('error', e => this.#logger.error(`${this.#hostLogPrefix} Cannot restart the system: ${e.message}`));
-        child.on('exit', code => {
-            if (code) {
-                this.#logger.error(`${this.#hostLogPrefix} Cannot restart the system: "reboot" exited with ${code}`);
-            }
-        });
-        child.unref();
+        restartSystem(reason => this.#logger.error(`${this.#hostLogPrefix} Cannot restart the system: ${reason}`));
     }
 
     /**

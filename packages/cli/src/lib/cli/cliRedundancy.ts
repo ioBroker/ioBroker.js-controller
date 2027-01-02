@@ -22,7 +22,7 @@ import { CLIHost } from './cliHost.js';
 import * as CLI from './messages.js';
 
 /** How long the host may take to answer */
-const ANSWER_TIMEOUT_MS = 10_000;
+const ANSWER_TIMEOUT_MS = 30_000;
 
 /** Answer of the redundancy agent */
 interface AgentAnswer {
@@ -113,6 +113,7 @@ export class CLIRedundancy extends CLICommand {
             disable: () => void this.#disable(),
             status: () => void this.#showStatus(),
             move: () => this.#move(),
+            restart: () => this.#restart(args[1]),
             takeover: () => void this.#takeOver(),
         };
         const command = commands[args[0]];
@@ -394,7 +395,45 @@ export class CLIRedundancy extends CLICommand {
         callback();
     }
 
+    /** Give the role of the master to the other host */
     #move(): void {
+        this.#sendToMaster(
+            'redundancyMove',
+            null,
+            'Cannot move the role',
+            partner => `${partner} becomes the master now, and this host stops all instances.`,
+        );
+    }
+
+    /**
+     * Restart the systems of the hosts one after another
+     *
+     * @param hosts `both`, `master` or `slave`
+     */
+    #restart(hosts = 'both'): void {
+        this.#sendToMaster('redundancyRestart', { hosts }, 'Cannot restart the hosts', (partner, own) =>
+            hosts === 'master'
+                ? `This host restarts now, and ${partner} becomes the master.`
+                : hosts === 'slave'
+                  ? `${partner} restarts now.`
+                  : `${partner} restarts now. As soon as it has everything again, ${own} follows and ${partner} becomes the master.`,
+        );
+    }
+
+    /**
+     * Send a command to js-controller of this host, which has to be the master
+     *
+     * @param command the command
+     * @param message its content
+     * @param failure what does not work if there is an error
+     * @param getResult get the text to show if it works
+     */
+    #sendToMaster(
+        command: string,
+        message: Record<string, unknown> | null,
+        failure: string,
+        getResult: (partner: string, own: string) => string,
+    ): void {
         const { callback, dbConnect } = this.options;
         const settings = this.#getSettings();
         if (!settings) {
@@ -412,15 +451,15 @@ export class CLIRedundancy extends CLICommand {
                 const answer = await sendToHostFromCli<{ error?: string }>(
                     states,
                     host,
-                    'redundancyMove',
-                    null,
+                    command,
+                    message,
                     ANSWER_TIMEOUT_MS,
                 );
                 if (!answer || answer.error) {
-                    console.error(`Cannot move the role: ${answer?.error ?? 'js-controller does not answer'}`);
+                    console.error(`${failure}: ${answer?.error ?? 'js-controller does not answer'}`);
                     return void callback(EXIT_CODES.UNKNOWN_ERROR);
                 }
-                console.log(`${partner} becomes the master now, and this host stops all instances.`);
+                console.log(getResult(partner, address));
                 callback();
             } catch (e) {
                 CLI.error.unknown(e.message);

@@ -7,6 +7,7 @@ import { getClockProblems } from './agent/clockWatcher.js';
 import type { PairStatus } from './agent/messages.js';
 import { listDevices } from './deviceCheck.js';
 import type { Channel } from './position.js';
+import { PairRestart, type RestartTarget, type RestartedPair } from './pairRestart.js';
 import type { PackagesProgress, PairDetails, PairEvent, SlaveProgress } from './progress.js';
 import type { SlaveInfo } from './replication/frames.js';
 
@@ -22,7 +23,7 @@ const MIN_FOLDER_COPY = 5 * 1024 * 1024;
 const MAX_EVENTS = 100;
 
 /** What the reporter needs to know about the pair */
-export interface ReportedPair {
+export interface ReportedPair extends RestartedPair {
     /** Version of js-controller of this host */
     version: string;
     /** Last report of the agent */
@@ -133,6 +134,12 @@ export function getPairObjects(id: string): TaskObject[] {
             type: 'string',
             role: 'json',
         }),
+        create('restart', {
+            name: 'Restart of the systems of both hosts one after another',
+            desc: 'JSON object with the state of every host, empty if they were never restarted together',
+            type: 'string',
+            role: 'json',
+        }),
         create('devices', {
             name: 'Serial ports and sticks of both hosts',
             desc: 'JSON object with a list per address of the host',
@@ -188,12 +195,29 @@ export class PairStatusReporter {
     #problems: Record<string, string> = {};
     /** The adapters on the slave */
     #adapters: PackagesProgress['adapters'] | null = null;
+    readonly #restart: PairRestart;
 
     /**
      * @param options the options
      */
     constructor(options: PairStatusReporterOptions) {
         this.#options = options;
+        const { pair, settings, logger, logPrefix } = options;
+        this.#restart = new PairRestart({
+            pair,
+            address: settings.main.address,
+            partner: settings.main.partner,
+            canMove: () => this.#canMove,
+            isRedundant: () => this.isRedundant,
+            onChanged: status => this.#write('restart', JSON.stringify(status)),
+            onEvent: event => this.#addEvent(event),
+            onFailed: reason => {
+                logger.error(`${logPrefix} The restart of the hosts has ended: ${reason}`);
+                this.#notify(`The restart of the hosts has ended: ${reason}`);
+            },
+            logger,
+            logPrefix,
+        });
     }
 
     /** Start to report. This host is the master */
@@ -208,6 +232,7 @@ export class PairStatusReporter {
         }
         this.#addEvent({ type: 'master', ok: true, host: settings.main.address, text: pair.roleReason });
         void this.#readEvents();
+        void this.#readRestart();
         this.#report();
         this.#timer = setInterval(() => this.#report(), REPORT_INTERVAL);
         const readDevices = (): Promise<void> => listDevices().then(devices => void (this.#devices = devices));
@@ -241,6 +266,27 @@ export class PairStatusReporter {
         }
         this.#events = Array.isArray(events) ? (events as PairEvent[]) : [];
         this.#writeEvents();
+    }
+
+    /** Go on with a restart of the hosts that the former master has started, it is in the same state */
+    async #readRestart(): Promise<void> {
+        const { states, hostObjectPrefix, logger, logPrefix } = this.#options;
+        try {
+            const state = await states.getState(`${hostObjectPrefix}.redundancy.restart`);
+            this.#restart.resume(JSON.parse((state?.val as string | undefined) || 'null'));
+        } catch (e) {
+            logger.warn(`${logPrefix} Cannot read how far the restart of the hosts is: ${e.message}`);
+        }
+    }
+
+    /**
+     * Restart the systems of the hosts one after another
+     *
+     * @param target which ones
+     * @throws {Error} if this is not possible
+     */
+    restart(target: RestartTarget): Promise<void> {
+        return this.#restart.start(target);
     }
 
     /**
@@ -429,6 +475,7 @@ export class PairStatusReporter {
         this.#write('devices', JSON.stringify({ [address]: this.#devices, [partner]: slaveInfo?.devices ?? [] }));
         this.#write('problems', JSON.stringify(problems));
         this.#reportCopy();
+        this.#restart.check();
         this.#checkEvents(problems);
         this.#write('notCopied', JSON.stringify(foldersNotCopied));
         this.#checkWarning();
@@ -496,6 +543,11 @@ export class PairStatusReporter {
     #checkWarning(): void {
         const { settings, hostObjectPrefix, notificationHandler, logger, logPrefix } = this.#options;
         const { partner } = settings.main;
+        if (this.#restart.isRunning) {
+            // it is normal that a host is missing now, and the restart tells the user if it does not come back
+            this.#warningSince = null;
+            return;
+        }
         const warning = this.#findWarning();
         if (!warning) {
             this.#warningSince = null;
