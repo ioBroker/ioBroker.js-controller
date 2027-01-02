@@ -8,4 +8,4 @@
 
 > **SetStateChangedPromise** = `Promise`\<[`NonNullCallbackReturnTypeOf`](NonNullCallbackReturnTypeOf.md)\<[`SetStateChangedCallback`](SetStateChangedCallback.md)\>\>
 
-Defined in: [types-dev/index.d.ts:792](https://github.com/ioBroker/ioBroker.js-controller/blob/eb642e4b4a8d7685a708d7493b3b346c41ea7932/packages/types-dev/index.d.ts#L792)
+Defined in: [types-dev/index.d.ts:792](https://github.com/ioBroker/ioBroker.js-controller/blob/2ed5c69ba8b91a0ca40c9be753694521979e4440/packages/types-dev/index.d.ts#L792)

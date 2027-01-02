@@ -1020,7 +1020,7 @@ export async function getJsonAsync(urlOrPath: string, agent?: string): Promise<R
             const result = await axios(urlOrPath, {
                 timeout: 10000,
                 headers: { 'User-Agent': agent },
-                validateStatus: status => status !== 200,
+                validateStatus: status => status === 200,
             });
             return result.data;
         } catch (e) {
