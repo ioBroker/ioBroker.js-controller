@@ -475,7 +475,8 @@ describe('Directories of the instances', function () {
         await server.syncFolders();
     });
 
-    it('have a connection the master uses to restart the system of the slave too', async () => {
+    it('have a connection the master uses to restart or to update the slave too', async () => {
+        const action = { type: 'controller', version: '8.2.0', adminInstance: 0 } as const;
         const logger = { silly() {}, debug() {}, info() {}, warn() {}, error() {} };
         const server = new ReplicationServer({
             channels: {},
@@ -487,9 +488,9 @@ describe('Directories of the instances', function () {
             logPrefix: 'master',
         });
         const port = await server.listen(0, '127.0.0.1');
-        await assert.rejects(server.restartSlave(), /not connected/);
+        await assert.rejects(server.restartSlave(action), /not connected/);
 
-        let restarts = 0;
+        const restarts: unknown[] = [];
         let error: string | null = 'not allowed';
         const channel = { log: { position: { epoch: 0, epochId: '', seq: 0 } } } as any;
         const client = new ReplicationClient({
@@ -500,17 +501,17 @@ describe('Directories of the instances', function () {
             logger,
             logPrefix: 'slave',
             getInfo: () => Promise.resolve({ version: '1', problems: {}, devices: [] }),
-            restartSystem: () => (error ? Promise.reject(new Error(error)) : Promise.resolve(void restarts++)),
+            restart: value => (error ? Promise.reject(new Error(error)) : Promise.resolve(void restarts.push(value))),
         });
         client.start();
         try {
             for (let i = 0; i < 100 && !server.slaveInfo; i++) {
                 await wait(20);
             }
-            await assert.rejects(server.restartSlave(), /^Error: not allowed$/);
+            await assert.rejects(server.restartSlave(action), /^Error: not allowed$/);
             error = null;
-            await server.restartSlave();
-            assert.equal(restarts, 1);
+            await server.restartSlave(action);
+            assert.deepEqual(restarts, [action]);
         } finally {
             await client.close();
             await server.close();

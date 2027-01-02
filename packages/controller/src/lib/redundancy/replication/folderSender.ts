@@ -1,5 +1,6 @@
 import type net from 'node:net';
 import { setTimeout as wait } from 'node:timers/promises';
+import type { PairAction } from '@/lib/redundancy/progress.js';
 import type { BackupSource } from './backupFiles.js';
 import type { FolderFile, FolderList } from './folders.js';
 import { writeFrame, type SlaveMessage } from './frames.js';
@@ -10,7 +11,7 @@ const FOLDERS_INTERVAL = 10_000;
 const PAUSE_FACTOR = 20;
 /** Milliseconds between two looks at the backups */
 const BACKUPS_INTERVAL = 30_000;
-/** The slave checks first whether it may restart its system. Milliseconds until it must have answered */
+/** The slave checks first whether it may restart. Milliseconds until it must have answered */
 const RESTART_TIMEOUT = 20_000;
 
 /** Access to the directories of the instances on the master */
@@ -41,7 +42,7 @@ export class FolderSender {
     readonly #waiting = new Map<number, (hasMore: boolean) => void>();
     /** The last files are copied before the role is moved, nothing may interrupt it */
     #isUrgent = false;
-    /** Called with the answer to the restart of the system, undefined if it restarts */
+    /** Called with the answer to the restart, undefined if it restarts */
     #onRestart: ((error?: string) => void) | null = null;
 
     /**
@@ -96,11 +97,12 @@ export class FolderSender {
     }
 
     /**
-     * Let the slave restart its system
+     * Let the slave restart its system or update js-controller
      *
+     * @param action what to do
      * @throws {Error} if it does not do it
      */
-    async restartSystem(): Promise<void> {
+    async restart(action: PairAction): Promise<void> {
         const error = await new Promise<string | undefined>(resolve => {
             const timer = setTimeout(resolve, RESTART_TIMEOUT, 'It does not answer');
             this.#onRestart = reason => {
@@ -108,7 +110,7 @@ export class FolderSender {
                 clearTimeout(timer);
                 resolve(reason);
             };
-            writeFrame(this.#socket, { type: 'restartSystem' });
+            writeFrame(this.#socket, { type: 'restart', action });
         });
         if (error) {
             throw new Error(error);

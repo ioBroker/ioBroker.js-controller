@@ -157,7 +157,15 @@ export function createRedundancyCommands(deps: RedundancyCommandsDeps): Record<s
                 if (!['both', 'master', 'slave'].includes(hosts)) {
                     throw new Error(`Unknown hosts "${hosts}", use "both", "master" or "slave"`);
                 }
-                return deps.pairStatus?.restart(hosts).then(() => ({ result: 'ok' }));
+                return deps.pairStatus?.restart({ type: 'system' }, hosts).then(() => ({ result: 'ok' }));
+            }),
+        // the same with an update of js-controller. A host that has this version already is left out
+        redundancyUpgrade: msg =>
+            answerWith(deps, msg, () => {
+                const { version, adminInstance } = (msg.message ?? {}) as { version: string; adminInstance: number };
+                return deps.pairStatus
+                    ?.restart({ type: 'controller', version, adminInstance })
+                    .then(() => ({ result: 'ok' }));
             }),
         // the CLI has installed an adapter and waits until the other host has it too, `error` says why this does not work
         redundancySyncAdapters: msg =>

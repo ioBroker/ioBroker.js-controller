@@ -397,6 +397,108 @@ export interface SystemChecksOptions {
 }
 
 /**
+ * Start a detached process of the upgrade manager
+ * Handles Docker installation accordingly
+ *
+ * @param options Arguments passed to the UpgradeManager process
+ * @param hostname Name of this host
+ */
+export async function startUpgradeManager(options: UpgradeArguments, hostname: string): Promise<void> {
+    const { version, adminInstance, uid, gid } = options;
+    validateControllerUpgradeArguments(version, adminInstance);
+    const upgradeProcessPath = require.resolve('../../upgradeManager');
+
+    if (process.platform === 'win32') {
+        const windowsService = getWindowsServiceInstallation();
+        if (!windowsService) {
+            throw new Error('Cannot start controller upgrade: no WinSW service installation found');
+        }
+
+        const daemonDir = path.dirname(windowsService.executable);
+        const helperServiceId = `iob_controller_upgrade_${hostname.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
+        const helperConfig = path.join(daemonDir, `${helperServiceId}.xml`);
+        const rootDir = tools.getRootDir();
+        const helperXml = `<service>
+    <id>${escapeWindowsServiceXml(helperServiceId)}</id>
+    <name>${escapeWindowsServiceXml(`ioBroker controller upgrade (${hostname})`)}</name>
+    <description>Temporary service for an ioBroker js-controller upgrade</description>
+    <executable>${escapeWindowsServiceXml(process.execPath)}</executable>
+    <arguments>&quot;${escapeWindowsServiceXml(upgradeProcessPath)}&quot; ${escapeWindowsServiceXml(version)} ${escapeWindowsServiceXml(adminInstance)} ${escapeWindowsServiceXml(uid)} ${escapeWindowsServiceXml(gid)}</arguments>
+    <workingdirectory>${escapeWindowsServiceXml(rootDir)}</workingdirectory>
+    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_SERVICE" value="${escapeWindowsServiceXml(helperServiceId)}"/>
+    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_CONFIG" value="${escapeWindowsServiceXml(helperConfig)}"/>
+    <env name="IOBROKER_WINDOWS_MAIN_SERVICE_CONFIG" value="${escapeWindowsServiceXml(windowsService.config)}"/>
+    <env name="IOBROKER_ROOT_DIR" value="${escapeWindowsServiceXml(rootDir)}"/>
+    <log mode="none"/>
+    <stoptimeout>30sec</stoptimeout>
+</service>
+`;
+
+        await removeStaleWindowsUpgradeHelper(helperServiceId, helperConfig);
+        await fs.writeFile(helperConfig, helperXml, 'utf8');
+        let installed = false;
+
+        try {
+            await execFileAsync(windowsService.executable, ['install', helperConfig, '--no-elevate'], {
+                cwd: daemonDir,
+            });
+            installed = true;
+            await execFileAsync(windowsService.executable, ['start', helperConfig, '--no-elevate'], {
+                cwd: daemonDir,
+            });
+        } catch (e) {
+            if (installed) {
+                try {
+                    await execFileAsync(windowsService.executable, ['uninstall', helperConfig, '--no-elevate'], {
+                        cwd: daemonDir,
+                    });
+                } catch {
+                    // Keep the original error
+                }
+            }
+            await fs.remove(helperConfig);
+            throw e;
+        }
+        return;
+    }
+
+    let upgradeProcess: cp.ChildProcess;
+
+    const isSystemd = await tools.isIoBrokerInstalledAsSystemd();
+
+    if (isSystemd) {
+        upgradeProcess = spawn(
+            'sudo',
+            [
+                'systemd-run',
+                '--no-ask-password',
+                process.execPath,
+                upgradeProcessPath,
+                version,
+                adminInstance.toString(),
+                uid.toString(),
+                gid.toString(),
+            ],
+            {
+                detached: true,
+                stdio: 'ignore',
+            },
+        );
+    } else {
+        upgradeProcess = spawn(
+            process.execPath,
+            [upgradeProcessPath, version, adminInstance.toString(), uid.toString(), gid.toString()],
+            {
+                detached: true,
+                stdio: 'ignore',
+            },
+        );
+    }
+
+    upgradeProcess.unref();
+}
+
+/**
  * Checks the system this host runs on for available updates and other problems and creates notifications for them
  */
 export class SystemChecks {
@@ -691,104 +793,12 @@ export class SystemChecks {
     }
 
     /**
-     * Start a detached process of the upgrade manager
-     * Handles Docker installation accordingly
+     * Start a detached process of the upgrade manager, see {@link startUpgradeManager}
      *
      * @param options Arguments passed to the UpgradeManager process
      */
-    async startUpgradeManager(options: UpgradeArguments): Promise<void> {
-        const { version, adminInstance, uid, gid } = options;
-        validateControllerUpgradeArguments(version, adminInstance);
-        const upgradeProcessPath = require.resolve('../../upgradeManager');
-
-        if (process.platform === 'win32') {
-            const windowsService = getWindowsServiceInstallation();
-            if (!windowsService) {
-                throw new Error('Cannot start controller upgrade: no WinSW service installation found');
-            }
-
-            const daemonDir = path.dirname(windowsService.executable);
-            const helperServiceId = `iob_controller_upgrade_${this.#hostname.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
-            const helperConfig = path.join(daemonDir, `${helperServiceId}.xml`);
-            const rootDir = tools.getRootDir();
-            const helperXml = `<service>
-    <id>${escapeWindowsServiceXml(helperServiceId)}</id>
-    <name>${escapeWindowsServiceXml(`ioBroker controller upgrade (${this.#hostname})`)}</name>
-    <description>Temporary service for an ioBroker js-controller upgrade</description>
-    <executable>${escapeWindowsServiceXml(process.execPath)}</executable>
-    <arguments>&quot;${escapeWindowsServiceXml(upgradeProcessPath)}&quot; ${escapeWindowsServiceXml(version)} ${escapeWindowsServiceXml(adminInstance)} ${escapeWindowsServiceXml(uid)} ${escapeWindowsServiceXml(gid)}</arguments>
-    <workingdirectory>${escapeWindowsServiceXml(rootDir)}</workingdirectory>
-    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_SERVICE" value="${escapeWindowsServiceXml(helperServiceId)}"/>
-    <env name="IOBROKER_WINDOWS_UPGRADE_HELPER_CONFIG" value="${escapeWindowsServiceXml(helperConfig)}"/>
-    <env name="IOBROKER_WINDOWS_MAIN_SERVICE_CONFIG" value="${escapeWindowsServiceXml(windowsService.config)}"/>
-    <env name="IOBROKER_ROOT_DIR" value="${escapeWindowsServiceXml(rootDir)}"/>
-    <log mode="none"/>
-    <stoptimeout>30sec</stoptimeout>
-</service>
-`;
-
-            await removeStaleWindowsUpgradeHelper(helperServiceId, helperConfig);
-            await fs.writeFile(helperConfig, helperXml, 'utf8');
-            let installed = false;
-
-            try {
-                await execFileAsync(windowsService.executable, ['install', helperConfig, '--no-elevate'], {
-                    cwd: daemonDir,
-                });
-                installed = true;
-                await execFileAsync(windowsService.executable, ['start', helperConfig, '--no-elevate'], {
-                    cwd: daemonDir,
-                });
-            } catch (e) {
-                if (installed) {
-                    try {
-                        await execFileAsync(windowsService.executable, ['uninstall', helperConfig, '--no-elevate'], {
-                            cwd: daemonDir,
-                        });
-                    } catch {
-                        // Keep the original error
-                    }
-                }
-                await fs.remove(helperConfig);
-                throw e;
-            }
-            return;
-        }
-
-        let upgradeProcess: cp.ChildProcess;
-
-        const isSystemd = await tools.isIoBrokerInstalledAsSystemd();
-
-        if (isSystemd) {
-            upgradeProcess = spawn(
-                'sudo',
-                [
-                    'systemd-run',
-                    '--no-ask-password',
-                    process.execPath,
-                    upgradeProcessPath,
-                    version,
-                    adminInstance.toString(),
-                    uid.toString(),
-                    gid.toString(),
-                ],
-                {
-                    detached: true,
-                    stdio: 'ignore',
-                },
-            );
-        } else {
-            upgradeProcess = spawn(
-                process.execPath,
-                [upgradeProcessPath, version, adminInstance.toString(), uid.toString(), gid.toString()],
-                {
-                    detached: true,
-                    stdio: 'ignore',
-                },
-            );
-        }
-
-        upgradeProcess.unref();
+    startUpgradeManager(options: UpgradeArguments): Promise<void> {
+        return startUpgradeManager(options, this.#hostname);
     }
 
     /**

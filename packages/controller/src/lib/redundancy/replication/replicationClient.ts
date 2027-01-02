@@ -5,7 +5,7 @@ import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { PackageReceiver } from '@/lib/redundancy/packages/packageReceiver.js';
 import { PackageSession } from '@/lib/redundancy/packages/packageSession.js';
 import type { Channel } from '@/lib/redundancy/position.js';
-import type { CopyProgress, SlaveProgress } from '@/lib/redundancy/progress.js';
+import type { CopyProgress, PairAction, SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { ContentRequest, ReplicationChannel, SnapshotReceiver } from './channels.js';
 import type { BackupReceiver } from './backupFiles.js';
 import type { FolderReceiver } from './folders.js';
@@ -55,8 +55,8 @@ export interface ReplicationClientOptions {
     getInfo?: () => Promise<SlaveInfo>;
     /** Get what this host does right now. It is sent together with `folders` */
     getProgress?: () => SlaveProgress;
-    /** Restart the system of this host, because the master says it */
-    restartSystem?: () => Promise<void>;
+    /** Restart this host or update it, because the master says it */
+    restart?: (action: PairAction) => Promise<void>;
 }
 
 /** Creates what handles the messages of a connection */
@@ -250,7 +250,7 @@ export class ReplicationClient {
 
     /** Start to copy all channels */
     start(): void {
-        const { channels, folders, backups, packages, instances, getInfo, getProgress, restartSystem } = this.#options;
+        const { channels, folders, backups, packages, instances, getInfo, getProgress, restart } = this.#options;
         this.#running ??= Promise.all([
             ...Object.values(channels).map(channel =>
                 this.#copy(channel.name, socket => {
@@ -263,8 +263,7 @@ export class ReplicationClient {
                 ? [
                       this.#copy(
                           'folders',
-                          socket =>
-                              new FolderSession(socket, { folders, backups, getInfo, getProgress, restartSystem }),
+                          socket => new FolderSession(socket, { folders, backups, getInfo, getProgress, restart }),
                       ),
                   ]
                 : []),

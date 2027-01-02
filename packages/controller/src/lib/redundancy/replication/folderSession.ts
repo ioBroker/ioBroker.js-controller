@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net';
 import { isDeepStrictEqual } from 'node:util';
-import type { SlaveProgress } from '@/lib/redundancy/progress.js';
+import type { PairAction, SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { BackupFile, BackupReceiver } from './backupFiles.js';
 import type { FolderFile, FolderReceiver } from './folders.js';
 import { PROTOCOL_VERSION, writeFrame, type MasterMessage, type SlaveInfo } from './frames.js';
@@ -20,8 +20,8 @@ export interface FolderSessionOptions {
     getInfo?: () => Promise<SlaveInfo>;
     /** Get what this host does right now */
     getProgress?: () => SlaveProgress;
-    /** Restart the system of this host. It is rejected if this is not possible, and the restart follows a moment later */
-    restartSystem?: () => Promise<void>;
+    /** Restart this host or update it. It is rejected if this is not possible, and the restart follows a moment later */
+    restart?: (action: PairAction) => Promise<void>;
 }
 
 /** What happens on the slave during one connection for the directories of the instances and the backups */
@@ -29,7 +29,7 @@ export class FolderSession {
     readonly #socket: Socket;
     readonly #receiver: FolderReceiver;
     readonly #backups: BackupReceiver | null;
-    readonly #restartSystem: (() => Promise<void>) | null;
+    readonly #onRestart: ((action: PairAction) => Promise<void>) | null;
     /** Called with the content of the file that was requested */
     #onContent: ((content: Buffer | null) => void) | null = null;
     #copying: Promise<void> = Promise.resolve();
@@ -49,13 +49,13 @@ export class FolderSession {
      * @param options.backups
      * @param options.getInfo
      * @param options.getProgress
-     * @param options.restartSystem
+     * @param options.restart
      */
-    constructor(socket: Socket, { folders, backups, getInfo, getProgress, restartSystem }: FolderSessionOptions) {
+    constructor(socket: Socket, { folders, backups, getInfo, getProgress, restart }: FolderSessionOptions) {
         this.#socket = socket;
         this.#receiver = folders;
         this.#backups = backups ?? null;
-        this.#restartSystem = restartSystem ?? null;
+        this.#onRestart = restart ?? null;
         writeFrame(socket, { type: 'helloFolders', version: PROTOCOL_VERSION });
         if (getInfo) {
             const send = (): Promise<void> =>
@@ -107,8 +107,8 @@ export class FolderSession {
             void this.#backups.apply(message.list, (file, offset) => this.#fetchPart(file, offset), isOutdated);
         } else if (message.type === 'backupPart') {
             this.#onPart?.(message.hasContent ? body : null);
-        } else if (message.type === 'restartSystem') {
-            void this.#restart();
+        } else if (message.type === 'restart') {
+            void this.#restart(message.action);
         }
         return Promise.resolve();
     }
@@ -123,14 +123,18 @@ export class FolderSession {
         await this.#copying;
     }
 
-    /** The user wants to restart the system of this host */
-    async #restart(): Promise<void> {
+    /**
+     * The user wants to restart or to update this host
+     *
+     * @param action what to do
+     */
+    async #restart(action: PairAction): Promise<void> {
         let error: string | undefined;
         try {
-            if (!this.#restartSystem) {
-                throw new Error('This host cannot restart its system');
+            if (!this.#onRestart) {
+                throw new Error('This host cannot do it');
             }
-            await this.#restartSystem();
+            await this.#onRestart(action);
         } catch (e) {
             error = e.message;
         }

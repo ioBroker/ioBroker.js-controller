@@ -117,6 +117,8 @@ export interface HostDetails {
     disk: { free: number; total: number } | null;
     /** The restart of the system. Missing if ioBroker cannot restart it at all, e.g. in Docker */
     restart?: SystemRestartDetails;
+    /** ID of the process of js-controller, a new one at every start. Missing in older versions */
+    processId?: string;
 }
 
 /** A part of the databases */
@@ -184,7 +186,10 @@ export interface PairDetails {
     records: Record<string, Record<string, RecordsProgress>>;
 }
 
-/** A host whose system is restarted */
+/** What is done on both hosts one after another: restart the system, or update js-controller to a version */
+export type PairAction = { type: 'system' } | { type: 'controller'; version: string; adminInstance: number };
+
+/** A host whose turn it is, was or will be */
 export interface PairRestartHost {
     /** Address of the host */
     address: string;
@@ -195,19 +200,21 @@ export interface PairRestartHost {
      * - `done`: it is ready
      */
     state: 'waiting' | 'restarting' | 'copying' | 'done';
-    /** ID of the start of its system before the restart, see {@link SystemRestartDetails} */
-    bootId?: string;
+    /** ID of the start of its system or of js-controller before the restart. As soon as it is another one, it is back */
+    id?: string;
 }
 
-/** The restart of the systems of the pair one after another, see the state `redundancy.restart` */
+/** The restart or the update of both hosts one after another, see the state `redundancy.restart` */
 export interface PairRestartStatus {
     /** When the user has started it, by the clock of the master */
     start: number;
     /** When it has ended */
     end?: number;
+    /** What is done */
+    action: PairAction;
     /** The hosts in their order */
     hosts: PairRestartHost[];
-    /** Why it has ended before all hosts were restarted */
+    /** Why it has ended before all hosts were done */
     error?: string;
 }
 

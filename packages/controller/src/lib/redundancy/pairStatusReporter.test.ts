@@ -64,7 +64,8 @@ describe('Status of a redundant pair', () => {
             systemRestart: { bootId: 'a1', isRequired: false, packages: [] },
             checkMayRestart: () => Promise.resolve(),
             restartSlave: () => Promise.resolve(void restarts++),
-            restartOwnSystem: () => {},
+            restartOwnHost: () => Promise.resolve(),
+            processId: 'a1',
         };
         reporter = new PairStatusReporter({
             pair,
@@ -106,7 +107,7 @@ describe('Status of a redundant pair', () => {
         const restart = { bootId: 'b1', isRequired: true, packages: [] };
         pair.slaveInfo = { version: '8.1.0', problems: {}, devices: [], host: { restart } as any };
         reporter.start();
-        await reporter.restart('slave');
+        await reporter.restart({ type: 'system' }, 'slave');
         assert.equal(restarts, 1);
         pair.slaveInfo = null;
         pair.status = createStatus({ partner: undefined, canPartnerTakeOver: false });
@@ -117,13 +118,14 @@ describe('Status of a redundant pair', () => {
         await clock.tickAsync(11 * MINUTE);
         assert.deepEqual(
             messages[0],
-            'The restart of the hosts has ended: 192.168.1.12 has not come back after the restart of its system',
+            'The restart or the update of both hosts one after another has ended: 192.168.1.12 has not come back',
         );
         assert.ok(JSON.parse(states.restart as string).end);
     });
 
     it('goes on with the restart the former master has started', async () => {
-        const status = { start: 1, hosts: [{ address: '192.168.1.12', state: 'restarting', bootId: 'b1' }] };
+        const hosts = [{ address: '192.168.1.12', state: 'restarting', id: 'b1' }];
+        const status = { start: 1, action: { type: 'system' }, hosts };
         states.restart = JSON.stringify(status);
         const restart = { bootId: 'b2', isRequired: false, packages: [] };
         pair.slaveInfo = { version: '8.1.0', problems: {}, devices: [], host: { restart } as any };

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -25,9 +26,20 @@ import { getHostDetails } from './hostDetails.js';
 import { OsPackages } from './osPackages.js';
 import { PackageReader } from './packages/packageReader.js';
 import { PackageReceiver } from './packages/packageReceiver.js';
-import { detectSystemRebootRequired } from '@/lib/controller/host/systemChecks.js';
+import {
+    detectSystemRebootRequired,
+    startUpgradeManager,
+    validateControllerUpgradeArguments,
+} from '@/lib/controller/host/systemChecks.js';
 import { checkMayRestartSystem, getBootId, restartSystem } from '@/lib/controller/host/systemRestart.js';
-import type { ChannelDetails, HostDetails, PairDetails, SlaveProgress, SystemRestartDetails } from './progress.js';
+import type {
+    ChannelDetails,
+    HostDetails,
+    PairAction,
+    PairDetails,
+    SlaveProgress,
+    SystemRestartDetails,
+} from './progress.js';
 import { openFileObjects, openFileStates } from './databases/fileDatabase.js';
 import type { PairDatabase, PairObjects, PairStates } from './databases/pairDatabase.js';
 import { getRedisOptions, openRedisObjects, openRedisStates } from './databases/redisDatabase.js';
@@ -186,6 +198,8 @@ export class RedundancyManager {
 
     /** Called once if this host is not the master anymore. The instances must stop at once */
     onLost: ((reason: string) => void) | null = null;
+    /** ID of this process, a new one at every start of js-controller */
+    readonly processId = randomUUID();
     /** Last report of the agent */
     status: PairStatus | null = null;
     /** The restart of the system of this host, null if ioBroker cannot restart it */
@@ -301,8 +315,9 @@ export class RedundancyManager {
         };
     }
 
-    #getHostDetails(): Promise<HostDetails> {
-        return getHostDetails(this.#options.version, this.#dataDir, this.systemRestart);
+    async #getHostDetails(): Promise<HostDetails> {
+        const details = await getHostDetails(this.#options.version, this.#dataDir, this.systemRestart);
+        return { ...details, processId: this.processId };
     }
 
     /** Find out whether the system of this host has to be restarted */
@@ -314,29 +329,67 @@ export class RedundancyManager {
         }
     }
 
-    /** Rejected if this host may not restart its system */
-    checkMayRestart(): Promise<void> {
-        return checkMayRestartSystem();
+    /**
+     * Check whether this host can restart its system or update js-controller
+     *
+     * @param action what to do
+     * @throws {Error} if it cannot
+     */
+    async checkMayRestart(action: PairAction): Promise<void> {
+        if (action.type === 'system') {
+            await checkMayRestartSystem();
+            return;
+        }
+        validateControllerUpgradeArguments(action.version, action.adminInstance);
+        if (!tools.isControllerUiUpgradeSupported()) {
+            throw new Error('js-controller can only update itself if it runs as a service');
+        }
     }
 
-    /** Restart the system of this host. If it is the master, the role moves to the slave when js-controller ends */
-    restartOwnSystem(): void {
-        restartSystem(reason =>
-            this.#forwardingLogger.error(`${this.#options.logPrefix} Cannot restart the system: ${reason}`),
+    /**
+     * Restart the system of this host or update js-controller. If it is the master, the role moves to the slave when
+     * js-controller ends
+     *
+     * @param action what to do
+     */
+    async restartOwnHost(action: PairAction): Promise<void> {
+        if (action.type === 'system') {
+            restartSystem(reason =>
+                this.#forwardingLogger.error(`${this.#options.logPrefix} Cannot restart the system: ${reason}`),
+            );
+            return;
+        }
+        const { version, adminInstance } = action;
+        const [uid, gid] = [process.getuid?.() ?? 0, process.getgid?.() ?? 0];
+        await startUpgradeManager({ version, adminInstance, uid, gid }, tools.getHostName());
+    }
+
+    /**
+     * Let the slave restart its system or update js-controller, rejected if it does not do it
+     *
+     * @param action what to do
+     */
+    restartSlave(action: PairAction): Promise<void> {
+        return this.#server.restartSlave(action);
+    }
+
+    /**
+     * The master says that this host has to restart its system or to update js-controller
+     *
+     * @param action what to do
+     */
+    async #restartAsSlave(action: PairAction): Promise<void> {
+        const { logPrefix } = this.#options;
+        await this.checkMayRestart(action);
+        this.#forwardingLogger.warn(
+            `${logPrefix} The master says that this host has to ${action.type === 'system' ? 'restart its system' : `update js-controller to ${action.version}`}`,
         );
-    }
-
-    /** Let the slave restart its system, rejected if it does not do it */
-    restartSlave(): Promise<void> {
-        return this.#server.restartSlave();
-    }
-
-    /** The master says that this host has to restart its system */
-    async #restartAsSlave(): Promise<void> {
-        await checkMayRestartSystem();
-        this.#forwardingLogger.warn(`${this.#options.logPrefix} Restarting the system, the master says it`);
         // let the answer be sent
-        setTimeout(() => this.restartOwnSystem(), RESTART_DELAY);
+        setTimeout(() => {
+            this.restartOwnHost(action).catch(e =>
+                this.#forwardingLogger.error(`${logPrefix} Cannot do what the master says: ${e.message}`),
+            );
+        }, RESTART_DELAY);
     }
 
     /** What this host does right now while it is the slave */
@@ -998,7 +1051,7 @@ export class RedundancyManager {
                 onConflict: name => this.#onConflict(name),
                 getInfo: () => this.#getSlaveInfo(),
                 getProgress: () => this.#getProgress(),
-                restartSystem: () => this.#restartAsSlave(),
+                restart: action => this.#restartAsSlave(action),
             });
             this.#receiver.start();
             this.#client.start();

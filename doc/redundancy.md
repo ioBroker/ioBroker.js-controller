@@ -246,7 +246,7 @@ A click opens everything about the pair:
 - **Instances**: what each instance does on the slave, whether it runs there already, settings that are different on both hosts, and what does not work
 - **Events**: the last 100 changes, e.g. who was the master, when a connection was interrupted and what was copied
 
-The buttons at the bottom change the setup, [end the pair](#end-a-pair), [restart the hosts](#restart-the-hosts), and make the other host the master.
+The buttons at the bottom change the setup, [end the pair](#end-a-pair), [restart the hosts](#restart-or-update-both-hosts), and make the other host the master.
 
 ### The address of the slave
 
@@ -269,7 +269,7 @@ Other adapters, e.g. `web`, do not answer on the slave.
 | ------------------------------ | --------------------------------------------------------------------------------------------- |
 | `iobroker redundancy status`   | Shows the state of the pair. It works on both hosts                                           |
 | `iobroker redundancy move`     | Makes the other host the master, e.g. before an update of the operating system                |
-| `iobroker redundancy restart`  | [Restarts the systems of both hosts](#restart-the-hosts) one after another                    |
+| `iobroker redundancy restart`  | [Restarts the systems of both hosts](#restart-or-update-both-hosts) one after another         |
 | `iobroker redundancy takeover` | Makes this host the master although it may not have all data, only if the other one is broken |
 | `iobroker redundancy setup`    | Sets up a pair, or shows the command for the other host again                                 |
 | `iobroker redundancy service`  | Prints the systemd service of the redundancy agent                                            |
@@ -408,7 +408,9 @@ js-controller itself is never copied, see [Updates](#updates).
 
 **Adapters** are updated on the master, the slave follows by itself.
 
-**js-controller, Node.js or the operating system**: update one host after another, the slave first.
+**js-controller**: the update in admin does it on [both hosts one after another](#restart-or-update-both-hosts).
+
+**Node.js, the operating system, or js-controller by hand**: update one host after another, the slave first.
 
 1. Update the slave and wait until `iobroker redundancy status` says that it can take over again
 2. Move the role with `iobroker redundancy move`
@@ -420,19 +422,21 @@ If the new js-controller is a later version, it runs its setup on the first star
 
 If `iobroker redundancy status` says that the service was made by another version, install it again with the commands it shows. Do this on the slave first, as the role moves if it is the master.
 
-### Restart the hosts
+### Restart or update both hosts
 
-An update of the kernel needs a restart of the system. Admin asks for it in the notifications, and with a pair it restarts **both hosts one after another**:
+An update of the kernel needs a restart of the system, and admin offers the updates of js-controller. With a pair, both are done on **both hosts one after another**:
 
-1. The slave restarts first. The master goes on, so nobody notices it
-2. As soon as the slave is back, has all data and its instances run again, the master restarts. The slave becomes the master, the devices are without one only for the seconds of this move
+1. The slave restarts its system, or installs the new js-controller. The master goes on, so nobody notices it
+2. As soon as the slave is back, has all data and its instances run again, it is the turn of the master. The slave becomes the master, the devices are without one only for the seconds of this move
 3. The new master waits until the other host is back too
 
-So the role moves once, and the hosts have changed their roles at the end. Admin shows how far it is, also after the move. Only one of the hosts can be restarted too.
+So the role moves once, and the hosts have changed their roles at the end. Admin shows how far it is, also after the move.
 
-If the slave does not come back within 20 minutes or does not have all data after an hour, the master is **not** restarted, and the notification `redundancy` says why. The same is true if the role moves for another reason meanwhile.
+If the slave does not come back within 20 minutes, still has the former js-controller or does not have all data after an hour, nothing happens to the master, and the notification `redundancy` says why. The same is true if the role moves for another reason meanwhile. Start it again when the slave works: a host that has the new js-controller already is left out.
 
-On the command line it is `iobroker redundancy restart`, or `restart slave` and `restart master` for only one host. ioBroker needs the right to restart the system, which the installer gives it (`sudo -n reboot`).
+Both hosts need a connection to the internet for the update of js-controller.
+
+Only one of the hosts can be restarted too. On the command line the restart is `iobroker redundancy restart`, or `restart slave` and `restart master` for only one host. ioBroker needs the right to restart the system, which the installer gives it (`sudo -n reboot`).
 
 ## Backups
 
@@ -547,23 +551,23 @@ They are in `redundancy` of `iobroker-data/iobroker.json`. `iobroker redundancy 
 
 The master writes them to `system.host.<name>.redundancy.*`, e.g. for a visualization or a script:
 
-| State                       | Type    | Meaning                                                                  |
-| --------------------------- | ------- | ------------------------------------------------------------------------ |
-| `master`, `slave`           | string  | Addresses of the hosts                                                   |
-| `sharedAddress`             | string  | Address the devices use                                                  |
-| `synchronized`              | boolean | The slave can take over right now. This is the one to watch              |
-| `partner`                   | boolean | The slave answers                                                        |
-| `mainNetwork`, `directLine` | boolean | It answers there. `directLine` is `null` if there is none                |
-| `router`, `partnerRouter`   | boolean | The master and the slave see the router                                  |
-| `behind`                    | number  | Changes the slave does not have yet, `null` if it needs a whole copy     |
-| `copying`                   | string  | `objects`, `states`, `files`, `folders`, `adapters`, `backups`, or empty |
-| `progress`                  | number  | How much of it is copied in percent, `null` if this is not known         |
-| `problems`                  | JSON    | What does not work, with the reason                                      |
-| `notCopied`                 | JSON    | Directories the slave does not get, with the reason                      |
-| `devices`                   | JSON    | Serial ports and sticks of both hosts                                    |
-| `events`                    | JSON    | The last 100 events, the newest one first                                |
-| `restart`                   | JSON    | How far the [restart of the hosts](#restart-the-hosts) is                |
-| `move`                      | button  | Write `true` to make the other host the master                           |
+| State                       | Type    | Meaning                                                                   |
+| --------------------------- | ------- | ------------------------------------------------------------------------- |
+| `master`, `slave`           | string  | Addresses of the hosts                                                    |
+| `sharedAddress`             | string  | Address the devices use                                                   |
+| `synchronized`              | boolean | The slave can take over right now. This is the one to watch               |
+| `partner`                   | boolean | The slave answers                                                         |
+| `mainNetwork`, `directLine` | boolean | It answers there. `directLine` is `null` if there is none                 |
+| `router`, `partnerRouter`   | boolean | The master and the slave see the router                                   |
+| `behind`                    | number  | Changes the slave does not have yet, `null` if it needs a whole copy      |
+| `copying`                   | string  | `objects`, `states`, `files`, `folders`, `adapters`, `backups`, or empty  |
+| `progress`                  | number  | How much of it is copied in percent, `null` if this is not known          |
+| `problems`                  | JSON    | What does not work, with the reason                                       |
+| `notCopied`                 | JSON    | Directories the slave does not get, with the reason                       |
+| `devices`                   | JSON    | Serial ports and sticks of both hosts                                     |
+| `events`                    | JSON    | The last 100 events, the newest one first                                 |
+| `restart`                   | JSON    | The last [restart or update of both hosts](#restart-or-update-both-hosts) |
+| `move`                      | button  | Write `true` to make the other host the master                            |
 
 ## Limits
 

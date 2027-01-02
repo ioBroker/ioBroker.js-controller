@@ -6,7 +6,7 @@ import type { InternalLogger } from '@iobroker/js-controller-common-db/tools';
 import type { PackageSource } from '@/lib/redundancy/packages/packageReader.js';
 import { PackageSender } from '@/lib/redundancy/packages/packageSender.js';
 import { isConflict, type Channel } from '@/lib/redundancy/position.js';
-import type { SlaveProgress } from '@/lib/redundancy/progress.js';
+import type { PairAction, SlaveProgress } from '@/lib/redundancy/progress.js';
 import type { BackupSource } from './backupFiles.js';
 import type { ReplicationChannel } from './channels.js';
 import { FolderSender, type FolderSource } from './folderSender.js';
@@ -322,15 +322,16 @@ export class ReplicationServer {
     }
 
     /**
-     * Let the slave restart its system
+     * Let the slave restart its system or update js-controller
      *
+     * @param action what to do
      * @throws {Error} if it does not do it
      */
-    async restartSlave(): Promise<void> {
+    async restartSlave(action: PairAction): Promise<void> {
         if (!this.#folderSender) {
             throw new Error('It is not connected');
         }
-        await this.#folderSender.restartSystem();
+        await this.#folderSender.restart(action);
     }
 
     /**

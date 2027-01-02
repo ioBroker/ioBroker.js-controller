@@ -8,7 +8,7 @@ import type { PairStatus } from './agent/messages.js';
 import { listDevices } from './deviceCheck.js';
 import type { Channel } from './position.js';
 import { PairRestart, type RestartTarget, type RestartedPair } from './pairRestart.js';
-import type { PackagesProgress, PairDetails, PairEvent, SlaveProgress } from './progress.js';
+import type { PackagesProgress, PairAction, PairDetails, PairEvent, SlaveProgress } from './progress.js';
 import type { SlaveInfo } from './replication/frames.js';
 
 /** Milliseconds between two reports */
@@ -135,8 +135,8 @@ export function getPairObjects(id: string): TaskObject[] {
             role: 'json',
         }),
         create('restart', {
-            name: 'Restart of the systems of both hosts one after another',
-            desc: 'JSON object with the state of every host, empty if they were never restarted together',
+            name: 'Restart or update of both hosts one after another',
+            desc: 'JSON object with the state of every host, missing if this has not happened yet',
             type: 'string',
             role: 'json',
         }),
@@ -211,8 +211,9 @@ export class PairStatusReporter {
             isRedundant: () => this.isRedundant,
             onChanged: status => this.#write('restart', JSON.stringify(status)),
             onFailed: reason => {
-                logger.error(`${logPrefix} The restart of the hosts has ended: ${reason}`);
-                this.#notify(`The restart of the hosts has ended: ${reason}`);
+                const text = `The restart or the update of both hosts one after another has ended: ${reason}`;
+                logger.error(`${logPrefix} ${text}`);
+                this.#notify(text);
             },
             logger,
             logPrefix,
@@ -279,13 +280,14 @@ export class PairStatusReporter {
     }
 
     /**
-     * Restart the systems of the hosts one after another
+     * Restart the systems of the hosts or update js-controller there, one after another
      *
-     * @param target which ones
+     * @param action what to do
+     * @param target on which hosts
      * @throws {Error} if this is not possible
      */
-    restart(target: RestartTarget): Promise<void> {
-        return this.#restart.start(target);
+    restart(action: PairAction, target?: RestartTarget): Promise<void> {
+        return this.#restart.start(action, target);
     }
 
     /**
