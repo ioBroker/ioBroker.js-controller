@@ -18,6 +18,7 @@
 * (@Schimi1983/@GermanBluefox) A change in a transaction (`MULTI`) of a jsonl or file database gets an answer too if the database refuses it, the client waited forever before
 * (@GermanBluefox) Adapters can prepare for a redundant pair with `common.redundancy` in `io-package.json`: with the modes `warm` and `hot` an instance already runs on the slave, and `adapter.redundancy.whenActive()`, `adapter.redundancy.active` and the event `redundancyChange` tell it when it may control its devices. Without it an instance starts after the change of the role (`cold`). The user can bind an instance to one host (`none`) and use other settings on each host, e.g. another serial port
 * (@GermanBluefox) Fixed the upgrade of the js-controller from admin failing with `PEM routines::no start line` and leaving ioBroker stopped if the certificates in `system.certificates` are file paths. The certificates are checked before the controller is stopped, and the controller is started again if the upgrade fails after that (#3825)
+* (@MAmmaadTehseen) The tab of an adapter in admin disappears after an upgrade to a version without `common.adminTab`: it is removed from the instances too (#3513)
 * (@azkhh) Warnings of Node.js in the error output of an adapter or compact group, e.g. for `NODE_TLS_REJECT_UNAUTHORIZED`, are logged as `warn` instead of `error` (#3806)
 
 ## 8.0.5 (2026-12-31)

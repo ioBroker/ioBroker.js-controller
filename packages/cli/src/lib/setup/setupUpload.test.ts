@@ -254,3 +254,72 @@ describe('Upload.updateRedundancy', () => {
         assert.equal(upload.updateRedundancy(undefined, undefined), undefined);
     });
 });
+
+describe('Upload.upgradeAdapterObjects updates the admin tab (#3513)', () => {
+    // not installed, so io-package.json comes only from the argument
+    const name = 'admin-tab-test';
+    const hostname = tools.getHostName();
+    const quiet = { log: (): void => {}, warn: (): void => {}, error: (): void => {} };
+
+    /**
+     * io-package.json with the given tab
+     *
+     * @param version version of the adapter
+     * @param adminTab the tab, or undefined if the adapter has none
+     */
+    function ioPackage(version: string, adminTab?: ioBroker.AdapterCommon['adminTab']): ioBroker.AdapterObject {
+        return {
+            _id: `system.adapter.${name}`,
+            type: 'adapter',
+            common: { name, version, ...(adminTab && { adminTab }) } as ioBroker.AdapterCommon,
+            native: {},
+        };
+    }
+
+    /**
+     * Upgrade an adapter with a tab and one instance to the given io-package.json
+     *
+     * @param ioPack io-package.json of the new version
+     * @returns the objects DB after the upgrade
+     */
+    async function upgradeFromTab(ioPack: ioBroker.AdapterObject): Promise<FakeObjects> {
+        const installed = ioPackage('1.0.0', { name: 'Old', link: 'old.html' });
+        const objects = new FakeObjects();
+        objects.db.set(`system.adapter.${name}`, installed);
+        objects.db.set(`system.adapter.${name}.0`, {
+            ...installed,
+            _id: `system.adapter.${name}.0`,
+            type: 'instance',
+            common: { ...installed.common, host: hostname, enabled: false, loglevel: 'debug' },
+        });
+
+        const upload = new Upload({
+            objects: objects as unknown as ObjectsRedisClient,
+            states: {} as StatesRedisClient,
+        });
+        await upload.upgradeAdapterObjects(name, ioPack, quiet);
+        return objects;
+    }
+
+    it('removes the tab from the adapter and its instance if the new version has none', async () => {
+        const objects = await upgradeFromTab(ioPackage('2.0.0'));
+
+        for (const id of [`system.adapter.${name}`, `system.adapter.${name}.0`]) {
+            const { common } = objects.db.get(id);
+            assert.equal(common.version, '2.0.0', id);
+            assert.equal('adminTab' in common, false, id);
+        }
+        // the settings of the user stay
+        const { common } = objects.db.get(`system.adapter.${name}.0`);
+        assert.equal(common.enabled, false);
+        assert.equal(common.loglevel, 'debug');
+    });
+
+    it('takes the tab of the new version if it has one', async () => {
+        const objects = await upgradeFromTab(ioPackage('2.0.0', { name: 'New' }));
+
+        for (const id of [`system.adapter.${name}`, `system.adapter.${name}.0`]) {
+            assert.deepEqual(objects.db.get(id).common.adminTab, { name: 'New' }, id);
+        }
+    });
+});

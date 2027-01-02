@@ -872,6 +872,11 @@ export class Upload {
                         delete newObject.common.localLinks;
                     }
 
+                    // extendCommon replaces adminTab, but does not remove it if the new version has no tab anymore
+                    if (!ioPack.common.adminTab) {
+                        delete newObject.common.adminTab;
+                    }
+
                     if (!ioPack.common.compact && newObject.common.compact) {
                         newObject.common.compact = ioPack.common.compact;
                     }
